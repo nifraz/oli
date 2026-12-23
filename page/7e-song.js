@@ -48,7 +48,7 @@ const whole=HD.whole={known:new Map(),job:null,picture:null,wanted:false,count:0
   /* waits until the song has played for a while. With the picture on screen it starts sooner */
   const look=()=>{clearTimeout(timer);const s=cur;if(!snd.on||!s||s.gone||!sounding()||whole.job?.s===s)return;timer=setTimeout(async()=>{if(cur!==s||heard<Math.min(whole.after,whole.wanted?1:9))return look();if(await need(s)&&cur===s&&!whole.job)whole.job=start(s)},500)};whole.look=look;
   const stop=()=>{const j=whole.job;if(!j)return;j.stop=true;j.worker?.done();j.end?.();whole.job=null};
-  const start=s=>{const job={s,done:0};const before=running;running=(async()=>{await before;if(job.stop)return;const cannot=why=>{whole.job=null;whole.learn(s,{why})};if(shownSong===s)HD.refresh('details');
+  const start=s=>{const job={s,done:0};const before=running;running=(async()=>{await before;if(job.stop)return;const cannot=why=>{whole.job=null;if(snd.on)whole.learn(s,{why})};if(shownSong===s)HD.refresh('details');
       try{const file=await openSong(s),h=await headOf(file,s);if(h.length/h.rate>LONGEST)return cannot('longer than '+LONGEST/60+' minutes.');if(h.length*h.channels*4>BIGGEST)return cannot('too big to take in at once.');if(job.stop)return;
         let sound;try{whole.count++;sound=await new OfflineAudioContext(1,1,Math.max(8000,h.rate||44100)).decodeAudioData(await file.arrayBuffer())}catch(e){return job.stop?null:cannot('the browser could not read all of it.')}
         if(job.stop)return;const length=sound.length,PART=1<<16,stereo=sound.numberOfChannels>1,mode=look_.channels,w=job.worker=makeWorker(SONG_WORKER);const old=whole.known.get(s.i);let mine=measured(old)?{...old}:{v:VERSION};

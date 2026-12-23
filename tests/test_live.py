@@ -379,3 +379,16 @@ def test_keys(page):
     page.wait("HD.live.parked != null")
     names = page.js("[...document.querySelectorAll('#keylist dt')].map(e => e.textContent)")
     assert {"Full-screen picture", "Freeze the live view", "Hold the average in the live view"} <= set(names)
+
+
+def test_sound_tools_start_again(page):
+    """The browser can take the folder back. The next time the tools are on, their sound context is a new one."""
+    play(page)
+    page.js("HD.toggle(); HD.sound.off()")
+    assert page.js("HD.live.shown") is False and page.errors == []
+    page.connect()
+    before = stats(page)["columns"]
+    page.js("HD.play(HD.songs, 1)")
+    page.wait("!HD.audio.paused && HD.audio.currentTime > .1")
+    page.wait(SHOWN.format(before + 60))
+    assert page.wait(LEVEL.format(3000, -14)) and page.errors == [] and page.js("said").count("This browser cannot follow the sound for the live view, so here are the bars.") == 0
