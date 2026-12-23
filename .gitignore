@@ -1,0 +1,17 @@
+# What a build makes, and anything from a music library
+_Player/
+Player*.html
+cache.json
+covers.json
+*.flac
+*.m4a
+*.mp3
+*.db
+
+# Kept on this computer only
+/old/
+/prototype/
+/backups/
+
+__pycache__/
+.pytest_cache/

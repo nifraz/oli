@@ -1,0 +1,151 @@
+"""Build the browser player: read the library's tags and write Player.html and its data.
+
+    python build_player.py ["D:\\Music"] [--accept-removals]
+
+Music files are only ever opened for reading.
+"""
+import argparse
+import json
+import sys
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+
+from covers import lights, sheets
+from scan import ScanStopped, scan, write
+
+HERE = Path(__file__).resolve().parent
+OLD = HERE / "old" / "template.html"  # an earlier page. While it is there, it stays Player.html
+
+
+def build(root, accept_removals=False, progress=print):
+    root = Path(root)
+    out = root / "_Player"
+    if root.is_dir():
+        out.mkdir(exist_ok=True)
+    records = scan(root, out / "cache.json", accept_removals, progress, _known(out / "library.js"))
+
+    folders = {}
+    for record in records:
+        folders.setdefault(record["path"].rpartition("/")[0], []).append(record)
+    albums = [_album(folder, songs) for folder, songs in folders.items()]
+    lyrics = {r["id"]: r["lyrics"] for r in records if r["lyrics"]}
+
+    bad_covers = _small_covers(root, albums, out)
+    library = {"v": 1, "built": datetime.now().isoformat(timespec="seconds"), "albums": albums}
+    write(out / "lyrics.js", f"window.LYRICS={_script(lyrics)};\n")
+    write(out / "library.js", f"window.LIBRARY={_script(library)};\n")
+    if OLD.exists():
+        write(root / "Player.html", OLD.read_text("utf-8"))
+    write(root / ("Player-preview.html" if OLD.exists() else "Player.html"), page_text())
+    return {"songs": len(records), "albums": len(albums), "no_cover": sum("c" not in a for a in albums),
+            "bad_covers": bad_covers,
+            "unreadable": [r["path"] for r in records if not r["ok"]]}
+
+
+def music_folder(start=HERE):
+    """The nearest folder above that already has a player in it."""
+    return next((f for f in start.parents if (f / "_Player").is_dir()), None)
+
+
+def _small_covers(root, albums, out):
+    """Give each album with a cover its place on the cover sheets. Returns the damaged covers, or None without Pillow."""
+    covers = {f"{a['p']}/{a['c']}" if "p" in a else a["c"]: a for a in albums if "c" in a}
+    try:
+        slots = sheets(root, list(covers), out / "covers", out / "covers.json")
+    except ImportError:
+        return None
+    for path, slot in slots.items():
+        covers[path]["v"] = slot
+    for path, hue in lights(out / "covers.json").items():
+        if path in covers:
+            covers[path]["h"] = hue
+    return [path for path in covers if path not in slots]
+
+
+def page_text(folder=HERE / "page"):
+    """The whole page: page.html with the style and the numbered scripts put in."""
+    text = (folder / "page.html").read_text("utf-8")
+    scripts = "".join(f.read_text("utf-8") for f in sorted(folder.glob("*.js")))
+    for marker, part in (("/*STYLE*/", (folder / "style.css").read_text("utf-8")), ("/*SCRIPT*/", scripts)):
+        if text.count(marker) != 1:
+            raise ValueError(f"page.html must have {marker} once")
+        text = text.replace(marker, part)
+    return text
+
+
+def _known(library):
+    """Song IDs and dates from the last build."""
+    try:
+        text = library.read_text("utf-8")
+        albums = json.loads(text[text.index("=") + 1:].rstrip(";\n"))["albums"]
+        return {s["i"]: s.get("m", 0) for a in albums for s in a["s"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def _album(folder, records):
+    records = sorted(records, key=lambda r: (r["disc"], r["track"], r["path"]))
+    formats = {f"{r['bits']}-{r['rate'] / 1000:g}" for r in records if r["ok"]}
+    people = _common(tuple(r["albumartist"]) for r in records) or _common(tuple(r["composer"]) for r in records) or ()
+    return _full({
+        "p": folder, "t": _common(r["album"] for r in records) or folder.rpartition("/")[2] or "Loose songs",
+        "y": _common(r["year"] for r in records), "o": _common(r["label"] for r in records),
+        "by": list(people), "c": records[0]["cover"],
+        "q": "Mixed" if len(formats) > 1 else "".join(formats),
+        "m": max(r["added"] for r in records), "s": [_song(r) for r in records]})
+
+
+def _song(r):
+    return _full({
+        "i": r["id"], "f": r["path"].rpartition("/")[2], "t": r["title"], "a": r["artist"], "c": r["composer"],
+        "l": r["lyricist"], "g": r["genre"], "n": r["track"], "k": r["disc"] if r["disc"] != 1 else 0,
+        "d": r["seconds"], "rt": r["gain_track"], "ra": r["gain_album"], "m": r["added"],
+        "ly": 1 if r["lyrics"] else 0, "x": 0 if r["ok"] else 1})
+
+
+def _common(values):
+    found = Counter(v for v in values if v).most_common(1)
+    return found[0][0] if found else ""
+
+
+def _full(item):
+    return {k: v for k, v in item.items() if v}
+
+
+def _script(value):
+    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return text.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build the browser player.")
+    parser.add_argument("folder", type=Path, nargs="?", default=music_folder(), help="your music (default: the folder this is in, once built)")
+    parser.add_argument("--accept-removals", action="store_true", help="many songs were removed on purpose")
+    args = parser.parse_args()
+    if not args.folder:
+        parser.error('say where your music is, such as: python build_player.py "D:\\Music"')
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        done = build(args.folder, args.accept_removals)
+    except ScanStopped as e:
+        print(f"Stopped, and kept the old player data. {e}")
+        return 2
+    except OSError as e:
+        print(f"Stopped: could not write the player's files. Is the drive still connected? {e}")
+        return 2
+    print(f"{done['songs']:,} songs in {done['albums']:,} albums. {done['no_cover']:,} albums have no cover image.")
+    if done["bad_covers"] is None:
+        print("Small covers need Pillow, so the page uses the full images.")
+    elif done["bad_covers"]:
+        print(f"{len(done['bad_covers'])} cover images are damaged, so their albums show a letter instead:")
+        print("\n".join(f"  {path}" for path in done["bad_covers"]))
+    if done["unreadable"]:
+        print(f"{len(done['unreadable'])} files have no readable tags and are listed by file name:")
+        print("\n".join(f"  {path}" for path in done["unreadable"]))
+    print(f"Open {args.folder / 'Player.html'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

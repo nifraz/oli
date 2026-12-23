@@ -1,0 +1,25 @@
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent), str(HERE)]
+import build_player  # noqa: E402
+from browser import _built, _sample, lib, library, open_page, own_library  # noqa: E402,F401
+
+build_player.OLD = HERE / "no-old-page"  # the tests are for the page in page/, also where an older one is kept
+
+
+@pytest.fixture
+def make_flac():
+    def make(path, freq=440, seconds=1, **tags):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        meta = [x for k, v in tags.items() for x in ("-metadata", f"{k}={v}")]
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                        f"sine=frequency={freq}:duration={seconds}:sample_rate=44100",
+                        *meta, str(path)], check=True)
+        return path
+    return make

@@ -1,0 +1,266 @@
+"""Open pages in headless Chrome or Edge (set PLAYER_BROWSER=edge). One browser per test run, clean storage per test."""
+import atexit
+import base64
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+import pytest
+import websocket
+
+EXE = {"chrome": r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+       "edge": r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"}
+FLAGS = ["--headless=new", "--disable-gpu", "--mute-audio", "--no-first-run", "--no-default-browser-check",
+         "--autoplay-policy=no-user-gesture-required", "--remote-debugging-port=0", "--remote-allow-origins=*",
+         "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
+         "--disable-backgrounding-occluded-windows"]
+START = 90  # seconds; a busy computer needs long
+
+
+class Browser:
+    def __init__(self, name):
+        self.profile = tempfile.mkdtemp(prefix="player-test-")
+        self.process = subprocess.Popen([EXE[name], *FLAGS, f"--user-data-dir={self.profile}", "about:blank"],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        port_file, end = Path(self.profile, "DevToolsActivePort"), time.time() + START
+        while not (port_file.exists() and port_file.read_text().count("\n")):
+            if time.time() > end:
+                self.stop()
+                raise RuntimeError("The browser did not start")
+            time.sleep(.05)
+        port, path = port_file.read_text().split("\n")[:2]
+        self.ws = websocket.create_connection(f"ws://127.0.0.1:{port}{path}", timeout=90)
+        self.count, self.pages = 0, {}
+
+    def send(self, method, session=None, **params):
+        self.count += 1
+        number = self.count
+        self.ws.send(json.dumps({"id": number, "method": method, "params": params,
+                                 **({"sessionId": session} if session else {})}))
+        while True:
+            reply = json.loads(self.ws.recv())
+            page = self.pages.get(reply.get("sessionId"))
+            if page and reply.get("method") == "Runtime.exceptionThrown":
+                details = reply["params"]["exceptionDetails"]
+                page.errors.append(details.get("exception", {}).get("description") or details["text"])
+            if reply.get("id") == number:
+                if "error" in reply:
+                    raise RuntimeError(f"{method}: {reply['error']['message']}")
+                return reply["result"]
+
+    def close(self):
+        try:
+            self.send("Browser.close")
+        except Exception:
+            pass
+        try:
+            self.process.wait(10)
+        except subprocess.TimeoutExpired:
+            pass
+        self.stop()
+
+    def stop(self):
+        if self.process.poll() is None:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.process.pid)], capture_output=True)
+        for _ in range(20):  # the browser's helpers hold its files a little longer
+            shutil.rmtree(self.profile, ignore_errors=True)
+            if not Path(self.profile).exists():
+                return
+            time.sleep(.25)
+
+
+class Page:
+    def __init__(self, browser, context, html, width, height):
+        self.browser, self.context, self.html, self.errors = browser, context, html, []
+        target = browser.send("Target.createTarget", url="about:blank", browserContextId=context)["targetId"]
+        self.session = browser.send("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+        browser.pages[self.session] = self
+        self.send("Runtime.enable")
+        self.send("Page.enable")
+        self.size(width, height)
+        self.goto(html)
+
+    def send(self, method, **params):
+        return self.browser.send(method, self.session, **params)
+
+    def size(self, width, height):
+        self.send("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
+
+    def goto(self, html):
+        self.js("window.__old = 1")
+        self.send("Page.navigate", url=Path(html).as_uri())
+        self.wait("!window.__old && document.readyState === 'complete'")
+
+    def reload(self):
+        self.goto(self.html)
+
+    def js(self, code):
+        r = self.send("Runtime.evaluate", expression=code, awaitPromise=True, returnByValue=True, userGesture=True)
+        if "exceptionDetails" in r:
+            raise AssertionError(r["exceptionDetails"].get("exception", {}).get("description", "script failed"))
+        return r["result"].get("value")
+
+    def wait(self, condition, seconds=float(os.environ.get("PLAYER_WAIT", 15))):
+        end = time.time() + seconds
+        while time.time() < end:
+            try:
+                value = self.js(condition)
+            except RuntimeError:  # the page is between two documents
+                value = None
+            if value:
+                return value
+            time.sleep(.04)
+        raise AssertionError(f"Never became true: {condition}")
+
+    def text(self, selector):
+        return self.js(f"[...document.querySelectorAll({json.dumps(selector)})].map(e => e.textContent)")
+
+    def click(self, selector, index=0):
+        self.js(f"document.querySelectorAll({json.dumps(selector)})[{index}].click()")
+
+    def set(self, selector, value):
+        self.js(f"(() => {{ const e = document.querySelector({json.dumps(selector)}); e.value = {json.dumps(value)};"
+                "for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true})) })()")
+
+    def key(self, key, selector=None):
+        where = f"document.querySelector({json.dumps(selector)})" if selector else "document.body"
+        self.js(f"{where}.dispatchEvent(new KeyboardEvent('keydown', "
+                f"{{key: {json.dumps(key)}, bubbles: true, cancelable: true}}))")
+
+    def at(self, selector, index=0, x=.5, y=.5):
+        """The place on screen of part of an element."""
+        return self.js(f"(() => {{ const r = document.querySelectorAll({json.dumps(selector)})[{index}].getBoundingClientRect();"
+                       f"return [r.left + r.width * {x}, r.top + r.height * {y}] }})()")
+
+    def _mouse(self, kind, x, y, **more):
+        self.send("Input.dispatchMouseEvent", type=kind, x=x, y=y, **more)
+
+    def tap(self, selector, index=0, clicks=1, button="left", ctrl=False, shift=False, x=.5):
+        """Real mouse clicks, after scrolling there like a person would."""
+        self.js(f"document.querySelectorAll({json.dumps(selector)})[{index}].scrollIntoView({{block: 'nearest'}}); new Promise(requestAnimationFrame)")
+        x, y = self.at(selector, index, x)
+        for n in range(1, clicks + 1):
+            for kind in ("mousePressed", "mouseReleased"):
+                self._mouse(kind, x, y, button=button, clickCount=n, modifiers=2 * ctrl + 8 * shift)
+
+    def drag_by(self, x, y, dx, dy):
+        """Press the mouse at a place, move it and let go."""
+        self._mouse("mousePressed", x, y, button="left", clickCount=1)
+        for part in (.3, .7, 1):
+            self._mouse("mouseMoved", x + dx * part, y + dy * part, button="left", buttons=1)
+        self._mouse("mouseReleased", x + dx, y + dy, button="left", clickCount=1)
+
+    def drag(self, source, i, target, k, x=.5, y=.5):
+        a, b = self.at(source, i), self.at(target, k, x, y)
+        self.drag_by(*a, b[0] - a[0], b[1] - a[1])
+
+    KEYS = {"Enter": 13, "End": 35, "Home": 36, "PageUp": 33, "PageDown": 34, "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39,
+            "ArrowDown": 40, "Delete": 46, " ": 32}
+
+    def press(self, key, ctrl=False, shift=False, alt=False):
+        """A real key press, sent to whatever has the focus."""
+        code = self.KEYS.get(key) or ord(key.upper())
+        text = {"Enter": "\r"}.get(key, key if len(key) == 1 and not ctrl and not alt else "")
+        for kind in ("keyDown", "keyUp"):
+            self.send("Input.dispatchKeyEvent", type=kind, key=key, windowsVirtualKeyCode=code, modifiers=alt + 2 * ctrl + 8 * shift,
+                      **({"text": text} if kind == "keyDown" and text else {}))
+
+    def shot(self, path):
+        Path(path).write_bytes(base64.b64decode(self.send("Page.captureScreenshot", format="png")["data"]))
+
+
+def made_up(folder, albums):
+    """The page over made-up albums, with no music behind it."""
+    from build_player import page_text
+    (folder / "_Player").mkdir(parents=True)
+    (folder / "_Player/library.js").write_text("window.LIBRARY=" + json.dumps({"v": 1, "built": "x", "albums": albums}), "utf-8")
+    (folder / "Player.html").write_text(page_text(), "utf-8")
+    return folder / "Player.html"
+
+
+_browser = None
+
+
+def browser():
+    global _browser
+    if _browser is None:
+        _browser = Browser(os.environ.get("PLAYER_BROWSER", "chrome"))
+        atexit.register(_browser.close)
+    return _browser
+
+
+@pytest.fixture
+def open_page():
+    """open_page(html) opens a page. Pages of one test share their storage, like tabs of one browser."""
+    b = browser()
+    context = b.send("Target.createBrowserContext")["browserContextId"]
+    pages = []
+
+    def start(html, width=1400, height=850):
+        pages.append(Page(b, context, Path(html), width, height))
+        return pages[-1]
+    yield start
+    for page in pages:
+        b.pages.pop(page.session, None)
+    b.send("Target.disposeBrowserContext", browserContextId=context)
+
+
+@pytest.fixture(scope="session")
+def _sample(tmp_path_factory):
+    root = tmp_path_factory.mktemp("sample") / "lib"
+    plan = [
+        ("Tamil/1990s/Aasai (1995)", dict(ALBUM="Aasai", DATE="1995", COMPOSER="Deva", ALBUMARTIST="Deva", GENRE="Soundtrack",
+                                          ORGANIZATION="Pyramid", REPLAYGAIN_ALBUM_GAIN="-3 dB", REPLAYGAIN_TRACK_GAIN="-6 dB"),
+         [("Pulveli", "Unnikrishnan", {}), ("Meenamma", "S. P. Balasubrahmanyam; K. S. Chithra", {}),
+          ("Shockadikkudhu", "Suresh Peters", {"REPLAYGAIN_TRACK_GAIN": "+4 dB"})]),
+        ("Tamil/2000s/Alai Payuthey (2000)", dict(ALBUM="Alai Payuthey", DATE="2000", COMPOSER="A. R. Rahman",
+                                                  LYRICIST="Vairamuthu", ALBUMARTIST="A. R. Rahman", GENRE="Soundtrack"),
+         [("Snehithane", "Sadhana Sargam", {"LYRICS": "First line\nSecond line", "DISCNUMBER": "1"}),
+          ("Pachai Nirame", "Hariharan", {"LYRICS": "\n".join(f"[00:0{n / 5:.1f}]Line {n}" for n in range(6)), "DISCNUMBER": "1"}),
+          ("Endrendrum Punnagai", "Clinton Cerejo", {"DISCNUMBER": "2"})]),
+        ("Tamil/2010s/A #1; 100% (x)", {}, [("</script>\u2028<b>\"x\"", "<i>Nobody</i>", {}), ("Émile’s Tune", "K. S. Chithra", {})]),
+        ("_Duplicates/1990s/Old (1991)", dict(ALBUM="Old", DATE="1991", COMPOSER="Ilaiyaraaja"), [("Hidden Song", "S. Janaki", {})]),
+    ]
+    freq = 300
+    for folder, common, songs in plan:
+        (root / folder).mkdir(parents=True)
+        for n, (title, artist, more) in enumerate(songs, 1):
+            freq += 40
+            tags = {**common, "TITLE": title, "ARTIST": artist, "TRACKNUMBER": n, **more}
+            meta = [x for k, v in tags.items() for x in ("-metadata", f"{k}={v}")]
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                            f"sine=frequency={freq}:duration=1:sample_rate=44100", *meta, str(root / folder / f"{n:02} - s.flac")],
+                           check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=teal:s=64x64", "-frames:v", "1",
+                    str(root / "Tamil/1990s/Aasai (1995)/cover.jpg")], check=True)
+    return root
+
+
+@pytest.fixture
+def lib(_sample, tmp_path):
+    """A small library of 4 albums and 9 songs, one of them in a hidden folder."""
+    return Path(shutil.copytree(_sample, tmp_path / "lib"))
+
+
+@pytest.fixture(scope="session")
+def _built(_sample, tmp_path_factory):
+    from build_player import build
+    root = Path(shutil.copytree(_sample, tmp_path_factory.mktemp("built") / "lib"))
+    build(root, progress=lambda *_: None)
+    return root
+
+
+@pytest.fixture
+def library(_built):
+    """The same library with the player built. Gives the path of Player.html. Shared, so tests must not change it."""
+    return _built / "Player.html"
+
+
+@pytest.fixture
+def own_library(_built, tmp_path):
+    """A copy for a test that changes files."""
+    return Path(shutil.copytree(_built, tmp_path / "library")) / "Player.html"

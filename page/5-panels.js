@@ -1,0 +1,101 @@
+/* ---- menus ---- items are {t: text, f: what it does, on: ticked}, or null for a line */
+HD.menu=(x,y,items,from)=>{closeMenu();const m=el('div',null,document.body);m.id='menu';m.from=from;m.setAttribute('role','menu');from?.setAttribute('aria-expanded',true);
+  for(const i of items){if(!i){el('hr',null,m);continue}const b=el('button',null,m);b.setAttribute('role','menuitem');b.tabIndex=-1;if('on'in i)el('span',i.on?'✓':'',b,'k');el('span',i.t,b,'cut').title=i.t;b.onclick=()=>{closeMenu();i.f()}}
+  m.style.left=Math.max(4,Math.min(x,innerWidth-m.offsetWidth-6))+'px';m.style.top=Math.max(4,Math.min(y,innerHeight-m.offsetHeight-6))+'px';m.querySelector('button')?.focus({preventScroll:true})};
+function closeMenu(){const m=$('menu');if(!m)return;m.remove();m.from?.setAttribute('aria-expanded',false);m.from?.focus?.({preventScroll:true})}
+/* under a button. A second click on the button closes it */
+const menuUnder=(b,items)=>{if(b.shut){b.shut=false;return}const r=b.getBoundingClientRect(),h=innerHeight-r.bottom;HD.menu(r.left,r.bottom+3,items,b);const m=$('menu');if(m.offsetHeight+8>h&&r.top>h)m.style.top=Math.max(4,r.top-m.offsetHeight-3)+'px'};
+addEventListener('pointerdown',e=>{const m=$('menu');if(m&&!m.contains(e.target)){const b=m.from;closeMenu();if(b?.contains(e.target)){b.shut=true;setTimeout(()=>b.shut=false,500)}}},true);
+addEventListener('keydown',e=>{const m=$('menu');if(e.key==='Escape')$('set').hidden=true;if(!m)return;const all=[...m.querySelectorAll('button')],at=all.indexOf(document.activeElement),go={ArrowDown:at+1,ArrowUp:at<0?-1:at-1,Home:0,End:-1}[e.key];
+  if(go!=null)all.at(go%all.length)?.focus();else if(e.key!=='Escape'&&e.key!=='Tab')return;else closeMenu();e.preventDefault();e.stopPropagation()},true);
+
+/* ---- a list that only holds the rows on screen ---- */
+HD.rows=(box,height,draw)=>{const sc=el('div',null,box,'vs'),inner=el('div',null,sc,'vl'),drawn=new Map();let items=[],h=height();
+  const paint=()=>{const from=Math.max(0,Math.floor(sc.scrollTop/h)-8),to=Math.min(items.length,Math.ceil((sc.scrollTop+sc.clientHeight)/h)+8);
+    for(const[i,e]of drawn)if(i<from||i>=to){e.remove();drawn.delete(i)}
+    let next=null;for(let i=to-1;i>=from;i--){let e=drawn.get(i);if(!e){e=draw(items[i],i);e.style.top=i*h+'px';e.style.height=h+'px';drawn.set(i,e)}if(e.parentNode!==inner)inner.insertBefore(e,next);next=e}};
+  sc.onscroll=paint;new ResizeObserver(paint).observe(sc);
+  return{sc,each(f){for(const[i,e]of drawn)f(e,items[i],i)},row:i=>drawn.get(i),redraw(){this.set(items,true)},
+    /* a focused button stays focused, also when its row is drawn again */
+    set(list,stay){const y=stay?sc.scrollTop:0,on=document.activeElement,had=stay&&inner.contains(on)&&[...drawn].find(([,e])=>e.contains(on)),nth=had?[...had[1].querySelectorAll('button')].indexOf(on):-1;items=list;h=height();drawn.clear();inner.replaceChildren();inner.style.height=items.length*h+'px';sc.scrollTop=y;paint();if(nth>=0)drawn.get(had[0])?.querySelectorAll('button')[nth]?.focus({preventScroll:true})},
+    show(i,middle){const y=i*h,H=sc.clientHeight;if(y<sc.scrollTop||y+h>sc.scrollTop+H)sc.scrollTop=middle?y-H/2:y<sc.scrollTop?y:y+h-H;paint()}}};
+
+/* ---- what is remembered about the screen ---- */
+const KINDS=['filter','songs','albums','lists','queue','details','lyrics','spectrum','eq','stats'];
+const col=(w,...p)=>({w,p:p.map(([k,h])=>({k,h}))});
+const standard=()=>[{name:'Library',cols:[col(17,['filter',1]),col(55,['songs',1]),col(28,['queue',50],['details',50])]},
+  {name:'Albums',cols:[col(16,['filter',1]),col(54,['albums',62],['songs',38]),col(30,['details',60],['queue',40])]},
+  {name:'Now playing',cols:[col(34,['details',1]),col(38,['lyrics',60],['spectrum',40]),col(28,['queue',1])]},
+  {name:'Sound',cols:[col(62,['spectrum',55],['eq',45]),col(38,['queue',50],['details',50])]}];
+const some=(x,ok)=>Array.isArray(x)&&x.length>0&&x.every(ok),share=n=>Number.isFinite(n)&&n>0;
+const goodLayout=l=>!!l&&typeof l.name==='string'&&some(l.cols,c=>!!c&&share(c.w)&&some(c.p,p=>!!p&&share(p.h)&&KINDS.includes(p.k)))&&(ks=>new Set(ks).size===ks.length)(l.cols.flatMap(c=>c.p.map(p=>p.k)));
+const goodUI=u=>!!u&&typeof u==='object'&&some(u.layouts,goodLayout);
+const strings=(x,start)=>some(x,k=>typeof k==='string')?[...new Set(x)]:start;
+let UI;function readUI(){const u=HD.store.get('ui'),ok=goodUI(u);UI={cur:0,layouts:standard(),facets:['c','dec'],cols:[['al',22],['t',25],['a',24],['c',16],['y',6],['d',6],['r',10],['h',4]],sort:['al',1],tile:130};
+  if(ok){UI.layouts=u.layouts;UI.cur=u.cur;UI.facets=strings(u.facets,UI.facets);if(some(u.cols,c=>some(c,()=>true)&&typeof c[0]==='string'&&share(c[1])))UI.cols=u.cols;if(some(u.sort,()=>true)&&typeof u.sort[0]==='string')UI.sort=[u.sort[0],u.sort[1]<0?-1:1];if(share(u.tile))UI.tile=u.tile;UI.albums=u.albums}}
+readUI();
+let uiTimer;const flushUI=()=>{if(!uiTimer)return;clearTimeout(uiTimer);uiTimer=null;HD.store.put('ui',UI)},saveUI=()=>{clearTimeout(uiTimer);uiTimer=setTimeout(flushUI,150)};addEventListener('pagehide',flushUI);
+
+/* ---- panels ---- build(body, tools, heading) gives {paint()}. It runs when the panel is first shown */
+const P={},narrow=matchMedia('(max-width:819.98px)');let single=null;
+HD.panel=(key,title,build)=>{P[key]={key,title,build}};
+function made(k){const p=P[k];if(p.root)return p;const r=p.root=el('section',null,null,'pane'),h=el('header',null,r);r.dataset.k=k;r.setAttribute('aria-label',p.title);const name=el('h2',p.title,h),tools=el('div',null,h,'tools');h.title='Drag to move this panel';
+  const b=put(el('button',null,h,'ic more'),'dots',p.title+' panel: move or hide');b.onclick=()=>menuUnder(b,panelMenu(k));h.oncontextmenu=e=>{if(e.target.closest('button,input,select'))return;e.preventDefault();HD.menu(e.clientX,e.clientY,panelMenu(k),b)};dragPane(h,k);
+  p.body=el('div',null,r,'pb');Object.assign(p,p.build(p.body,tools,name));return p}
+const lay=()=>UI.layouts[UI.cur],keys=l=>l.cols.flatMap(c=>c.p.map(p=>p.k)).filter(k=>P[k]),visible=l=>!!P.eq||!keysAll(l).includes('eq'),keysAll=l=>l.cols.flatMap(c=>c.p.map(p=>p.k));
+const spot=(k,cols=lay().cols)=>{for(let i=0;i<cols.length;i++){const j=cols[i].p.findIndex(p=>p.k===k);if(j>=0)return[i,j]}return null};
+const pull=k=>{const c=lay().cols,[i,j]=spot(k);c[i].p.splice(j,1);if(!c[i].p.length)c.splice(i,1)},mean=(l,f)=>l.length?l.reduce((n,x)=>n+x[f],0)/l.length:1;
+const inLayout=k=>keys(lay()).includes(k);
+HD.ui={
+  grid:()=>lay().cols.map(c=>c.p.map(p=>p.k).filter(k=>P[k])).filter(c=>c.length),
+  /* on screen now. In a narrow window that is one panel only */
+  shown:k=>!!P[k]&&inLayout(k)&&(!narrow.matches||single===k),
+  place(k,near,side){if(k===near||!P[k]||!spot(near))return;if(spot(k))pull(k);const c=lay().cols,[i,j]=spot(near);
+    if(side==='left'||side==='right')c.splice(i+(side==='right'?1:0),0,{w:mean(c,'w')*.8,p:[{k,h:1}]});else c[i].p.splice(j+(side==='down'?1:0),0,{k,h:mean(c[i].p,'h')});layout()},
+  shift(k,dx,dy){const c=lay().cols,at=spot(k);if(!at)return;const[i,j]=at,here=c[i].p;
+    if(dy){if(!here[j+dy])return;[here[j],here[j+dy]]=[here[j+dy],here[j]]}
+    else{const to=c[i+dx];if(here.length===1){if(!to)return;[c[i],c[i+dx]]=[to,c[i]]}else{here.splice(j,1);if(to)to.p.push({k,h:mean(to.p,'h')});else c.splice(dx<0?0:c.length,0,{w:mean(c,'w')*.8,p:[{k,h:1}]})}}layout()},
+  show(k){if(!P[k])return;single=k;if(!inLayout(k)){if(spot(k))pull(k);const c=lay().cols,l=c[c.length-1];l.p.push({k,h:mean(l.p,'h')})}else if(!narrow.matches)return;layout()},
+  hide(k){if(!inLayout(k))return;if(keys(lay()).length===1)return HD.say('The last panel has to stay.');pull(k);if(single===k)single=null;layout()},
+  toggle(k){if(!HD.ui.shown(k))HD.ui.show(k);else if(narrow.matches){single=null;layout(false)}else HD.ui.hide(k)},
+  use(i){if(!UI.layouts[i])return;UI.cur=i;single=null;tabs();layout()},
+  add(name){UI.layouts.push({name,cols:structuredClone(lay().cols)});HD.ui.use(UI.layouts.length-1)},
+  rename(i,name){UI.layouts[i].name=name;tabs();saveUI()},
+  remove(i){const l=UI.layouts;if(!l[i])return;if(l.filter(visible).length<2)return HD.say('One layout has to stay.');const old=structuredClone(l),was=UI.cur;l.splice(i,1);if(UI.cur>i||UI.cur>=l.length)UI.cur--;tabs();layout();HD.say('Deleted the layout '+old[i].name+'.',()=>{UI.layouts=old;HD.ui.use(was)})},
+  /* start again from what is saved */
+  reload(){readUI();rebuild()},
+  /* one layout by its number, or everything */
+  reset(i){flushUI();const old=structuredClone(UI),s=standard();if(i==null){HD.store.put('ui',null);readUI()}else{const l=s.find(l=>l.name===UI.layouts[i].name);if(!l)return;UI.layouts[i]=l}rebuild();saveUI();HD.say(i==null?'Layouts and columns are back as they were at first.':'The layout is back as it was at first.',()=>{UI=old;rebuild();saveUI()})}};
+function rebuild(){for(const k in P){P[k].root?.remove();delete P[k].root}if(HD.query.source.kind==='library')HD.query.sort=UI.sort;seen=null;tabs();layout(false)}
+/* the first layout with this panel, if it isn't on screen */
+function need(k){if(HD.ui.shown(k))return;if(narrow.matches&&inLayout(k))return HD.ui.show(k);const i=UI.layouts.findIndex(l=>visible(l)&&keys(l).includes(k));if(i>=0&&i!==UI.cur){HD.ui.use(i);if(narrow.matches)HD.ui.show(k)}else HD.ui.show(k)}
+function panelMenu(k){const hide={t:'Hide',f:()=>HD.ui.hide(k)};if(narrow.matches)return[hide];const c=lay().cols,[i]=spot(k),go=(dx,dy)=>()=>{HD.ui.shift(k,dx,dy);P[k].root?.querySelector('.more').focus()};
+  const join=c[i].p.length>1?[]:[c[i-1],c[i+1]].flatMap(to=>{const last=to?.p.findLast(p=>P[p.k]);return last?[{t:'Put below '+P[last.k].title,f:()=>HD.ui.place(k,last.k,'down')}]:[]});
+  return[{t:'Move left',f:go(-1,0)},{t:'Move right',f:go(1,0)},{t:'Move up',f:go(0,-1)},{t:'Move down',f:go(0,1)},...join,null,hide]}
+/* drag a panel by its title */
+const sideOf=(e,r)=>{const b=r.getBoundingClientRect(),x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;return x<.2?'left':x>.8?'right':y<.5?'up':'down'};
+function zone(r,w){let d=$('drop');if(!r){d?.remove();return}const b=r.getBoundingClientRect(),side=w==='left'||w==='right';if(!d){d=el('div',null,document.body);d.id='drop'}Object.assign(d.style,{left:b.left+(w==='right'?b.width*.7:0)+'px',top:b.top+(w==='down'?b.height/2:0)+'px',width:b.width*(side?.3:1)+'px',height:b.height*(side?1:.5)+'px'})}
+function dragPane(h,k){h.onpointerdown=e=>{if(e.button||narrow.matches||e.target.closest('button,input,select'))return;const x=e.clientX,y=e.clientY;let on=false,to=null;h.setPointerCapture(e.pointerId);
+    const move=v=>{if(!on){if(Math.hypot(v.clientX-x,v.clientY-y)<6)return;on=true;document.body.classList.add('moving')}
+        const r=document.elementFromPoint(v.clientX,v.clientY)?.closest('.pane');to=r&&r.dataset.k!==k?[r.dataset.k,sideOf(v,r)]:null;zone(to&&r,to?.[1])};
+    const end=ok=>{h.onpointermove=h.onpointerup=h.onpointercancel=null;removeEventListener('keydown',esc,true);zone(null);document.body.classList.remove('moving');if(ok&&to)HD.ui.place(k,...to)},esc=v=>{if(v.key==='Escape')end(false)};
+    addEventListener('keydown',esc,true);h.onpointermove=move;h.onpointerup=()=>end(true);h.onpointercancel=()=>end(false)}}
+/* the gap between two panels or columns */
+function gap(dir,a,b,f,before,after){const s=el('div',null,null,'s'+dir),x=dir==='x';s.tabIndex=0;s.setAttribute('role','separator');s.setAttribute('aria-label','Resize');s.setAttribute('aria-orientation',x?'vertical':'horizontal');
+  const now=()=>s.setAttribute('aria-valuenow',Math.round(a[f]/(a[f]+b[f])*100)),size=()=>{const k=x?'offsetWidth':'offsetHeight';return before[k]+after[k]};now();
+  const go=(d,start,sum,px)=>{const n=Math.max(.06*sum,Math.min(.94*sum,start+d/px*sum));a[f]=n;b[f]=sum-n;before.style.flexGrow=n;after.style.flexGrow=sum-n;now();saveUI()};
+  s.onpointerdown=e=>{if(e.button)return;e.preventDefault();s.setPointerCapture(e.pointerId);s.classList.add('drag');const from=x?e.clientX:e.clientY,start=a[f],sum=a[f]+b[f],px=size();s.onpointermove=v=>go((x?v.clientX:v.clientY)-from,start,sum,px);s.onpointerup=s.onpointercancel=()=>{s.onpointermove=null;s.classList.remove('drag')}};
+  s.onkeydown=e=>{const d=(x?{ArrowLeft:-20,ArrowRight:20}:{ArrowUp:-20,ArrowDown:20})[e.key];if(d&&!e.altKey&&!e.ctrlKey){e.preventDefault();e.stopPropagation();go(d,a[f],a[f]+b[f],size())}};return s}
+function layout(save=true){const w=$('ws'),one=$('one'),ks=keys(lay());w.replaceChildren();one.hidden=!narrow.matches;if(narrow.matches){if(!ks.includes(single))single=ks.includes('songs')?'songs':ks[0];one.replaceChildren(...ks.map(k=>{const b=el('button',P[k].title);b.setAttribute('aria-pressed',k===single);b.onclick=()=>HD.ui.show(k);return b}));const r=made(single).root;r.style.flexGrow=1;w.append(r)}
+  else{let left=null;for(const c of lay().cols){const ps=c.p.filter(p=>P[p.k]);if(!ps.length)continue;const d=el('div',null,null,'col');d.style.flexGrow=c.w;if(left)w.append(gap('x',left.c,c,'w',left.d,d));w.append(d);left={c,d};
+    let up=null;for(const p of ps){const r=made(p.k).root;r.style.flexGrow=p.h;if(up)d.append(gap('y',up.p,p,'h',up.r,r));d.append(r);up={p,r}}}}
+  if(save)saveUI();HD.refresh();tell('layout')}
+narrow.onchange=()=>{if(LIB)layout(false)};
+HD.refresh=(...only)=>{for(const k in P)if(P[k].root&&HD.ui.shown(k)&&(!only.length||only.includes(k)))P[k].paint?.()};
+const askName=async(q,v)=>(await HD.ask(q,v))?.trim();
+function layoutMenu(i){const l=UI.layouts[i];return[{t:'Rename…',f:async()=>{const n=await askName('Name of this layout',l.name);if(n)HD.ui.rename(UI.layouts.indexOf(l),n)}},...(standard().some(s=>s.name===l.name)?[{t:'Reset',f:()=>HD.ui.reset(UI.layouts.indexOf(l))}]:[]),{t:'Delete',f:()=>HD.ui.remove(UI.layouts.indexOf(l))}]}
+const newLayout=async()=>{const n=await askName('Name of the new layout','My layout');if(n)HD.ui.add(n)};
+function tabs(){const t=$('tabs');if(!UI.layouts[UI.cur]||!visible(UI.layouts[UI.cur]))UI.cur=Math.max(0,UI.layouts.findIndex(visible));t.replaceChildren();
+  UI.layouts.forEach((l,i)=>{if(!visible(l))return;const b=el('button',l.name,t,'tab');b.setAttribute('role','tab');b.setAttribute('aria-selected',i===UI.cur);b.title='Right-click to rename, reset or delete';b.onclick=()=>HD.ui.use(i);b.oncontextmenu=e=>{e.preventDefault();const r=b.getBoundingClientRect();HD.menu(e.clientX||r.left,e.clientY||r.bottom,layoutMenu(i),b)}});
+  put(el('button',null,t,'ic'),'plus','Save this arrangement as a new layout').onclick=newLayout}
+$('panels').onclick=e=>menuUnder(e.currentTarget,[...Object.values(P).map(p=>({t:p.title,on:inLayout(p.key),f:()=>inLayout(p.key)?HD.ui.hide(p.key):HD.ui.show(p.key)})),null,{t:'New layout…',f:newLayout},...layoutMenu(UI.cur).map(m=>({...m,t:{'Rename…':'Rename this layout…',Reset:'Reset this layout',Delete:'Delete this layout'}[m.t]}))]);

@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oli</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 color=%22%231a9aa6%22 fill=%22%231a9aa6%22><circle cx=%2210%22 cy=%2212%22 r=%223.2%22/><path fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 d=%22M4.7 12H2M6.2 8.2 4.3 6.3M6.2 15.8 4.3 17.7M10 6.7V4M10 17.3V20M14.2 7.8a6 6 0 0 1 0 8.4M17.1 4.9a10 10 0 0 1 0 14.2%22/></svg>">
+<!-- Made by build_player.py from the files in its folder page. Edit those, not this copy. -->
+<style>
+/*STYLE*/
+</style>
+<body>
+<div id="top"><button id="app" title="About Oli"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="12" r="3.2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4.7 12H2M6.2 8.2 4.3 6.3M6.2 15.8 4.3 17.7M10 6.7V4M10 17.3V20M14.2 7.8a6 6 0 0 1 0 8.4M17.1 4.9a10 10 0 0 1 0 14.2"/></svg>Oli</button><div id="tabs" role="tablist" aria-label="Layouts"></div><input id="q" type="search" placeholder="Search songs, albums, people" aria-label="Search"><button id="savesearch" class="btn" hidden>Save search</button><button class="btn" id="panels">Panels</button><button class="ic" id="bh" title="Help (?)" aria-label="Help">?</button><button class="ic" id="bs"></button></div>
+<div id="one" hidden></div>
+<main id="ws"></main>
+<div id="remind" hidden><span>Your favourites and playlists exist only in this browser. Save a copy?</span><button class="btn" id="remindyes">Export</button><button class="btn" id="remindno">Not now</button></div>
+<footer id="bar"><div id="now"></div>
+<div id="mid"><button class="ic" id="shuf"></button><button class="ic" id="prev"></button><button id="pp"></button><button class="ic" id="next"></button><button class="ic" id="rep"></button><span class="time" id="t0">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position"><span class="time" id="t1">0:00</span></div>
+<div id="end"><button class="ic" id="volb"></button><input type="range" id="vol" min="0" max="100" value="100" aria-label="Volume"><button class="ic" id="bl" title="Lyrics (L)">Lyrics</button><button class="ic" id="bq" title="Playing (Q)">Queue</button></div></footer>
+<div id="set" role="group" aria-label="Settings" hidden>
+<div>Accent colour<div id="accents"></div></div>
+<label>Theme<select id="theme"><option value="">Same as computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<div class="two"><label>Row height<input type="range" id="rowh" min="22" max="46"></label><label>Text size<input type="range" id="fsz" min="11" max="17"></label></div>
+<label>Volume levelling<select id="level"><option value="ra">By album</option><option value="rt">By song</option><option value="">Off</option></select></label>
+<label><span>Crossfade: <span id="fadetext"></span></span><input type="range" id="fade" min="0" max="12" value="0"></label>
+<label class="c"><input type="checkbox" id="hid"><span>Show folders that start with _<br><span class="m s">Duplicates, removed and unidentified songs</span></span></label>
+<div><div class="row"><button class="btn" id="export">Export</button><button class="btn" id="import">Import</button></div><span class="m s">Favourites, ratings, playlists, play counts, saved searches and layouts</span><input type="file" id="file" accept=".json" hidden></div>
+<button class="btn" id="reset">Reset layouts and columns</button></div>
+<dialog id="dlg"><form method="dialog"><h2></h2><input type="text" maxlength="100"><div class="row"></div></form></dialog>
+<dialog id="help" class="sheet" aria-labelledby="helpt"><header><h2 id="helpt">Help</h2><button class="ic shut"></button></header>
+<h3>Play and find</h3><ul><li>Double-click a song to play it. The rest of that list lines up after it.</li><li>Type in the search box, or click names in Filter. Ctrl+click picks several.</li><li>“Save search” keeps the words and filters in the Playlists panel.</li><li>Turn the mouse wheel over the progress bar to rewind or fast-forward 5 seconds, and over the volume to change it.</li><li>Right-click a song for playlists, the queue, its folder and more.</li></ul>
+<h3>Make it yours</h3><ul><li>Drag a panel by its title to move it, and drag the gaps to resize. “Panels” shows or hides them.</li><li>Each tab is a layout. + saves the present one as new. Right-click a tab to rename, reset or delete it.</li><li>Click a column heading to sort, drag it to move it, right-click it for more columns.</li><li>Colours, text size, volume levelling and crossfade are in Settings.</li></ul>
+<h3>Keys anywhere</h3><dl><dt><kbd>Space</kbd></dt><dd>Play or pause</dd><dt><kbd>N</kbd> <kbd>P</kbd></dt><dd>Next, previous</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Back or forward 10 seconds</dd><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Volume</dd><dt><kbd>F</kbd></dt><dd>Favourite</dd><dt><kbd>L</kbd></dt><dd>Lyrics</dd><dt><kbd>Q</kbd></dt><dd>Queue</dd><dt><kbd>/</kbd></dt><dd>Search</dd><dt><kbd>?</kbd></dt><dd>This help</dd></dl>
+<h3>Keys in a list of songs</h3><dl><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Move through the songs</dd><dt><kbd>Enter</kbd></dt><dd>Play</dd><dt><kbd>0–5</kbd></dt><dd>Rate, 0 clears</dd><dt><kbd>Ctrl+A</kbd></dt><dd>Select all</dd><dt><kbd>Delete</kbd></dt><dd>Remove from the open playlist or the queue</dd><dt><kbd>Alt+↑</kbd> <kbd>Alt+↓</kbd></dt><dd>Move the song in the playlist or the queue</dd></dl>
+<h3>Good to know</h3><ul><li>Favourites, playlists and ratings are saved only in this browser. Settings &gt; Export makes a copy.</li><li>After adding or changing music, run <code>build_player.py</code> again and reload.</li><li>Chrome and Edge can’t play .m4a (ALAC) songs. They are marked and skipped.</li></ul>
+<footer><button class="btn toabout">About Oli</button></footer></dialog>
+<dialog id="about" class="sheet" aria-labelledby="aboutt"><header><h2 id="aboutt"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="12" r="3.2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4.7 12H2M6.2 8.2 4.3 6.3M6.2 15.8 4.3 17.7M10 6.7V4M10 17.3V20M14.2 7.8a6 6 0 0 1 0 8.4M17.1 4.9a10 10 0 0 1 0 14.2"/></svg>Oli</h2><button class="ic shut"></button></header>
+<p>A player for the music you own. In Tamil, <span lang="ta">ஒலி</span> (oli) is sound and <span lang="ta">ஒளி</span> (oḷi) is light.</p>
+<dl><dt>Author</dt><dd>NifraZ</dd><dt>Version</dt><dd>2, preview</dd><dt>Library</dt><dd id="aboutlib"></dd><dt>Updated</dt><dd id="aboutday"></dd></dl>
+<p class="m">It only reads your music files, never changes them, and works without the internet.</p>
+<footer><button class="btn tohelp">Help</button></footer></dialog>
+<div id="msg" role="status" hidden></div>
+<script src="_Player/library.js"></script>
+<script>
+(()=>{
+/*SCRIPT*/
+})();
+</script>
