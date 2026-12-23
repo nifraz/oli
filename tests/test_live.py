@@ -170,10 +170,9 @@ def test_no_worklet(_tones, open_page):
 def test_narrow_panel_is_one_pane(page):
     page.size(700, 700)
     page.js("HD.ui.show('spectrum')")
-    page.wait("HD.live.plan()")
-    assert page.js("HD.live.plan().panes.length") == 2  # 700 wide is still enough for both
+    assert page.wait("HD.live.plan()?.panes.length") == 2  # 700 wide is still enough for both
     page.size(480, 700)
-    page.wait("HD.live.plan().panes.length === 1")
+    page.wait("HD.live.plan()?.panes.length === 1")
     play(page)
     assert page.errors == []
 
@@ -211,7 +210,7 @@ def full_of_sound(page, n=0, speed=240):
     """Enough history to fill the panes, quickly."""
     page.js(f"HD.live.set({{speed: {speed}}})")
     play(page, n, 60)
-    page.wait("HD.live.stats().columns > HD.live.plan().span * .8")
+    page.wait("HD.live.stats().columns > HD.live.plan()?.span * .8")
 
 
 def test_hover(page):
@@ -266,7 +265,7 @@ def test_no_jump_into_another_song(page):
 
 def test_drag_back_and_return(page):
     full_of_sound(page)
-    page.wait("HD.live.stats().columns > HD.live.plan().span + 80")
+    page.wait("HD.live.stats().columns > HD.live.plan()?.span + 80")
     x, y = spot(page, 0, 5000)
     now = page.js("HD.live.stats().at")
     page.drag_by(x, y, 90, 0)  # the left pane has its newest at the right, so older moments come from the left
@@ -285,12 +284,12 @@ def test_wheel_zooms(page):
     span = page.js("HD.live.plan().span")
     x, y = spot(page, 0, 5000)
     page._mouse("mouseWheel", x, y, deltaX=0, deltaY=400)
-    page.wait(f"HD.live.plan().span > {span * 1.8}")
+    page.wait(f"HD.live.plan()?.span > {span * 1.8}")
     page._mouse("mouseWheel", x, y, deltaX=0, deltaY=-800)
-    page.wait(f"HD.live.plan().span < {span * .6}")
+    page.wait(f"HD.live.plan()?.span < {span * .6}")
     for _ in range(12):
         page._mouse("mouseWheel", x, y, deltaX=0, deltaY=2000)
-    page.wait("HD.live.plan().span === 5 * 60 * 240")
+    page.wait("HD.live.plan()?.span === 5 * 60 * 240")
     settle(page)
     assert page.errors == [] and page.js("said") == []
 
