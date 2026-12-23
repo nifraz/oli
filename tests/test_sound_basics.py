@@ -88,3 +88,14 @@ def test_skipping_during_a_crossfade(longer):
 def test_media_keys(page):
     page.js(f"HD.play({AASAI}, 1); HD.audio.pause()")
     assert page.js("[navigator.mediaSession.metadata.title, navigator.mediaSession.metadata.album]") == ["Meenamma", "Aasai"]
+
+
+def test_sleep_after_this_song_with_crossfade(longer):
+    page = longer
+    page.set("#fade", 1)
+    page.js(f"HD.sleep('end');window.heard=[];HD.on('song',s=>heard.push([s.t,HD.players.filter(a=>!a.paused).length]));HD.play({AASAI},0)")
+    page.wait("HD.audio.currentTime > .1")
+    page.js("HD.audio.currentTime = 2.5")
+    page.wait("HD.state.pos === 1")
+    page.js("new Promise(r => setTimeout(r, 600))")
+    assert page.js("heard") == [["L1", 0], ["L2", 0]] and page.js("HD.players.every(a => a.paused)")

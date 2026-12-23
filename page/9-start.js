@@ -3,7 +3,7 @@ function showNow(){const n=$('now');n.replaceChildren();document.title=cur?cur.t
   HD.cover(cur.al,54,n);const d=el('div',null,n);el('b',cur.t,d,'cut').title=cur.t;const s=people(cur.a,'a',d,'m s cut');if(cur.al){if(cur.a.length)s.append(' · ');const song=cur;el('button',cur.al.t,s,'nm').onclick=()=>HD.only('al',song.al.p);const r=el('div',null,n,'marks');stars(cur,r);heart(cur,r)}paintState();paintTime()}
 HD.on('song',()=>look());
 function paintState(){document.body.classList.toggle('sounding',sounding());put($('pp'),sounding()?'pause':'play',sounding()?'Pause':'Play');mark();tell('state')}
-function paintTime(){const a=A[live],d=a.duration||cur?.d||0;$('t1').textContent=fmt(d);if(dragging)return;$('t0').textContent=fmt(cur?Math.floor(a.currentTime):0);$('seek').value=cur&&d?a.currentTime/d*1000:0}
+function paintTime(){const a=A[live],d=a.duration||cur?.d||0;$('t1').textContent=fmt(d);if(dragging)return;$('t0').textContent=fmt(cur?Math.floor(a.currentTime):0);$('seek').value=cur&&d?a.currentTime/d*1000:0;mini?.time()}
 $('seek').oninput=()=>{dragging=true;$('t0').textContent=fmt($('seek').value/1000*(A[live].duration||0))};$('seek').onchange=()=>{dragging=false;const a=A[live];if(cur&&a.duration)a.currentTime=$('seek').value/1000*a.duration};
 for(const t of['pointerup','pointercancel','blur'])$('seek').addEventListener(t,()=>setTimeout(()=>dragging=false));
 put($('prev'),'prev','Previous (P)').onclick=()=>HD.step(-1);put($('next'),'next','Next (N)').onclick=()=>HD.step(1);$('pp').onclick=()=>HD.toggle();
@@ -27,8 +27,21 @@ const jump=s=>{const a=A[live];if(cur&&a.duration)a.currentTime=Math.max(0,Math.
 const wheel=(ids,step)=>{let sum=0;for(const i of ids)$(i).addEventListener('wheel',e=>{if(e.ctrlKey||!e.deltaY)return;e.preventDefault();const d=-e.deltaY*(e.deltaMode?33:1);if(d*sum<0)sum=0;
   let n;if(Math.abs(d)>=50){n=Math.sign(d)*Math.max(1,Math.round(Math.abs(d)/100));sum=0}else{sum+=d;n=Math.trunc(sum/100);sum-=n*100}if(n)step(n)},{passive:false})};
 wheel(['seek','t0','t1'],n=>dragging||jump(n*5));wheel(['vol','volb'],n=>louder(n*5));
-const KEYS={' ':()=>HD.toggle(),n:()=>HD.step(1),p:()=>HD.step(-1),arrowleft:()=>jump(-10),arrowright:()=>jump(10),arrowup:()=>louder(5),arrowdown:()=>louder(-5),'/':()=>{$('q').focus();$('q').select()},f:()=>cur&&!cur.gone&&HD.favourite(cur),l:()=>HD.ui.toggle('lyrics'),q:()=>HD.ui.toggle('queue'),'?':()=>info('help')};
-addEventListener('keydown',e=>{const t=e.target,k=e.key.toLowerCase(),f=KEYS[k];if(!f||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]')||$('menu')||/^(SELECT|TEXTAREA)$/.test(t.tagName)||(t.tagName==='INPUT'&&!(t.type==='range'&&(k===' '||t.id==='seek'||!k.startsWith('arrow')))&&!(t.type==='checkbox'&&k!==' '))||(e.repeat&&!k.startsWith('arrow'))||(k===' '&&t.tagName==='BUTTON'))return;e.preventDefault();f()});
+/* what a key can do: its name, its key at first, and the work */
+const ACTIONS={play:['Play or pause',' ',()=>HD.toggle()],next:['Next','n',()=>HD.step(1)],prev:['Previous','p',()=>HD.step(-1)],back:['Back 10 seconds','arrowleft',()=>jump(-10)],forward:['Forward 10 seconds','arrowright',()=>jump(10)],louder:['Louder','arrowup',()=>louder(5)],quieter:['Quieter','arrowdown',()=>louder(-5)],
+  favourite:['Favourite','f',()=>cur&&!cur.gone&&HD.favourite(cur)],search:['Search','/',()=>{$('q').focus();$('q').select()}],lyrics:['Lyrics','l',()=>HD.ui.toggle('lyrics')],queue:['Queue','q',()=>HD.ui.toggle('queue')],mini:['Mini player','m',()=>HD.mini()],full:['Full screen','b',()=>HD.full()],help:['Help','?',()=>info('help')]};
+Object.defineProperty(HD,'KEYS',{get:()=>({...Object.fromEntries(Object.entries(ACTIONS).map(([a,x])=>[a,x[1]])),...setting('keys',{})})});
+const KEYNAMES={' ':'Space','':'–',arrowleft:'←',arrowright:'→',arrowup:'↑',arrowdown:'↓'},keyName=k=>KEYNAMES[k]??(k.length===1?k.toUpperCase():k[0].toUpperCase()+k.slice(1));
+function onKey(e){const t=e.target,k=e.key.toLowerCase(),now=HD.KEYS,f=ACTIONS[Object.keys(ACTIONS).find(a=>now[a]===k)]?.[2];if(!f||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]')||$('menu')||/^(SELECT|TEXTAREA)$/.test(t.tagName)||(t.tagName==='INPUT'&&!(t.type==='range'&&(k===' '||t.id==='seek'||!k.startsWith('arrow')))&&!(t.type==='checkbox'&&k!==' '))||(e.repeat&&!k.startsWith('arrow'))||(k===' '&&t.tagName==='BUTTON'))return;e.preventDefault();f()}
+addEventListener('keydown',onKey);
+/* choosing the keys. Only what differs is saved. A key has one action */
+let waiting=null;const paintKeys=()=>{const now=HD.KEYS,box=$('keylist'),help=$('helpkeys');box.replaceChildren();help.replaceChildren();for(const a in ACTIONS){const[name]=ACTIONS[a];el('dt',name,box);const b=el('button',waiting===a?'Press a key…':keyName(now[a]),el('dd',null,box),'btn key');b.dataset.a=a;b.setAttribute('aria-label',name+': '+b.textContent);b.onclick=()=>{waiting=a;paintKeys()};
+    if(waiting===a)b.focus();if(now[a]){el('kbd',keyName(now[a]),el('dt',null,help));el('dd',name,help)}}};
+const setKeys=keys=>{const own=Object.fromEntries(Object.entries(keys).filter(([a,k])=>ACTIONS[a]&&ACTIONS[a][1]!==k));setSetting('keys',Object.keys(own).length?own:undefined)};
+$('keys').addEventListener('keydown',e=>{if(!waiting)return;e.preventDefault();e.stopPropagation();const k=e.key.toLowerCase(),a=waiting;if(k==='escape'){waiting=null;return paintKeys()}
+  if(['tab','enter','shift','control','alt','altgraph','meta','capslock','dead','unidentified','process'].includes(k)||e.ctrlKey||e.metaKey||e.altKey)return;
+  const keys=HD.KEYS,had=Object.keys(ACTIONS).find(x=>x!==a&&keys[x]===k);waiting=null;keys[a]=k;if(had){keys[had]='';HD.say(keyName(k)+' was for '+ACTIONS[had][0]+', which has no key now.')}setKeys(keys);paintKeys()},true);
+$('keys').oncancel=e=>{if(waiting)e.preventDefault()};$('keys').onclose=()=>{waiting=null;paintKeys()};$('keys').querySelector('.reset').onclick=()=>{waiting=null;setKeys({});paintKeys()};$('keysb').onclick=()=>info('keys');paintKeys();
 HD.on('played',s=>HD.store.change('plays',p=>({...p,[s.i]:[(p[s.i]?.[0]||0)+1,Math.floor(Date.now()/1000)]}),{}));
 
 /* ---- help and about ---- */
@@ -41,10 +54,10 @@ $('bh').onclick=()=>info('help');$('app').onclick=()=>info('about');$('help').qu
 /* ---- settings ---- */
 put($('bs'),'gear','Settings').onclick=()=>$('set').hidden=!$('set').hidden;
 addEventListener('pointerdown',e=>{if(!$('set').hidden&&!e.target.closest('#set,#bs,#dlg'))$('set').hidden=true},true);
-const theme=()=>document.documentElement.dataset.theme=$('theme').value=setting('theme','');$('theme').onchange=()=>{setSetting('theme',$('theme').value);theme()};theme();
+const theme=()=>document.documentElement.dataset.theme=$('theme').value=setting('theme','');$('theme').onchange=()=>{setSetting('theme',$('theme').value);theme();mini?.look()};theme();
 const ACCENTS=[['From the cover'],['Peacock','#0a6170','#56c4d2'],['Marigold','#735200','#efb93f'],['Leaf','#27662f','#82cc7e'],['Indigo','#3e4fae','#a0b0ff'],['Lotus','#9f2a63','#f492c0'],['Vermilion','#a03418','#ff9474']]; // for light and dark
 /* "oli" is sound and light: the page takes its colour from the cover of the song that plays */
-function look(){const n=setting('acc',0),a=n&&ACCENTS[n]||ACCENTS[1],r=document.documentElement.style,h=!n&&cur?.al?.h;document.body.classList.toggle('lit',!!h);r.setProperty('--h',h||0);r.setProperty('--acc',h?'light-dark(oklch(.44 .1 '+h+'),oklch(.8 .1 '+h+'))':'light-dark('+a[1]+','+a[2]+')');r.setProperty('--fs',setting('fs',13)+'px');$('rowh').value=rowH();$('fsz').value=setting('fs',13);[...$('accents').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===n))}
+function look(){const n=setting('acc',0),a=n&&ACCENTS[n]||ACCENTS[1],r=document.documentElement.style,h=!n&&cur?.al?.h;document.body.classList.toggle('lit',!!h);r.setProperty('--h',h||0);r.setProperty('--acc',h?'light-dark(oklch(.44 .1 '+h+'),oklch(.8 .1 '+h+'))':'light-dark('+a[1]+','+a[2]+')');r.setProperty('--fs',setting('fs',13)+'px');$('rowh').value=rowH();$('fsz').value=setting('fs',13);[...$('accents').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===n));mini?.look()}
 ACCENTS.forEach(([name,light,dark],i)=>{const b=el('button',null,$('accents'));if(light)b.style.backgroundColor='light-dark('+light+','+dark+')';else b.className='any';b.title=name;b.setAttribute('aria-label',name);b.onclick=()=>{setSetting('acc',i);look()}});look();
 for(const[i,k]of[['rowh','row'],['fsz','fs']])$(i).oninput=()=>{setSetting(k,+$(i).value);look();HD.refresh()};
 $('hid').checked=setting('hidden',false);$('hid').onchange=()=>{setSetting('hidden',$('hid').checked);sel.clear();choose();HD.refresh()};

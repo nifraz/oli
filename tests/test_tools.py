@@ -227,3 +227,13 @@ def test_spectrum(tone):
     page.reload()
     page.js("HD.ui.use(3)")
     assert page.js("document.querySelector('.pane[data-k=spectrum] select').value") == "wave" and page.errors == []
+
+
+def test_sleep_after_this_song_with_a_silent_end(songs):
+    page = songs({"1 a": [(440, 6), 5], "2 b": [(440, 3)]})
+    page.js("HD.sleep('end');HD.play(HD.songs, 0)")
+    page.wait("HD.audio.currentTime > .1")
+    page.js("HD.audio.currentTime = HD.audio.duration - 6")
+    page.wait("HD.state.pos === 1", 20)
+    page.js("new Promise(r => setTimeout(r, 600))")
+    assert page.js("HD.players.every(a => a.paused)")

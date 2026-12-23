@@ -55,7 +55,7 @@ HD.setSource=source=>setQuery(source,'',{});
 HD.setWords=t=>{typed(t);seen=null;if(HD.fold(t)&&!HD.ui.shown('songs')&&!HD.ui.shown('albums'))need('songs');requery()};
 /* picking what is picked already lets go of it. With "add", several values can be picked */
 HD.setPick=(k,key,add)=>{const pick=HD.query.pick,now=pick[k];if(key==null)delete pick[k];else if(add&&now){now.has(key)?now.delete(key):now.add(key);if(!now.size)delete pick[k]}else if(now?.size===1&&now.has(key))delete pick[k];else pick[k]=new Set([key]);requery()};
-HD.only=(k,name)=>setQuery({kind:'library'},'',{[k]:new Set([toKey(k,name)])});
+HD.setOnly=(k,key)=>setQuery({kind:'library'},'',{[k]:new Set([key])});HD.only=(k,name)=>HD.setOnly(k,toKey(k,name));
 /* in a playlist the third click brings its own order back */
 HD.sortBy=k=>{const C=COLUMNS[k],q=HD.query,first=C.down?-1:1;if(q.sort?.[0]!==k)q.sort=[k,first];else if(q.source.kind!=='library'&&q.sort[1]!==first)q.sort=null;else q.sort=[k,-q.sort[1]];if(q.source.kind==='library'){UI.sort=q.sort;saveUI()}requery()};
 /* saved searches keep the words and the filters. The present player reads the same list, so view and sort stay */

@@ -42,7 +42,8 @@ HD.panel=(key,title,build)=>{P[key]={key,title,build}};
 function made(k){const p=P[k];if(p.root)return p;const r=p.root=el('section',null,null,'pane'),h=el('header',null,r);r.dataset.k=k;r.setAttribute('aria-label',p.title);const name=el('h2',p.title,h),tools=el('div',null,h,'tools');h.title='Drag to move this panel';
   const b=put(el('button',null,h,'ic more'),'dots',p.title+' panel: move or hide');b.onclick=()=>menuUnder(b,panelMenu(k));h.oncontextmenu=e=>{if(e.target.closest('button,input,select'))return;e.preventDefault();HD.menu(e.clientX,e.clientY,panelMenu(k),b)};dragPane(h,k);
   p.body=el('div',null,r,'pb');Object.assign(p,p.build(p.body,tools,name));return p}
-const lay=()=>UI.layouts[UI.cur],keys=l=>l.cols.flatMap(c=>c.p.map(p=>p.k)).filter(k=>P[k]),visible=l=>!!P.eq||!keysAll(l).includes('eq'),keysAll=l=>l.cols.flatMap(c=>c.p.map(p=>p.k));
+let guest=null; // the layout in full screen
+const lay=()=>guest||UI.layouts[UI.cur],keys=l=>l.cols.flatMap(c=>c.p.map(p=>p.k)).filter(k=>P[k]),visible=l=>!!P.eq||!keysAll(l).includes('eq'),keysAll=l=>l.cols.flatMap(c=>c.p.map(p=>p.k));
 const spot=(k,cols=lay().cols)=>{for(let i=0;i<cols.length;i++){const j=cols[i].p.findIndex(p=>p.k===k);if(j>=0)return[i,j]}return null};
 const pull=k=>{const c=lay().cols,[i,j]=spot(k);c[i].p.splice(j,1);if(!c[i].p.length)c.splice(i,1)},mean=(l,f)=>l.length?l.reduce((n,x)=>n+x[f],0)/l.length:1;
 const inLayout=k=>keys(lay()).includes(k);
@@ -58,7 +59,7 @@ HD.ui={
   show(k){if(!P[k])return;single=k;if(!inLayout(k)){if(spot(k))pull(k);const c=lay().cols,l=c[c.length-1];l.p.push({k,h:mean(l.p,'h')})}else if(!narrow.matches)return;layout()},
   hide(k){if(!inLayout(k))return;if(keys(lay()).length===1)return HD.say('The last panel has to stay.');pull(k);if(single===k)single=null;layout()},
   toggle(k){if(!HD.ui.shown(k))HD.ui.show(k);else if(narrow.matches){single=null;layout(false)}else HD.ui.hide(k)},
-  use(i){if(!UI.layouts[i])return;UI.cur=i;single=null;tabs();layout()},
+  use(i){if(!UI.layouts[i])return;guest=null;UI.cur=i;single=null;tabs();layout()},
   add(name){UI.layouts.push({name,cols:structuredClone(lay().cols)});HD.ui.use(UI.layouts.length-1)},
   rename(i,name){UI.layouts[i].name=name;tabs();saveUI()},
   remove(i){const l=UI.layouts;if(!l[i])return;if(l.filter(visible).length<2)return HD.say('One layout has to stay.');const old=structuredClone(l),was=UI.cur;l.splice(i,1);if(UI.cur>i||UI.cur>=l.length)UI.cur--;tabs();layout();HD.say('Deleted the layout '+old[i].name+'.',()=>{UI.layouts=old;HD.ui.use(was)})},
@@ -66,9 +67,9 @@ HD.ui={
   reload(){readUI();rebuild()},
   /* one layout by its number, or everything */
   reset(i){flushUI();const old=structuredClone(UI),s=standard();if(i==null){HD.store.put('ui',null);readUI()}else{const l=s.find(l=>l.name===UI.layouts[i].name);if(!l)return;UI.layouts[i]=l}rebuild();saveUI();HD.say(i==null?'Layouts and columns are back as they were at first.':'The layout is back as it was at first.',()=>{UI=old;rebuild();saveUI()})}};
-function rebuild(){for(const k in P){P[k].root?.remove();delete P[k].root}if(HD.query.source.kind==='library')HD.query.sort=UI.sort;seen=null;tabs();layout(false)}
+function rebuild(){guest=null;for(const k in P){P[k].root?.remove();delete P[k].root}if(HD.query.source.kind==='library')HD.query.sort=UI.sort;seen=null;tabs();layout(false)}
 /* the first layout with this panel, if it isn't on screen */
-function need(k){if(HD.ui.shown(k))return;if(narrow.matches&&inLayout(k))return HD.ui.show(k);const i=UI.layouts.findIndex(l=>visible(l)&&keys(l).includes(k));if(i>=0&&i!==UI.cur){HD.ui.use(i);if(narrow.matches)HD.ui.show(k)}else HD.ui.show(k)}
+function need(k){if(HD.ui.shown(k))return;if(narrow.matches&&inLayout(k))return HD.ui.show(k);const i=UI.layouts.findIndex(l=>visible(l)&&keys(l).includes(k));if(i>=0&&UI.layouts[i]!==lay()){HD.ui.use(i);if(narrow.matches)HD.ui.show(k)}else HD.ui.show(k)}
 function panelMenu(k){const hide={t:'Hide',f:()=>HD.ui.hide(k)};if(narrow.matches)return[hide];const c=lay().cols,[i]=spot(k),go=(dx,dy)=>()=>{HD.ui.shift(k,dx,dy);P[k].root?.querySelector('.more').focus()};
   const join=c[i].p.length>1?[]:[c[i-1],c[i+1]].flatMap(to=>{const last=to?.p.findLast(p=>P[p.k]);return last?[{t:'Put below '+P[last.k].title,f:()=>HD.ui.place(k,last.k,'down')}]:[]});
   return[{t:'Move left',f:go(-1,0)},{t:'Move right',f:go(1,0)},{t:'Move up',f:go(0,-1)},{t:'Move down',f:go(0,1)},...join,null,hide]}
@@ -96,6 +97,6 @@ const askName=async(q,v)=>(await HD.ask(q,v))?.trim();
 function layoutMenu(i){const l=UI.layouts[i];return[{t:'Rename…',f:async()=>{const n=await askName('Name of this layout',l.name);if(n)HD.ui.rename(UI.layouts.indexOf(l),n)}},...(standard().some(s=>s.name===l.name)?[{t:'Reset',f:()=>HD.ui.reset(UI.layouts.indexOf(l))}]:[]),{t:'Delete',f:()=>HD.ui.remove(UI.layouts.indexOf(l))}]}
 const newLayout=async()=>{const n=await askName('Name of the new layout','My layout');if(n)HD.ui.add(n)};
 function tabs(){const t=$('tabs');if(!UI.layouts[UI.cur]||!visible(UI.layouts[UI.cur]))UI.cur=Math.max(0,UI.layouts.findIndex(visible));t.replaceChildren();
-  UI.layouts.forEach((l,i)=>{if(!visible(l))return;const b=el('button',l.name,t,'tab');b.setAttribute('role','tab');b.setAttribute('aria-selected',i===UI.cur);b.title='Right-click to rename, reset or delete';b.onclick=()=>HD.ui.use(i);b.oncontextmenu=e=>{e.preventDefault();const r=b.getBoundingClientRect();HD.menu(e.clientX||r.left,e.clientY||r.bottom,layoutMenu(i),b)}});
+  UI.layouts.forEach((l,i)=>{if(!visible(l))return;const b=el('button',l.name,t,'tab');b.setAttribute('role','tab');b.setAttribute('aria-selected',l===lay());b.title='Right-click to rename, reset or delete';b.onclick=()=>HD.ui.use(i);b.oncontextmenu=e=>{e.preventDefault();const r=b.getBoundingClientRect();HD.menu(e.clientX||r.left,e.clientY||r.bottom,layoutMenu(i),b)}});
   put(el('button',null,t,'ic'),'plus','Save this arrangement as a new layout').onclick=newLayout}
 $('panels').onclick=e=>menuUnder(e.currentTarget,[...Object.values(P).map(p=>({t:p.title,on:inLayout(p.key),f:()=>inLayout(p.key)?HD.ui.hide(p.key):HD.ui.show(p.key)})),null,{t:'New layout…',f:newLayout},...layoutMenu(UI.cur).map(m=>({...m,t:{'Rename…':'Rename this layout…',Reset:'Reset this layout',Delete:'Delete this layout'}[m.t]}))]);

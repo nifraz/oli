@@ -34,3 +34,75 @@ function editRule(old){const d=$('rule'),box=d.querySelector('.whens'),name=d.qu
     HD.store.change('rules',rs=>{const i=old?rs.findIndex(x=>x.name===old.name):-1;r.name=free(r.name,rs.filter((_,n)=>n!==i));if(i<0)return[...rs,r];const src=HD.query.source;if(src.kind==='rule'&&src.name===old.name)src.name=r.name;return rs.with(i,r)},[]);
     d.close();HD.setSource({kind:'rule',name:r.name})};
   d.showModal();d.scrollTop=0;if(!old)name.focus()}
+
+/* ---- songs like another one ---- */
+const LEFTOUT=/dialogue|theme|\bbgm\b|karaoke/i,sharedKeys=(p,q,k)=>{const other=new Set(keysOf(q,k));return keysOf(p,k).filter(x=>x!=='chorus'&&other.has(x)).length};
+HD.likeness=(p,q)=>{const years=p.al.y&&q.al.y?Math.abs(p.al.y.slice(0,4)-q.al.y.slice(0,4)):99;
+  return 3*Math.min(2,sharedKeys(p,q,'a'))+(sharedKeys(p,q,'c')?3:0)+(sharedKeys(p,q,'l')?1:0)+(years<=3?2:years<=8?1:0)+(rate[q.i]||0)/2+(sharedKeys(p,q,'lang')?1:-3)};
+/* some of the best, so that no two mixes are the same. A title comes only once: many songs are on several albums */
+HD.like=(song,count,out=queue.map(e=>e.s))=>{if(!song.al)return[];const ids=new Set(out.map(s=>s.i)),titles=new Set([song,...out].map(s=>HD.fold(s.t))),best=[];
+  for(const[,s]of HD.songs.filter(s=>s!==song&&!ids.has(s.i)&&!(s.d<100)&&!LEFTOUT.test(s.t)&&!LEFTOUT.test(s.al.t)).map(s=>[HD.likeness(song,s)+Math.random()*4,s]).sort((p,q)=>q[0]-p[0])){const t=HD.fold(s.t);if(titles.has(t))continue;titles.add(t);best.push(s);if(best.length>=3*count)break}
+  return mixed(best).slice(0,count)};
+HD.startMix=song=>{const more=HD.like(song,30,[]);if(!more.length)return HD.say('No similar songs were found.');
+  if(song===cur&&!broken(A[live])){const e=queue[pos];base=[e,...more.map(s=>({s}))];queue=[...base];pos=0;changed();if(!sounding())HD.toggle()}else{setMode('');HD.play([song,...more],0)}HD.say('A mix of songs like '+song.t+'.')};
+/* the endless queue: ten more when fewer than four are left */
+let endless=setting('endless',false);const topUp=()=>{if(!endless||repeat||!cur||queue.length-pos>4)return;const ss=HD.like(cur,10);if(ss.length)HD.addToQueue(ss)};
+HD.endless=on=>{endless=on;setSetting('endless',on);if(want)topUp();panel()};HD.on('song',()=>{if(want)topUp()});
+
+/* ---- the sleep timer ---- */
+let sleepAt=null,sleepTimer;const sleepText=()=>'Sleep timer'+(sleepAt==='end'?': after this song':sleepAt?': '+Math.max(1,Math.ceil((sleepAt-Date.now())/60000))+' min left':'');
+const paintSleep=()=>put($('sleep'),'moon',sleepText()).setAttribute('aria-pressed',!!sleepAt);
+/* minutes, or "end" for after this song, or null for off */
+HD.sleep=when=>{clearTimeout(sleepTimer);sleepAt=when>0?Date.now()+when*60000:when||null;if(when>0)sleepTimer=setTimeout(()=>{sleepAt=null;paintSleep();if(sounding()){HD.toggle();HD.say('The sleep timer stopped the music.')}},when*60000);paintSleep()};
+/* the song is over and nothing may follow. The next one waits for the play button */
+function sleepNow(){HD.sleep(null);const n=repeat==='one'?pos:follows();want=false;A[live].pause();n<0?paintState():load(n,false);HD.say('The sleep timer stopped the music.')}
+paintSleep();$('sleep').onpointerenter=paintSleep;
+$('sleep').onclick=()=>{const said=m=>'The music stops '+(m==='end'?'after this song.':'in '+m+' minutes.');menuUnder($('sleep'),[{t:'Off',on:!sleepAt,f:()=>HD.sleep(null)},null,...[15,30,60].map(m=>({t:m+' minutes',f:()=>{HD.sleep(m);HD.say(said(m))}})),{t:'After this song',f:()=>{HD.sleep('end');HD.say(said('end'))}}])};
+
+/* ---- the mini player ---- a small window that stays on top */
+let mini=null;
+HD.mini=async()=>{const api=window.documentPictureInPicture;if(!api)return HD.say('This browser has no mini player.');if(mini){mini.win.close();return}
+  let win;try{win=await api.requestWindow({width:380,height:150})}catch(e){return HD.say('The browser did not open the mini player.')}
+  const doc=win.document,html=doc.documentElement;for(const s of document.querySelectorAll('style'))doc.head.append(doc.importNode(s,true));doc.title='Oli';const body=doc.body;body.className='mini';let line,left;
+  mini={win,look(){html.dataset.theme=document.documentElement.dataset.theme;html.style.cssText=document.documentElement.style.cssText},
+    time(){if(!line||line.held)return;const a=A[live],d=a.duration||cur?.d||0;line.value=cur&&d?a.currentTime/d*1000:0;left.textContent=fmt(cur?Math.floor(a.currentTime):0)+' / '+fmt(d)},
+    paint(){body.replaceChildren();if(cur)HD.cover(cur.al,96,body);const d=el('div',null,body,'t');el('b',cur?.t||'Nothing is playing',d,'cut');el('span',cur?list(cur.a):'',d,'m cut');
+      const r=el('div',null,d,'row'),b=(n,label,c,f)=>{put(el('button',null,r,'ic '+c),n,label).onclick=f};b('prev','Previous','prev',()=>HD.step(-1));b(sounding()?'pause':'play',sounding()?'Pause':'Play','pp',()=>HD.toggle());b('next','Next','next',()=>HD.step(1));if(cur?.al)heart(cur,r);left=el('span','',r,'time');
+      line=el('input',null,d);line.type='range';line.min=0;line.max=1000;line.setAttribute('aria-label','Position');line.oninput=()=>line.held=true;line.onchange=()=>{const a=A[live];line.held=false;if(cur&&a.duration)a.currentTime=line.value/1000*a.duration};this.time()}};
+  mini.look();mini.paint();win.addEventListener('keydown',onKey);win.addEventListener('pagehide',()=>{mini=null;$('mini').setAttribute('aria-pressed',false)});$('mini').setAttribute('aria-pressed',true)};
+for(const k of['song','state'])HD.on(k,()=>mini?.paint());watchers.push(k=>k==='fav'&&mini?.paint());
+put($('mini'),'mini','Mini player').onclick=()=>HD.mini();$('mini').hidden=!window.documentPictureInPicture;
+
+/* ---- full screen ---- shows Now playing, and the layout from before when it is left */
+HD.full=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>HD.say('The browser did not allow full screen.'));
+document.addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement,name='Now playing';if(!LIB)return;guest=on?UI.layouts.find(l=>l.name===name)||standard().find(l=>l.name===name):null;$('full').setAttribute('aria-pressed',on);tabs();layout(false)});
+put($('full'),'full','Full screen').onclick=()=>HD.full();
+
+/* ---- statistics ---- "log" holds [when it started, song, seconds heard] for each song that counted as played. The last one grows while it plays */
+const LOGSIZE=20000;let entry=null;
+HD.on('played',s=>{entry=[Math.floor(startedAt/1000),s.i,Math.round(heard)];HD.store.change('log',l=>[...l,entry].slice(-LOGSIZE),[])});
+function note(){const n=Math.round(heard);if(!entry||entry[2]===n)return;const was=entry;entry=[was[0],was[1],n];HD.store.change('log',l=>{const i=l.findLastIndex(e=>e[0]===was[0]&&e[1]===was[1]);return i<0?l:l.with(i,entry)},[])}
+addEventListener('pagehide',note);
+/* the last so many days, or null for all time. That takes in the plays from before there was a log */
+HD.stats=days=>{const from=days==null?-1/0:Date.now()/1000-days*86400,log=HD.store.get('log',[]).filter(e=>e[0]>=from),n=new Map(),time=new Map(),hours=Array(24).fill(0);let seconds=0;const more=(m,k,x)=>m.set(k,(m.get(k)||0)+x);
+  for(const[at,i,s]of log){more(n,i,1);more(time,i,s);hours[new Date(at*1000).getHours()]+=s;seconds+=s}if(days==null)for(const i in plays)n.set(i,Math.max(n.get(i)||0,plays[i][0]));
+  const all={s:new Map(),al:new Map(),a:new Map(),c:new Map()},add=(m,key,name,k,i)=>{const o=m.get(key)||{key,name,n:0,time:0};o.n+=k;o.time+=time.get(i)||0;m.set(key,o)};
+  for(const[i,k]of n){const s=HD.byId.get(i);if(!s)continue;add(all.s,i,s.t,k,i);add(all.al,s.al.p,s.al.t,k,i);for(const f of['a','c'])for(const key of keysOf(s,f))add(all[f],key,groups(f).get(key)?.name??FILTERS[f].of(s).find(x=>keyOf(x)===key),k,i)}
+  const top=Object.fromEntries(Object.entries(all).map(([k,m])=>[k,[...m.values()].sort((p,q)=>q.n-p.n||q.time-p.time||compare(p.name,q.name)).slice(0,10)]));
+  return{seconds,plays:[...n.values()].reduce((x,y)=>x+y,0),songs:n.size,top,hours}};
+HD.panel('stats','Statistics',(body,tools)=>{const span=el('select',null,tools,'right'),box=el('div',null,body);box.id='stats';span.setAttribute('aria-label','How far back');for(const[v,t]of[['7','Last 7 days'],['30','Last 30 days'],['365','Last year'],['all','All time']])el('option',t,span).value=v;
+  span.value=setting('span','30');if(!span.value)span.value='30';const paint=()=>{const log=HD.store.get('log',[]),every=span.value==='all',st=HD.stats(every?null:+span.value);box.replaceChildren();
+    if(!log.length&&!Object.keys(plays).length)return el('div','Your listening shows up here as you play songs.',box,'none');if(!st.plays)return el('div','Nothing was played in this time.',box,'none');
+    const tiles=el('dl',null,box,'tiles');for(const[t,v]of[['Listened',long(st.seconds)],['Songs played',count(st.plays)],['Different songs',count(st.songs)]]){const d=el('div',null,tiles);el('dt',t,d,'m');el('dd',v,d)}
+    if(st.seconds)hoursChart(box,st.hours);
+    const lists=el('div',null,box,'tops');for(const[k,t]of[['s','Songs'],['al','Albums'],['a','Singers'],['c','Composers']]){const l=st.top[k];if(!l.length)continue;const d=el('section',null,lists,'top');el('h3',t,d);const ol=el('ol',null,d);
+      l.forEach((x,i)=>{const li=el('li',null,ol),b=el('button',x.name,li,'cut');b.title=k==='s'?'Play from here':'Show the songs';b.onclick=()=>k==='s'?HD.play(l.map(x=>HD.byId.get(x.key)),i):k==='al'?HD.only('al',x.key):HD.setOnly(k,x.key);el('span',many(x.n,'time'),li,'m num')})}
+    const counted=Object.values(plays).reduce((n,p)=>n+p[0],0);if(every&&counted>log.length)el('p',log.length?'Times and hours are recorded since '+day(log[0][0])+'. Earlier plays count only in these lists.':'Times and hours are recorded from the next song on. Earlier plays count only in these lists.',box,'m')};
+  span.onchange=()=>{setSetting('span',span.value);paint()};watchers.push(k=>(k==='log'||k==='plays')&&HD.refresh('stats'));return{paint}});
+/* one column for each hour of the day */
+function hoursChart(par,hours){const most=Math.max(...hours),at=hours.indexOf(most),hour=n=>new Date(2020,0,1,n).toLocaleTimeString([],{hour:'numeric'}),f=el('figure',null,par,'hours'),said=s=>s<60?many(Math.round(s),'second'):long(s);
+  el('figcaption','Time of day',f);const plot=el('div',null,f,'plot'),tip=el('div','',f,'tip');plot.setAttribute('role','img');plot.setAttribute('aria-label','Most listening is from '+hour(at)+' to '+hour(at+1)+': '+said(most)+'. The table has every hour.');
+  hours.forEach((s,n)=>{const c=el('div',null,plot,'hour'),b=el('i',null,c);b.style.height=s?'max(2px,'+s/most*100+'%)':0;c.onpointerenter=()=>point(n);c.onpointerleave=()=>point(at)});
+  const point=n=>{tip.textContent=hour(n)+' to '+hour(n+1)+': '+said(hours[n]);const p=f.getBoundingClientRect(),q=plot.children[n].getBoundingClientRect(),x=q.left+q.width/2-p.left;tip.style.left=Math.max(0,Math.min(p.width-tip.offsetWidth,x-tip.offsetWidth/2))+'px'};point(at);
+  const ends=el('div',null,f,'m ends');for(const n of[0,6,12,18])el('span',hour(n),ends);
+  const d=el('details',null,f);el('summary','As a table',d,'m');const t=el('table',null,d),row=(tag,...x)=>{const r=el('tr',null,t);for(const v of x)el(tag,v,r)};row('th','Hour','Listened');hours.forEach((s,n)=>s&&row('td',hour(n)+' to '+hour(n+1),said(s)))}
