@@ -86,7 +86,7 @@ def test_shuffle_albums(page):
 
 
 def test_queue_edits(page):
-    page.js(f"HD.play({ALBUM}, 1)")
+    page.js(f"HD.setRepeat('one'); HD.play({ALBUM}, 1)")  # the song lasts a second, and must not run out during this
     playing(page, "Meenamma")
     page.js(f"HD.audio.loop = true; HD.playNext([{LONG}[0], {LONG}[1]]); HD.addToQueue([{LONG}[2]])")
     s = state(page)
@@ -96,9 +96,11 @@ def test_queue_edits(page):
     assert s["titles"][:3] == ["Endrendrum Punnagai", "Pulveli", "Meenamma"] and (s["pos"], s["now"]) == (2, "Meenamma")
     page.js("HD.remove(0); HD.remove(3)")
     s = state(page)
-    assert s["titles"] == ["Pulveli", "Meenamma", "Snehithane", "Shockadikkudhu"] and (s["pos"], s["paused"]) == (1, False)
+    assert s["titles"] == ["Pulveli", "Meenamma", "Snehithane", "Shockadikkudhu"] and s["pos"] == 1
+    playing(page, "Meenamma")
     page.js("HD.move(1, 3)")
-    assert (state(page)["pos"], state(page)["now"], state(page)["paused"]) == (3, "Meenamma", False)
+    assert (state(page)["pos"], state(page)["now"]) == (3, "Meenamma")
+    playing(page, "Meenamma")
 
 
 def test_queue_edits_while_shuffled_survive_unshuffle(page):

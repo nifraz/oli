@@ -128,30 +128,22 @@ def test_resampler(album):
         assert n == b and w < 3e-5, (a, b, n, w)
 
 
-def near_the_end(page):
-    page.js("HD.audio.currentTime=HD.audio.duration-2.2")
-    page.wait("HD.players.some(a=>a.armed)")
-
-
-def sounding(page):
-    return page.js("[HD.state.queue[HD.state.pos].t,HD.players.filter(a=>!a.paused).length,HD.players.some(a=>a.armed)]")
-
-
 @pytest.mark.parametrize("change,after", [
     ("HD.toggle()", None), ("HD.audio.currentTime=1", "L1"), ("HD.remove(1)", "L1"), ("HD.setRepeat('one')", "L1"), ("HD.sleep('end')", "L1"),
     ("HD.playNext([HD.songs.find(s=>s.t==='L3')])", "L1"), ("HD.step(1)", "L2"), ("HD.play(HD.songs.filter(s=>s.al.t==='Live'),2)", "L3")])
 def test_changes_after_the_next_song_is_lined_up(album, change, after):
     page = album()
     page.js(RECORD)
-    near_the_end(page)
-    page.js(f"window.b=HD.players.find(a=>a.armed);{change};1")
-    page.js("new Promise(r=>setTimeout(r,400))")
+    # all in the page, at once: on a busy computer the song would be over before the change comes
+    left = page.js(f"""(async()=>{{const rest=t=>new Promise(r=>setTimeout(r,t));HD.audio.currentTime=HD.audio.duration-2.2;while(!HD.players.some(a=>a.armed))await rest(10);
+        const left=HD.audio.duration-HD.audio.currentTime;window.b=HD.players.find(a=>a.armed);{change};await rest(400);window.then=[HD.state.queue[HD.state.pos].t,HD.players.filter(a=>!a.paused).length];return left}})()""")
+    assert left > .5
     if after is None:
         assert page.js("HD.players.every(a=>a.paused&&!a.armed)")
         page.js("HD.toggle()")
         page.wait("HD.state.pos===1&&HD.audio.currentTime>.1")
     else:
-        assert sounding(page)[:2] == [after, 1]
+        assert page.js("then") == [after, 1]
         before = page.js("HD.audio.currentTime")
         page.wait(f"HD.audio.currentTime>{before}+.2||HD.audio.ended||HD.audio.paused")
     if "playNext" in change:
