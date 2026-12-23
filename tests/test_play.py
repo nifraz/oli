@@ -6,11 +6,15 @@ ALBUM = "HD.albums.find(a => a.t === 'Aasai').s"
 LONG = "HD.albums.find(a => a.t === 'Alai Payuthey').s"
 
 
-@pytest.fixture(params=["plain", "tools"])
+@pytest.fixture(params=["plain", "tools", "joined"])
 def page(library, open_page, request):
     """Everything here must also work with the sound tools on, where songs come from the folder instead of a link."""
     page = open_page(library)
-    return page.connect() if request.param == "tools" else page
+    if request.param != "plain":
+        page.connect()
+    if request.param == "joined":  # the page reads and lines up the songs itself
+        page.js("HD.setJoin(true)")
+    return page
 
 
 def state(page):

@@ -38,19 +38,19 @@ HD.toggle=()=>{clearTimeout(skipTimer);const a=A[live];if(!cur){playChosen();ret
 const start=a=>{snd.wake();snd.context?.resume();if(a.opening){paintState();return}a.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;HD.say('Press play to start.');paintState()}})};
 /* u, the link, stays the mark of which song a player holds. With the sound tools on, the song itself comes from the folder a moment later */
 const letGo=a=>{if(a.blob){URL.revokeObjectURL(a.blob);a.blob=null}};
-function attach(a,u,s,at=0){a.pause();a.u=u;a.at=at;a.lost=false;a.opening=null;a.from=0;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u)a.currentTime=at},{once:true});
-  if(!snd.on||!u){letGo(a);if(u)a.src=u;else a.removeAttribute('src');return}
+function attach(a,u,s,at=0){a=fitting(a,u?s:null);a.what=s;a.pause();a.u=u;a.at=at;a.lost=false;a.opening=null;a.from=0;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u)a.currentTime=at},{once:true});
+  if(!snd.on||!u){letGo(a);if(u)a.src=u;else a.removeAttribute('src');return a}
   if(a.src){a.removeAttribute('src');a.load()}letGo(a);const mine=a.opening={};
-  openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;a.src=a.blob=URL.createObjectURL(file);if(skip&&!at)skipLead(a,file);if(a===A[live]&&want)start(a)},e=>{if(a.opening!==mine)return;a.opening=null;if(/NotAllowed|Security/.test(e.name))return snd.off();a.lost=true;a.onerror()})}
+  openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;a.blob=URL.createObjectURL(file);if(a.flow)a.open(file);else a.src=a.blob;if(skip&&!at)skipLead(a,file);if(a===A[live]&&want)start(a)},e=>{if(a.opening!==mine)return;a.opening=null;if(/NotAllowed|Security/.test(e.name))return snd.off();a.lost=true;a.onerror()});return a}
 /* puts new players in place of the present ones, and carries on where the song was */
 function rewire(make){endFade();const a=A[live],t=a.ended?0:a.readyState?a.currentTime:a.at||0;for(const x of A){for(const e of EVENTS)x[e]=null;x.pause();x.removeAttribute('src');x.load()}
-  A.splice(0,2,make(),make());A.forEach(wire);live=0;tried='';const b=A[0];if(cur&&!cur.gone){b.song=cur;attach(b,url(cur),cur,t);last=t}volume();if(want&&cur)start(b);paintState()}
+  A.splice(0,2,make(),make());A.forEach(wire);live=0;tried='';let b=A[0];if(cur&&!cur.gone){b=attach(b,url(cur),cur,t);b.song=cur;last=t}volume();if(want&&cur)start(b);paintState()}
 
 function load(p,go,at=0,fade=false){note();entry=null;clearTimeout(skipTimer);if(!fade)endFade();pos=p;cur=queue[p]?.s||null;want=go&&!!cur;heard=last=0;counted=false;
-  const other=A[1-live],u=cur?url(cur):'';let a=A[live];
-  if(u&&other.u===u&&other.readyState&&!broken(other)){if(!fade)a.pause();live=1-live;a=other;if(Math.abs(a.currentTime-(a.from||0))>.05)a.currentTime=a.from||0}
+  const other=A[1-live],u=cur?url(cur):'';let a=A[live];if(other.armed&&(other.u!==u||!a.ended))other.disarm();
+  if(u&&other.u===u&&other.readyState&&!broken(other)){if(!fade)a.pause();live=1-live;a=other;if(!a.armed&&Math.abs(a.currentTime-(a.from||0))>.05)a.currentTime=a.from||0}
   else if(u&&a.u===u&&!broken(a)&&!a.opening)a.currentTime=at||a.from||0;
-  else attach(a,u,cur,at);
+  else a=attach(a,u,cur,at);
   a.song=cur;tried='';volume();showNow();if(cur)tell('song',cur);if(cur&&!u){if(go)HD.step(way,true)}else if(go)start(a);changed()}
 function fail(){bad.add(cur.i);failed++;if(!want){mark();return}
   if(failed>=3){want=false;failed=0;const end=queue.slice(Math.max(0,pos-2),pos+1).map(e=>/\.\w+$/.exec(e.s.f||'')?.[0].toLowerCase());HD.say(end[0]&&end[0]!=='.flac'&&end.every(x=>x===end[0])?'This browser cannot play these '+end[0]+' songs.':'Three songs in a row would not play. Is the drive connected?');paintState();return}
@@ -65,9 +65,9 @@ let dragging=false,savedAt=0;
 const over=()=>{way=1;if(sleepAt==='end')return sleepNow();if(repeat==='one')load(pos,true);else HD.step(1,true)};
 const EVENTS=['onplay','onpause','onplaying','onseeking','onseeked','ontimeupdate','ondurationchange','onended','onerror'];
 const wire=a=>{a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
-  a.onplay=a.onpause=mine(()=>{if(a.paused){if(!a.ended)endFade();note()}paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark()});a.onseeking=mine(()=>{last=a.currentTime;silentFrom=null});a.onseeked=mine(()=>{paintTime();paintLine()});
-  a.ontimeupdate=mine(()=>{listen(a);if(endIsSilent(a)){silentFrom=null;return over()}paintTime();prepare(a);crossfade(a);paintLine();if(Math.abs(a.currentTime-savedAt)>5)savePlace()});a.ondurationchange=mine(paintTime);
-  a.onended=mine(()=>{listen(a);note();over()});a.onerror=()=>{if(!a.u)return;if(a===A[live])fail();else a.u=''}};A.forEach(wire);
+  a.onplay=a.onpause=mine(()=>{if(a.paused){if(!a.ended)endFade();note();joinNext()}paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark()});a.onseeking=mine(()=>{last=a.currentTime;silentFrom=null});a.onseeked=mine(()=>{paintTime();paintLine()});
+  a.ontimeupdate=mine(()=>{listen(a);if(endIsSilent(a)){silentFrom=null;return over()}paintTime();prepare(a);joinNext();crossfade(a);paintLine();if(Math.abs(a.currentTime-savedAt)>5)savePlace()});a.ondurationchange=mine(paintTime);
+  a.onended=mine(()=>{listen(a);note();over()});a.onerror=()=>{if(!a.u)return;if(a.flow&&!a.lost)return otherwise(a);if(a===A[live])fail();else a.u=''}};A.forEach(wire);
 /* volume = slider x levelling x crossfade. The page can only turn songs down, so a positive gain counts as 1. */
 let volume_=setting('volume',100),muted=false,level=setting('level','ra'),fadeFor=setting('fade',0),fading=null;
 function volume(){const x=fading?Math.min(1,(performance.now()-fading.at)/fading.ms):1;
@@ -83,7 +83,7 @@ function crossfade(a){if(!fadeFor||fading||!want||repeat==='one'||sleepAt==='end
 /* saved so that the page can carry on after it is reopened */
 let saveTimer;const saveQueue=()=>{clearTimeout(saveTimer);saveTimer=null;try{const at=new Map(base.map((e,i)=>[e,i]));HD.store.change('queue',()=>({ids:queue.map(e=>e.s.i),names:queue.length>1000?null:queue.map(e=>e.s.t),base:queue.map(e=>at.get(e)),shuffle,repeat}))}catch(e){}};
 const savePlace=()=>{if(!cur)return;const a=A[live];savedAt=a.readyState?a.currentTime:a.at||0;try{HD.store.change('place',()=>({pos,t:savedAt}))}catch(e){}};
-function changed(){if(!ready)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveQueue,200);savePlace();panel();mark()}
+function changed(){if(!ready)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveQueue,200);savePlace();joinNext();panel();mark()}
 addEventListener('pagehide',()=>{if(saveTimer)saveQueue();savePlace()});
 let ready=false;function resume(){const q=HD.store.get('queue'),place=HD.store.get('place');setMode(q?.shuffle||'');HD.setRepeat(q?.repeat||'');ready=true;if(!q?.ids?.length)return;
   queue=q.ids.map((i,n)=>({s:HD.byId.get(i)||{i,t:q.names?.[n]||'Song no longer in the library',a:[],gone:true}}));base=[];queue.forEach((e,n)=>base[q.base?.[n]??n]=e);base=base.filter(Boolean);

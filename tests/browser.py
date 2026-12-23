@@ -27,7 +27,7 @@ class Browser:
         self.process = subprocess.Popen([EXE[name], *FLAGS, f"--user-data-dir={self.profile}", "about:blank"],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         port_file, end = Path(self.profile, "DevToolsActivePort"), time.time() + START
-        while not (port_file.exists() and port_file.read_text().count("\n")):
+        while not self._ready(port_file):
             if time.time() > end:
                 self.stop()
                 raise RuntimeError("The browser did not start")
@@ -35,6 +35,13 @@ class Browser:
         port, path = port_file.read_text().split("\n")[:2]
         self.ws = websocket.create_connection(f"ws://127.0.0.1:{port}{path}", timeout=90)
         self.count, self.pages = 0, {}
+
+    @staticmethod
+    def _ready(port_file):
+        try:
+            return port_file.read_text().count("\n")
+        except OSError:  # not there yet, or still being written
+            return False
 
     def send(self, method, session=None, **params):
         self.count += 1
