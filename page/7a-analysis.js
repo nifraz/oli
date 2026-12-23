@@ -40,8 +40,9 @@ function ANALYSIS(){
 
   /* ---- loudness ---- ITU-R BS.1770: K-weighting, the last 0.4 s and 3 s, the whole gated, its range, and peaks between samples */
   const weighting=fs=>{if(abs(fs-48000)<.5)return[[1.53512485958697,-2.69169618940638,1.19839281085285,-1.69065929318241,.73248077421585],[1,-2,1,-1.99004745483398,.99007225036621]];
-    const a=10**(3.999843853973347/40),w=2*PI*1681.974450955533/fs,c=cos(w),al=sin(w)/(2*.7071752369554196),q=2*sqrt(a)*al,n=a+1-(a-1)*c+q,w2=2*PI*38.13547087602444/fs,al2=sin(w2)/(2*.5003270373238773),n2=1+al2;
-    return[[a*(a+1+(a-1)*c+q)/n,-2*a*(a-1+(a+1)*c)/n,a*(a+1+(a-1)*c-q)/n,2*(a-1-(a+1)*c)/n,(a+1-(a-1)*c-q)/n],[1,-2,1,-2*cos(w2)/n2,(1-al2)/n2]]};
+    /* the filters of the standard, moved to this rate. Sonorant's own way of moving them reads about 0.2 LU too little at 1 kHz */
+    const k=Math.tan(PI*1681.974450955533/fs),q=k/.7071752369554196,v=10**(3.999843853973347/20),u=v**.4996667741545416,n=1+q+k*k,j=Math.tan(PI*38.13547087602444/fs),p=j/.5003270373238773,m=1+p+j*j;
+    return[[(v+u*q+k*k)/n,2*(k*k-v)/n,(v-u*q+k*k)/n,2*(k*k-1)/n,(1-q+k*k)/n],[1,-2,1,2*(j*j-1)/m,(1-p+j*j)/m]]};
   const PHASES=[0,1,2,3].map(p=>{const h=Array.from({length:8},(_,k)=>{const t=k-3-p/4,x=max(0,min(1,(k+p/4)/7));return(abs(t)<1e-9?1:sin(PI*t)/(PI*t))*(.42-.5*cos(2*PI*x)+.08*cos(4*PI*x))}),s=h.reduce((x,y)=>x+y);return h.map(x=>x/s)});
   const lufs=x=>-.691+10*log10(max(x,1e-14)),NONE=-300;
   /* blocks are counted in steps of 0.1 LU from -70 to +5 */
@@ -50,17 +51,18 @@ function ANALYSIS(){
       part(over,p){let all=0;for(let i=0;i<751;i++)if(of(i)>over)all+=n[i];if(!all)return NONE;const want=max(1,Math.ceil(all*p));let run=0;for(let i=0;i<751;i++)if(n[i]&&of(i)>over&&(run+=n[i])>=want)return of(i);return NONE}}};
   /* hold: keep the highest peak instead of letting it fall 2 dB a second */
   const loudness=(rate,hold)=>{const[s,h]=weighting(rate),[s0,s1,s2,s3,s4]=s,[,,,h3,h4]=h,short=floor(rate*3),brief=floor(rate*.4),ms=new Float64Array(short),cl=new Float64Array(brief),cr=new Float64Array(brief),step=max(1,floor(rate/10)),longStep=max(1,floor(rate)),fall=hold?1:10**(-.1/rate),tl=new Float64Array(16),tr=new Float64Array(16),B=blocks(),S=blocks(),holdoff=max(1,floor(rate*.2)),LOUD=10**(-1/20);
-    let a1=0,a2=0,b1=0,b2=0,c1=0,c2=0,d1=0,d2=0,w=0,filled=0,sumM=0,sumS=0,cw=0,cf=0,xy=0,xx=0,yy=0,next=step,nextLong=longStep,tp=0,pos=0,peak=0,wait=0,overs=0;const P=Float64Array.from(PHASES.flat());
+    let a1=0,a2=0,b1=0,b2=0,c1=0,c2=0,d1=0,d2=0,w=0,filled=0,sumM=0,sumS=0,cw=0,cf=0,xy=0,xx=0,yy=0,next=step,nextLong=longStep,tp=0,pos=0,peak=0,wait=0,overs=0;const P=Float64Array.from(PHASES.flat()),MOST=1.0001*max(...PHASES.map(h=>h.reduce((s,x)=>s+abs(x),0)));let block=0,before=0;
     return{process(L,R,n=min(L.length,R.length)){for(let i=0;i<n;i++){const l=L[i],r=R[i];
         let y=s0*l+a1;a1=s1*l-s3*y+a2;a2=s2*l-s4*y;let z=y+c1;c1=-2*y-h3*z+c2;c2=y-h4*z;let v=z*z;y=s0*r+b1;b1=s1*r-s3*y+b2;b2=s2*r-s4*y;z=y+d1;d1=-2*y-h3*z+d2;d2=y-h4*z;v+=z*z;
         if(filled===short){sumS-=ms[w];sumM-=ms[w>=brief?w-brief:w+short-brief]}else if(w>=brief)sumM-=ms[w-brief];
         ms[w]=v;sumS+=v;sumM+=v;if(++w===short)w=0;if(filled<short)filled++;
         if(!--next){next=step;if(filled>=brief)B.add(sumM/brief)}if(!--nextLong){nextLong=longStep;if(filled>=short)S.add(sumS/short)}
         if(cf===brief){const p=cl[cw],q=cr[cw];xy-=p*q;xx-=p*p;yy-=q*q}else cf++;cl[cw]=l;cr[cw]=r;xy+=l*r;xx+=l*l;yy+=r*r;if(++cw===brief)cw=0;
-        /* four points for each sample. The last eight samples are kept twice, so that they can be read in one go */
-        tl[tp]=tl[tp+8]=l;tr[tp]=tr[tp+8]=r;tp=tp+1&7;const l0=tl[tp],l1=tl[tp+1],l2=tl[tp+2],l3=tl[tp+3],l4=tl[tp+4],l5=tl[tp+5],l6=tl[tp+6],l7=tl[tp+7],r0=tr[tp],r1=tr[tp+1],r2=tr[tp+2],r3=tr[tp+3],r4=tr[tp+4],r5=tr[tp+5],r6=tr[tp+6],r7=tr[tp+7];let top=0;
+        /* four points for each sample, where they can matter: they are never above MOST times the largest of these samples. The last eight samples are kept twice, so that they can be read in one go */
+        tl[tp]=tl[tp+8]=l;tr[tp]=tr[tp+8]=r;tp=tp+1&7;const big=max(abs(l),abs(r));if(!tp){before=block;block=0}if(big>block)block=big;peak*=fall;if(wait>0)wait--;const most=MOST*max(block,before);if(most<=peak&&most<=LOUD)continue;
+        const l0=tl[tp],l1=tl[tp+1],l2=tl[tp+2],l3=tl[tp+3],l4=tl[tp+4],l5=tl[tp+5],l6=tl[tp+6],l7=tl[tp+7],r0=tr[tp],r1=tr[tp+1],r2=tr[tp+2],r3=tr[tp+3],r4=tr[tp+4],r5=tr[tp+5],r6=tr[tp+6],r7=tr[tp+7];let top=0;
         for(let p=0;p<32;p+=8){const g0=P[p],g1=P[p+1],g2=P[p+2],g3=P[p+3],g4=P[p+4],g5=P[p+5],g6=P[p+6],g7=P[p+7],u=abs(l0*g0+l1*g1+l2*g2+l3*g3+l4*g4+l5*g5+l6*g6+l7*g7),k=abs(r0*g0+r1*g1+r2*g2+r3*g3+r4*g4+r5*g5+r6*g6+r7*g7);if(u>top)top=u;if(k>top)top=k}
-        peak*=fall;if(top>peak)peak=top;if(wait>0)wait--;if(top>LOUD&&!wait){overs++;wait=holdoff}}},
+        if(top>peak)peak=top;if(top>LOUD&&!wait){overs++;wait=holdoff}}},
       read(){const[whole]=B.gated(10),[,gate]=S.gated(20),hi=S.part(gate,.95),lo=S.part(gate,.1),m=min(filled,brief),both=sqrt(max(0,xx)*max(0,yy)),rl=cf?sqrt(max(0,xx)/cf):0,rr=cf?sqrt(max(0,yy)/cf):0,rms=sqrt((rl*rl+rr*rr)/2);
         return{m:m?lufs(sumM/m):-70,s:filled?lufs(sumS/filled):-70,i:whole,lra:hi>NONE&&lo>NONE?max(0,hi-lo):0,tp:20*log10(max(peak,1e-9)),crest:rms>1e-9?20*log10(max(peak,1e-9)/rms):0,corr:both>1e-12?xy/both:0,bal:rl+rr>1e-9?(rr-rl)/(rl+rr):0,overs}}}};
 

@@ -30,18 +30,33 @@ let look_=goodLooks(setting('live'));
 const less=matchMedia('(prefers-reduced-motion:reduce)');
 
 /* ---- the engine ---- shared by the live view and the meters. It works only while one of them is on screen */
-const tap={users:{},gen:0,count:0,node:null,worker:null,work:[0,0,0,0],beat:[0,0,.5],listeners:[],troubles:[],
+const tap={users:{},gen:0,joined:false,node:null,worker:null,work:[0,0,0,0],beat:[0,0,.5],listeners:[],troubles:[],
   want(who,yes){const had=this.users[who];this.users[who]=yes;if(yes!==had)this.tune()},
-  async open(){const c=snd.context;await c.audioWorklet.addModule('data:text/javascript,'+encodeURIComponent(TAP));const n=new AudioWorkletNode(c,'oli-tap',{numberOfInputs:1,numberOfOutputs:0,channelCount:2,channelCountMode:'explicit'}),w=makeWorker(LIVE_WORKER),{port1,port2}=new MessageChannel();
-    n.port.postMessage(port1,[port1]);w.postMessage({port:port2},[port2]);w.onmessage=e=>this.hear(e.data);w.onerror=e=>console.warn('live view: '+e.message);this.node=n;this.worker=w},
+  async open(){const c=this.context=snd.context;await c.audioWorklet.addModule('data:text/javascript,'+encodeURIComponent(TAP));const n=new AudioWorkletNode(c,'oli-tap',{numberOfInputs:1,numberOfOutputs:0,channelCount:2,channelCountMode:'explicit'}),w=makeWorker(LIVE_WORKER),{port1,port2}=new MessageChannel();
+    if(c!==snd.context){w.done();return}n.port.postMessage(port1,[port1]);w.postMessage({port:port2},[port2]);w.onmessage=e=>this.hear(e.data);w.onerror=e=>console.warn('live view: '+e.message);this.node=n;this.worker=w},
   /* tells the worker what is needed. A new "gen" starts the history again */
-  tune(again){if(!snd.on||this.failed)return;const{picture,meters}=this.users,on=!!(picture||meters);if(on&&!this.worker){this.opening??=this.open().then(()=>this.tune(),e=>{this.failed=true;this.troubles.forEach(f=>f(e))});return}if(!this.worker)return;
+  tune(again){if(!snd.on)return;if(this.context&&this.context!==snd.context)this.leave();if(this.failed)return;const{picture,meters}=this.users,on=!!(picture||meters);if(on&&!this.worker){this.opening??=this.open().then(()=>this.tune(),e=>{this.failed=true;this.troubles.forEach(f=>f(e))});return}if(!this.worker)return;
     if(again)this.gen++;if(on!==this.joined){this.joined=on;on?snd.analyser.connect(this.node):snd.analyser.disconnect(this.node)}
     const l=look_;this.worker.postMessage({gen:this.gen,rate:snd.context.sampleRate,run:on&&sounding(),picture:!!picture,meters:!!meters,beat:!!picture&&l.backdrop,mode:l.channels,speed:+l.speed,detail:l.detail,scale:l.scale,fmin:l.scale==='linear'?0:l.scale==='note'?27.5:20,fmax:+l.top,levels:+l.levels})},
+  /* the sound tools were off for a while, and what they work with is new */
+  leave(){this.worker?.done();this.worker=this.node=this.context=this.opening=null;this.joined=this.failed=false;this.gen++},
   hear(m){this.work=m.work;if(m.beat)this.beat=m.beat;for(const f of this.listeners)f(m)}};
 HD.on('state',()=>tap.tune());HD.on('tools',()=>tap.tune());
 /* the moment you hear now. Sound leaves the page a little before it reaches the speakers */
 const heardAt=()=>{const c=snd.context;return c.currentTime-Math.max(c.outputLatency||0,.035)};
+
+/* ---- words and lines that the live view and "Whole song" share ---- */
+const hertz=f=>f>=1000?(f/1000).toFixed(f%1000?1:0)+'k':String(Math.round(f));
+/* the axis in use, and lines for its frequencies: as many as there is room for */
+const axisNow=rate=>DSP.map(look_.scale,ROWS,look_.scale==='linear'?0:look_.scale==='note'?27.5:20,Math.min(+look_.top,rate/2));
+const axisLines=(m,tall,R)=>{const o=[],far=30*R,at=f=>tall*(1-m.at(f));if(look_.scale==='linear'){const s=[100,200,500,1000,2000,5000].find(s=>tall*s/m.fmax>=far)||5000;for(let f=0;f<=m.fmax;f+=s)o.push([at(f),hertz(f)])}
+  else if(look_.scale==='note')for(let n=1;n<11;n++){const f=440*2**(n-4.75);if(f<m.fmax)o.push([at(f),'C'+n])}
+  else for(let d=10;d<1e5;d*=10)for(const k of[1,2,5])if(d*k>=m.fmin&&d*k<=m.fmax)o.push([at(d*k),hertz(d*k)]);return o};
+const label=(x,R,t,a,b,align='left',c='#dfe7ecd0')=>{x.textAlign=align;x.lineWidth=3*R;x.strokeStyle='#000a';x.strokeText(t,a,b);x.fillStyle=c;x.fillText(t,a,b)};
+const SIDES={lr:['L','R'],ms:['Middle','Sides'],mix:['','']};
+/* a frequency, its note, and both levels, in words */
+const inWords=(f,v,mode)=>{const n=DSP.note(f),say=v=>v<=-127?'silent':Math.round(v)+' dB',[p,q]=SIDES[mode],cents=n&&Math.round(n[1]);return[Math.round(f).toLocaleString('en')+' Hz'+(n&&f>=20?'   '+n[0]+(cents?' '+(cents>0?'+':'−')+Math.abs(cents)+' cents':''):''),v?(mode==='mix'?say(v[0]):p+' '+say(v[0])+'   '+q+' '+say(v[1])):'']};
+const placeTip=(tip,box,at,text)=>{tip.textContent=text;tip.hidden=false;const w=tip.offsetWidth,h=tip.offsetHeight,a=at.x+14,b=at.y+16;tip.style.left=(a+w>box.clientWidth?at.x-w-12:a)+'px';tip.style.top=(b+h>box.clientHeight?at.y-h-10:b)+'px'};
 
 /* ---- the view ---- */
 const view=HD.live={get look(){return{...look_}},shown:false,head:0,parked:null,frozen:false,zoom:1,held:null,frames:0};
@@ -62,7 +77,7 @@ const span_=()=>MINUTES*60*look_.speed;
     if(one){curves.push({x:g,y:0,w:part,h:h_,side:0});panes.push({x:g+part,y:0,w:half-part,h:h_,side:0,left:true})}
     else{const m=g+half,r=W-g-half;if(l.mirror){panes.push({x:g,y:0,w:half-part,h:h_,side:0,left:false},{x:r+part,y:0,w:half-part,h:h_,side:1,left:true});curves.push({x:m-part,y:0,w:part,h:h_,side:0,flip:true},{x:r,y:0,w:part,h:h_,side:1})}
       else for(const[i,o]of[[0,g],[1,r]]){curves.push({x:o,y:0,w:part,h:h_,side:i});panes.push({x:o+part,y:0,w:half-part,h:h_,side:i,left:true})}}
-    return plan={w:W,h:H,panes,curves,one,g,foot,tall:h_,axis:DSP.map(l.scale,ROWS,l.scale==='linear'?0:l.scale==='note'?27.5:20,Math.min(+l.top,snd.context.sampleRate/2)),wide:panes[0].w}};
+    return plan={w:W,h:H,panes,curves,one,g,foot,tall:h_,axis:axisNow(snd.context.sampleRate),wide:panes[0].w}};
   /* columns across a pane. At first one for each pixel of the screen */
   const across=()=>Math.min(span_(),Math.max(16,plan.wide/R*view.zoom));
 
@@ -71,17 +86,12 @@ const span_=()=>MINUTES*60*look_.speed;
       for(let s=0;s<2;s++){const u=now[s],p=peak[s],m=mean[s];for(let i=0;i<ROWS;i++){const v=recent[o+2*i+s]/2-127.5;u[i]=v>u[i]?v:u[i]+(v-u[i])*fall;p[i]=Math.max(v,p[i]-14*dt);m[i]+=(v-m[i])*(m[i]<-139?1:slow)}}}done=Math.max(done,n+1)};
   const fill=n=>{const[lo,hi]=ends,to=v=>Math.max(0,Math.min(1,(v-lo)/Math.max(1,hi-lo)));for(let i=0;i<n;i++){const a=Math.floor(i*ROWS/n),b=Math.max(a+1,Math.floor((i+1)*ROWS/n));for(let s=0;s<2;s++)[now,peak,mean,view.held].forEach((q,r)=>{let v=-140;if(q)for(let k=a;k<b;k++)if(q[s][k]>v)v=q[s][k];bars[(r*ROWS+i)*2+s]=to(v)})}};
 
-  const hertz=f=>f>=1000?(f/1000).toFixed(f%1000?1:0)+'k':String(Math.round(f));
-  /* lines for the frequencies: as many as there is room for */
-  const lines=()=>{const m=plan.axis,o=[],far=30*R,at=f=>plan.tall*(1-m.at(f));if(look_.scale==='linear'){let s=[100,200,500,1000,2000,5000].find(s=>plan.tall*s/m.fmax>=far)||5000;for(let f=0;f<=m.fmax;f+=s)o.push([at(f),hertz(f)])}
-    else if(look_.scale==='note')for(let n=1;n<11;n++){const f=440*2**(n-4.75);if(f<m.fmax)o.push([at(f),'C'+n])}
-    else for(let d=10;d<1e5;d*=10)for(const k of[1,2,5])if(d*k>=m.fmin&&d*k<=m.fmax)o.push([at(d*k),hertz(d*k)]);return o};
-  const write=(t,a,b,align='left',c='#dfe7ecd0')=>{x.textAlign=align;x.lineWidth=3*R;x.strokeStyle='#000a';x.strokeText(t,a,b);x.fillStyle=c;x.fillText(t,a,b)};
+  const write=(...a)=>label(x,R,...a);
   const paint=(at,span)=>{x.clearRect(0,0,W,H);const l=look_,p=plan;x.font=11*R+'px "Segoe UI",sans-serif';x.textBaseline='middle';
-    if(l.labels){for(const[y,t]of lines()){x.fillStyle='#ffffff1c';for(const q of p.panes)x.fillRect(q.x,Math.round(y),q.w,1);for(const q of p.curves)x.fillRect(q.x,Math.round(y),q.w,1);const v=Math.max(7*R,Math.min(p.tall-7*R,y));write(t,p.g-5*R,v,'right');if(!p.one)write(t,W-p.g+5*R,v)}
+    if(l.labels){for(const[y,t]of axisLines(p.axis,p.tall,R)){x.fillStyle='#ffffff1c';for(const q of p.panes)x.fillRect(q.x,Math.round(y),q.w,1);for(const q of p.curves)x.fillRect(q.x,Math.round(y),q.w,1);const v=Math.max(7*R,Math.min(p.tall-7*R,y));write(t,p.g-5*R,v,'right');if(!p.one)write(t,W-p.g+5*R,v)}
       const y=H-p.foot/2,rate=l.speed,per=[.1,.2,.5,1,2,5,10,20,30,60,120].find(s=>s*rate/span*p.wide>=58*R)||300;for(const q of p.panes)for(let s=per;s*rate<span;s+=per){const a=s*rate/span*q.w,o=q.left?q.x+a:q.x+q.w-a;if(q.left?o<q.x+q.w-18*R:o>q.x+18*R)write((s>=60?fmt(s):+s.toFixed(1)+' s'),o,y,'center')}
       const[lo,hi]=ends;for(const q of p.curves)for(const t of[.35,.8]){const o=q.flip?q.x+q.w-t*q.w:q.x+t*q.w;x.fillStyle='#ffffff14';x.fillRect(Math.round(o),0,1,p.tall);if(q.w>90*R)write(Math.round(lo+(hi-lo)*t)+(t>.5?' dB':''),o,y,'center')}
-      const names={lr:['L','R'],ms:['Middle','Sides'],mix:['','']}[l.channels];if(!p.one)p.panes.forEach((q,i)=>write(names[i],q.left?q.x+q.w-8*R:q.x+8*R,12*R,q.left?'right':'left'))}
+      const names=SIDES[l.channels];if(!p.one)p.panes.forEach((q,i)=>write(names[i],q.left?q.x+q.w-8*R:q.x+8*R,12*R,q.left?'right':'left'))}
     for(const n of cut){const a=at-n+.5;if(a>0&&a<span)for(const q of p.panes){const o=q.left?q.x+a/span*q.w:q.x+q.w-a/span*q.w;x.fillStyle='#fffc';x.fillRect(Math.round(o),0,R,p.tall)}}
     if(pointer)point(at,span);else tip.hidden=true};
   /* what is under the pointer */
@@ -89,9 +99,8 @@ const span_=()=>MINUTES*60*look_.speed;
   const point=(at,span)=>{const u=under();if(!u){tip.hidden=true;return}x.fillStyle='#fffb';for(const q of[...plan.panes,...plan.curves])x.fillRect(q.x,Math.round(u.y),q.w,R);
     if(look_.harmonics)for(let k=2;k<=10&&u.f*k<plan.axis.fmax;k++){const y=Math.round(plan.tall*(1-plan.axis.at(u.f*k)));x.fillStyle='rgba(255,255,255,'+(.42-.034*k)+')';for(const q of[...plan.panes,...plan.curves])x.fillRect(q.x,y,q.w,1)}
     if(u.age)for(const q of plan.panes){const a=u.age/span*q.w;x.fillStyle='#fff6';x.fillRect(Math.round(q.left?q.x+a:q.x+q.w-a),0,R,plan.tall)}
-    const t=performance.now();if(t-read>90){read=t;const col=Math.round(at-u.age),v=col>=0?pic.level(col,u.row):null,note=DSP.note(u.f),two=look_.channels==='ms'?['Middle','Sides']:['L','R'],say=n=>n<=-127?'silent':Math.round(n)+' dB';
-      told=[Math.round(u.f).toLocaleString('en')+' Hz'+(note&&u.f>=20?'   '+note[0]+(Math.round(note[1])?' '+(note[1]>0?'+':'−')+Math.abs(Math.round(note[1]))+' cents':''):''),v?(look_.channels==='mix'?say(v[0]):two[0]+' '+say(v[0])+'   '+two[1]+' '+say(v[1])):'',u.age?((count-1-at+u.age)/look_.speed).toFixed(1)+' s ago':'now'].filter(Boolean).join('\n')}
-    tip.textContent=told;tip.hidden=false;const w=tip.offsetWidth,h=tip.offsetHeight,a=pointer.x+14,b=pointer.y+16;tip.style.left=(a+w>box.clientWidth?pointer.x-w-12:a)+'px';tip.style.top=(b+h>box.clientHeight?pointer.y-h-10:b)+'px'};
+    const t=performance.now();if(t-read>90){read=t;const col=Math.round(at-u.age),v=col>=0?pic.level(col,u.row):null;told=[...inWords(u.f,v,look_.channels),u.age?((count-1-at+u.age)/look_.speed).toFixed(1)+' s ago':'now'].filter(Boolean).join('\n')}
+    placeTip(tip,box,pointer,told)};
 
   const frame=t=>{going=0;if(!view.shown||!pic||!box.isConnected)return;if(pic.lost())return fail('The graphics chip stopped the live view, so here are the bars.');if(!arrange()){still=99;return}const dt=Math.min(.1,(t-then)/1000||0),l=look_;then=t;
     /* the picture moves by the clock of the sound. Small differences are taken up slowly, so that it doesn't jerk */
@@ -121,7 +130,7 @@ const span_=()=>MINUTES*60*look_.speed;
   view.freeze=()=>{if(view.frozen)return view.return();view.frozen=true;view.parked??=view.head;view.paintBack();view.marks?.();run()};
   view.hold=()=>{view.held=view.held?null:mean.map(m=>Float32Array.from(m));view.marks?.();run()};
   view.show=yes=>{yes=!!yes&&snd.on;box.hidden=!yes;if(yes===view.shown){if(yes)run();return}view.shown=yes;if(yes&&!pic){try{pic=picture(canvas)}catch(e){console.warn(e)}if(!pic||pic.lost()){pic=null;view.shown=false;tap.want('picture',false);return fail('This browser cannot draw the live view, so here are the bars.')}clear()}tap.want('picture',yes);if(yes){plan=null;run()}};
-  view.set=change=>{const old=look_;look_=goodLooks({...look_,...change});setSetting('live',JSON.stringify(look_)===JSON.stringify(LOOKS)?undefined:look_);const again=['scale','top','channels','speed','detail'].some(k=>old[k]!==look_[k]);if(again)clear();else if(pic)pic.colours(look_.colours);tap.tune(again);plan=null;dirty=true;run()};
+  view.set=change=>{const old=look_;look_=goodLooks({...look_,...change});setSetting('live',JSON.stringify(look_)===JSON.stringify(LOOKS)?undefined:look_);const again=['scale','top','channels','speed','detail'].some(k=>old[k]!==look_[k]);if(again)clear();else if(pic)pic.colours(look_.colours);whole.look();whole.show();tap.tune(again);plan=null;dirty=true;run()};
   view.reset=()=>{view.zoom=1;view.set(LOOKS)};
   /* for the tests, and for finding out why something is slow */
   view.stats=()=>({columns:count,frames:view.frames,work:tap.work,pieces:pic?.pieces,at:view.parked??view.head,ends,running:!!going,cuts:cut.length,back:[stamp,phase,tap.beat[0],!!coverOf],place:col=>place[col%place.length]});

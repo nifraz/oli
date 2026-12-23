@@ -17,7 +17,12 @@ no server, no account and nothing to install, and it works without the internet.
 - **Playlists that fill themselves** from rules, such as one composer, the 1980s, not played for 90 days, 50 songs.
 - **Mixes** of songs like the one you pick, and an endless queue that goes on with similar songs.
 - **Lyrics** that follow the song, volume levelling, and crossfade.
-- **Sound tools:** a 10 or 15 band equaliser that reads MusicBee's presets, a spectrum, and skipping silence.
+- **A live picture of the sound:** a scrolling spectrogram with 13 colour sets, as in
+  [Sonorant](https://github.com/nifraz/sonorant). Point at it for the frequency, the note and the levels, drag back through
+  the last five minutes, and double-click to play from there. Or see the whole song at once.
+- **Meters:** a stereo scope, loudness, balance and correlation of what you hear.
+- **The song's waveform** in the progress bar, and its loudness, true peak and tempo in Details.
+- **Sound tools:** a 10 or 15 band equaliser that reads MusicBee's presets, and skipping silence.
 - **Statistics** of what you listen to and when, a sleep timer, a mini player that stays on top, and full screen.
 - **Keyboard, mouse wheel and right-click** for nearly everything. The keys can be changed. Press `?` for help.
 
@@ -56,6 +61,8 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 - The sound tools need to read your music folder. The browser asks once, or drop the folder on the page. Everything else
   works without them, and Firefox does not have them.
 - Volume levelling uses ReplayGain tags. It only turns songs down, never up.
+- The waveform and the figures come from listening through the song once in the background, some seconds after it starts.
+  They are kept in the browser. Songs over 12 minutes, or very big ones, keep the plain bar.
 - A page can't start the file manager. *Open folder* shows the folder in a new tab, and *Copy folder path* gives you the
   path to paste.
 
@@ -68,6 +75,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | `covers.py` | gathers small covers into sheets, and finds the colour of each |
 | `info.py` | equaliser presets from MusicBee, and film details and lyrics from an optional database |
 | `page/` | the page. The build joins `page.html`, `style.css` and the numbered scripts into one file |
+| `page/7a-analysis.js` | the measuring: transforms, loudness by the standard, true peak, tempo. `tests/reference/` holds Sonorant's numbers for it |
 | `tests/` | `python tests/run.py` runs everything in Chrome and Edge; add group names such as `songs` to run only those |
 
 The tests need Windows, `pytest`, `websocket-client`, Pillow and `ffmpeg`.

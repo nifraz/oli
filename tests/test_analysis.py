@@ -1,6 +1,7 @@
 """The sound analysis, against the numbers Sonorant's own tests use (tests/reference)."""
 import base64
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -70,12 +71,24 @@ def test_loudness(page):
               r = c.channels === 'negated' ? l.map(v => -v) : l; if (c.channels === 'right_only') { r = l; l = new Float32Array(r.length) } }
             const m = HD.dsp.loudness(rate); for (let i = 0; i < l.length; i += c.chunk_frames) m.process(l.subarray(i, i + c.chunk_frames), r.subarray(i, i + c.chunk_frames)); return m.read() })()""")
         want = c["end"]  # the end of "bursts" is digital silence, where rounding decides correlation and crest
+        off = c["sample_rate"] != 48000
         for k in ("m", "s", "i", "lra", "tp", "corr", "bal"):
             if want[k] > -100 and (k, c["name"]) != ("corr", "bursts_16k"):
-                assert got[k] == pytest.approx(want[k], abs=.1), (c["name"], k)
+                # at other rates than 48 kHz, Sonorant's loudness is up to .25 too low: see the next test
+                assert got[k] == pytest.approx(want[k] + (.12 if off and k in "msi" else 0), abs=.14 if off else .1), (c["name"], k)
         assert got["overs"] == want["overs"], c["name"]
         if c["name"] != "bursts_16k":
             assert got["crest"] == pytest.approx(want["crest"], abs=.1), c["name"]
+
+
+@pytest.mark.parametrize("rate", [44100, 48000, 96000])
+def test_loudness_against_ffmpeg(page, rate):
+    """Three tones by turns, at the rates that music comes in."""
+    sound = f".3*sin(2*PI*t*if(lt(mod(t\\,3)\\,1)\\,80\\,if(lt(mod(t\\,3)\\,2)\\,1000\\,6000)))"
+    said = subprocess.run(["ffmpeg", "-nostats", "-f", "lavfi", "-i", f"aevalsrc={sound}|{sound}:s={rate}:d=12", "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr
+    words = said[said.rindex("Summary"):].split()
+    got = page.js(f"""(() => {{ const r = {rate}, x = Float32Array.from({{length: 12 * r}}, (_, i) => {{ const t = i / r, k = t % 3; return .3 * Math.sin(2 * Math.PI * t * (k < 1 ? 80 : k < 2 ? 1000 : 6000)) }}), m = HD.dsp.loudness(r); m.process(x, x); return m.read().i }})()""")
+    assert got == pytest.approx(float(words[words.index("I:") + 1]), abs=.1)
 
 
 def test_true_peak_can_be_held(page):
