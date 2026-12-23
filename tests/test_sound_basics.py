@@ -13,7 +13,7 @@ def page(library, open_page):
     return open_page(library)
 
 
-@pytest.fixture(params=["plain", "tools"])
+@pytest.fixture(params=["plain", "tools", "joined"])
 def longer(lib, open_page, request):
     for n, seconds in enumerate((4, 4, 1), 1):
         f = lib / "Tamil/1990s/Aasai (1995)" / f"{n:02} - s.flac"
@@ -21,7 +21,11 @@ def longer(lib, open_page, request):
                         "-metadata", "ALBUM=Aasai", "-metadata", f"TITLE=L{n}", "-metadata", f"TRACKNUMBER={n}", str(f)], check=True)
     build(lib, progress=lambda *_: None)
     page = open_page(lib / "Player.html")
-    return page.connect() if request.param == "tools" else page
+    if request.param != "plain":
+        page.connect()
+    if request.param == "joined":  # the page reads and lines up the songs itself
+        page.js("HD.setJoin(true)")
+    return page
 
 
 def volume(page):

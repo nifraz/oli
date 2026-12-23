@@ -533,3 +533,14 @@ def test_selection_does_not_move_to_other_songs(page):
     page.tap(ROW, 1)
     page.js("HD.store.change('lists', () => [])")
     assert page.js("[HD.query.source.kind, HD.selected().length]") == ["library", 0]
+
+
+@pytest.mark.parametrize("width", [360, 480, 600, 900, 1100, 1400])
+def test_long_title_leaves_room_in_the_player_bar(page, width):
+    page.size(width, 800)
+    page.js("HD.songs[0].t = 'A very long title that goes on '.repeat(6); HD.play(HD.songs, 0)")
+    page.wait("!!document.querySelector('#now b')")
+    found = page.js("""(() => { const box = q => document.querySelector(q).getBoundingClientRect(), apart = (a, b) => a.right <= b.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
+        const heart = box('#now .hrt'), words = box('#now>div:not(.cov):not(.marks)'), marks = box('#now .marks');
+        return [...['#mid', '#end'].map(q => apart(heart, box(q))), words.right <= marks.left + 1, words.width > 40, heart.width > 20] })()""")
+    assert found == [True] * 5

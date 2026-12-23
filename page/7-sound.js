@@ -10,9 +10,10 @@ snd.connect=async(h,quiet)=>{try{await h.getDirectoryHandle('_Player')}catch(e){
   snd.handle=h;snd.saved=folderStore(h).catch(()=>{});if(snd.on)return true;
   const c=snd.context=new AudioContext({latencyHint:'playback'});snd.input=c.createGain();snd.tap=c.createAnalyser();snd.tap.fftSize=16384;snd.input.connect(snd.tap);snd.pre=c.createGain();snd.input.connect(snd.pre);snd.analyser=c.createAnalyser();snd.analyser.fftSize=8192;snd.analyser.smoothingTimeConstant=.5;snd.master=c.createGain();snd.master.gain.value=muted?0:(volume_/100)**2;
   chain();snd.analyser.connect(snd.master).connect(c.destination);snd.on=true;
-  rewire(()=>{const a=new Audio();c.createMediaElementSource(a).connect(snd.input);return a});tell('tools');return true};
+  rewire(element);tell('tools');return true};
 /* the browser can take its permission back while the page is open. Then the songs come from links again */
 snd.off=()=>{if(!snd.on)return;const c=snd.context;snd.on=false;silentFrom=null;rewire(()=>new Audio());c.close();snd.context=null;tell('tools');HD.say('The browser no longer lets the page read your folder, so the sound tools are off until you press Play again.')};
+const element=()=>{const a=new Audio();snd.context.createMediaElementSource(a).connect(snd.input);return a};
 let refused=false,asking=false;
 snd.wake=async()=>{if(snd.on||!snd.handle||refused||asking||!navigator.userActivation?.isActive)return snd.on;asking=true;
   try{if(await snd.handle.requestPermission({mode:'read'})==='granted'){if(await snd.connect(snd.handle,true))return true;refused=true;HD.say('Playing without the sound tools, because the music folder is not where it was. Choose it again in Settings.');return false}refused=true;HD.say('Playing without the sound tools, because the browser may not read the folder.')}catch(e){refused=true}finally{asking=false}return false};

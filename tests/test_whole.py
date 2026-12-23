@@ -289,3 +289,20 @@ def test_hidden_or_changed_song(page):
     page.wait("HD.whole.stats().cols", 40)
     page.set(".pane[data-k=spectrum] select", "bars")
     assert page.js("HD.whole.wanted") is False and page.errors == []
+
+
+def test_joined_songs(page):
+    """The bar and the figures are the same when songs are joined without a gap, and the bar follows and moves that player too."""
+    page.js("HD.setJoin(true)")
+    play(page, 1)
+    assert page.js("HD.audio.flow") is True
+    assert figures(page, 1)["i"] == pytest.approx(-20, abs=.1)
+    page.wait(ON)
+    page.tap("#seek", x=.5)
+    page.wait("Math.abs(HD.audio.currentTime - 15) < 1 && !HD.audio.paused")
+    page.js("HD.setRepeat(''); HD.audio.currentTime = 28")
+    page.wait("HD.state.queue[HD.state.pos].t === '2 Beat' && HD.audio.currentTime > .2", 20)
+    assert page.js("HD.audio.flow") is True
+    assert figures(page, 2)["bpm"] == pytest.approx(93, abs=1)
+    page.wait(ON)
+    assert page.errors == [] and page.js("said") == []

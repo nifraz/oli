@@ -391,3 +391,23 @@ def test_sound_tools_start_again(page):
     page.wait("!HD.audio.paused && HD.audio.currentTime > .1")
     page.wait(SHOWN.format(before + 60))
     assert page.wait(LEVEL.format(3000, -14)) and page.errors == [] and page.js("said").count("This browser cannot follow the sound for the live view, so here are the bars.") == 0
+
+
+def test_joined_songs(page):
+    """With songs joined without a gap, another player makes the sound. The picture shows the end of one song running into the next."""
+    page.js("HD.setJoin(true)")
+    play(page)
+    assert page.js("HD.audio.flow") is True
+    page.wait(LEVEL.format(1000, -20))
+    page.js("HD.audio.currentTime = 17")
+    page.wait("HD.audio.currentTime > 17.3")
+    before = stats(page)["columns"]
+    page.wait("HD.state.queue[HD.state.pos].t === 'Both' && HD.audio.currentTime > 1", 20)
+    assert page.js("HD.audio.flow") is True
+    after = stats(page)
+    assert after["columns"] > before + 2 * LOOK["speed"] and after["work"][2] < .05 * after["columns"] * 400
+    left, right = page.wait(LEVEL.format(3000, -20))
+    assert left == pytest.approx(right, abs=1) and page.js("HD.live.level(HD.live.stats().columns - 9, 1000)")[0] < -70
+    # no silence in the picture where the songs meet: every column of the last three seconds has one of the tones
+    assert page.js("""(n => { for (let k = n - 400; k < n - 9; k++) if (Math.max(HD.live.level(k, 1000)[0], HD.live.level(k, 3000)[0]) < -25) return n - k; return 0 })(HD.live.stats().columns)""") == 0
+    assert page.errors == [] and page.js("said") == []

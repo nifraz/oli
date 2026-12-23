@@ -22,7 +22,8 @@ no server, no account and nothing to install, and it works without the internet.
   the last five minutes, and double-click to play from there. Or see the whole song at once.
 - **Meters:** a stereo scope, loudness, balance and correlation of what you hear.
 - **The song's waveform** in the progress bar, and its loudness, true peak and tempo in Details.
-- **Sound tools:** a 10 or 15 band equaliser that reads MusicBee's presets, and skipping silence.
+- **Sound tools:** a 10 or 15 band equaliser that reads MusicBee's presets, skipping silence, and joining songs without a
+  gap.
 - **Statistics** of what you listen to and when, a sleep timer, a mini player that stays on top, and full screen.
 - **Keyboard, mouse wheel and right-click** for nearly everything. The keys can be changed. Press `?` for help.
 
@@ -60,6 +61,8 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 - Chrome and Edge do not play ALAC (`.m4a`). Those songs are marked and skipped.
 - The sound tools need to read your music folder. The browser asks once, or drop the folder on the page. Everything else
   works without them, and Firefox does not have them.
+- *Join songs without a gap* is off at first. It needs the sound tools, works for FLAC songs, and gives way to crossfade.
+  A song that can't be joined plays the ordinary way, with a gap of about 30 ms.
 - Volume levelling uses ReplayGain tags. It only turns songs down, never up.
 - The waveform and the figures come from listening through the song once in the background, some seconds after it starts.
   They are kept in the browser. Songs over 12 minutes, or very big ones, keep the plain bar.
