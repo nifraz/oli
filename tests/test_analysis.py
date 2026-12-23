@@ -1,0 +1,127 @@
+"""The sound analysis, against the numbers Sonorant's own tests use (tests/reference)."""
+import base64
+import json
+from pathlib import Path
+
+import pytest
+
+from browser import Page, browser, made_up
+
+REF = Path(__file__).resolve().parent / "reference"
+
+
+@pytest.fixture(scope="module")
+def page(tmp_path_factory):
+    """One page for all of these, since they only call functions."""
+    b = browser()
+    context = b.send("Target.createBrowserContext")["browserContextId"]
+    page = Page(b, context, made_up(tmp_path_factory.mktemp("analysis") / "x", []), 800, 600)
+    yield page
+    assert page.errors == []
+    b.pages.pop(page.session, None)
+    b.send("Target.disposeBrowserContext", browserContextId=context)
+
+
+def give(page, name, value):
+    page.js(f"window.{name} = {json.dumps(value)}; 0")
+
+
+def sound(page, name):
+    """Put a reference signal in the page as window.L and window.R."""
+    data = base64.b64encode((REF / f"{name}.f32").read_bytes()).decode()
+    page.js(f"""(() => {{ const x = new Float32Array(Uint8Array.from(atob("{data}"), c => c.charCodeAt()).buffer), n = x.length / 2;
+        window.L = new Float32Array(n); window.R = new Float32Array(n); for (let i = 0; i < n; i++) {{ L[i] = x[2 * i]; R[i] = x[2 * i + 1] }} }})()""")
+
+
+def test_spectra(page):
+    cases = json.loads((REF / "spectra.json").read_text())
+    for signal in sorted({c["signal"] for c in cases}):
+        sound(page, signal)
+        for c in (c for c in cases if c["signal"] == signal):
+            m = c["map"]
+            give(page, "c", c)
+            worst = page.js(f"window.least = {-139 if signal == 'quiet_edge' else -100}") and page.js("""(() => { const m = c.map, map = HD.dsp.map(m.scale.toLowerCase(), m.width, m.fmin, m.fmax), s = HD.dsp.spectrum(c.sample_rate, c.quality.toLowerCase()),
+                a = new Float64Array(m.width), b = new Float64Array(m.width); s.compute(L, R, L.length, 'lr'); s.project(map, a, b, c.aggregate === 'Peak');
+                let worst = 0, n = 0; for (const [got, want] of [[a, c.a], [b, c.b]]) want.forEach((w, i) => { if (w > least) { n++; worst = Math.max(worst, Math.abs(got[i] - w)) } }); return [worst, n] })()""")
+            assert worst[0] < .1 and worst[1] > 50, (c["id"], worst)
+
+
+def test_middle_sides_and_mix(page):
+    got = page.js("""(() => { const n = 4096, x = new Float32Array(n), y = new Float32Array(n), map = HD.dsp.map('linear', 480, 0, 24000), out = {};
+        for (let i = 0; i < n; i++) { x[i] = .5 * Math.sin(2 * Math.PI * 1031.25 * i / 48000); y[i] = -x[i] }
+        for (const mode of ['lr', 'ms', 'mix']) { const s = HD.dsp.spectrum(48000, 'fast'), a = new Float64Array(480), b = new Float64Array(480); s.compute(x, y, n, mode); s.project(map, a, b, true); out[mode] = [Math.max(...a), Math.max(...b)] } return out })()""")
+    assert got["lr"] == [pytest.approx(-6, abs=1), pytest.approx(-6, abs=1)]
+    assert got["ms"][0] < -100 and got["ms"][1] == pytest.approx(-6, abs=1)
+    assert max(got["mix"]) < -100
+
+
+def test_loudness(page):
+    names = {"m": "m", "s": "s", "i": "i", "lra": "lra", "tp": "tp", "crest": "crest", "corr": "corr", "bal": "bal", "overs": "overs"}
+    for c in json.loads((REF / "loudness.json").read_text())["cases"]:
+        if c.get("signal") == "music44":
+            continue
+        if "signal" in c:
+            sound(page, c["signal"])
+        give(page, "c", c)
+        got = page.js("""(() => { let l, r; const rate = c.sample_rate, g = c.generator; if (c.signal) { l = L; r = R } else { l = new Float32Array(c.frames || rate * c.seconds); const w = 2 * Math.PI * g.freq / rate;
+              if (g.kind === 'sine') for (let i = 0; i < l.length; i++) l[i] = g.amp * Math.sin(w * i);
+              if (g.kind === 'segments') for (let i = 0; i < l.length; i++) l[i] = (Math.floor(i / (rate * g.segment_seconds)) % 2 ? g.amp_odd : g.amp_even) * Math.sin(w * i);
+              if (g.kind === 'bursts') for (let b = 0; b < g.count; b++) for (let i = 0, s = Math.floor(rate * (.5 + b)); i < Math.floor(rate * g.burst_seconds); i++) l[s + i] = g.amp * Math.sin(w * i);
+              r = c.channels === 'negated' ? l.map(v => -v) : l; if (c.channels === 'right_only') { r = l; l = new Float32Array(r.length) } }
+            const m = HD.dsp.loudness(rate); for (let i = 0; i < l.length; i += c.chunk_frames) m.process(l.subarray(i, i + c.chunk_frames), r.subarray(i, i + c.chunk_frames)); return m.read() })()""")
+        want = c["end"]  # the end of "bursts" is digital silence, where rounding decides correlation and crest
+        for k in ("m", "s", "i", "lra", "tp", "corr", "bal"):
+            if want[k] > -100 and (k, c["name"]) != ("corr", "bursts_16k"):
+                assert got[k] == pytest.approx(want[k], abs=.1), (c["name"], k)
+        assert got["overs"] == want["overs"], c["name"]
+        if c["name"] != "bursts_16k":
+            assert got["crest"] == pytest.approx(want["crest"], abs=.1), c["name"]
+
+
+def test_true_peak_can_be_held(page):
+    got = page.js("""(() => { const x = new Float32Array(48000 * 6); for (let i = 0; i < 4800; i++) x[i] = .5 * Math.sin(i * .13); return [false, true].map(hold => { const m = HD.dsp.loudness(48000, hold); m.process(x, x); return m.read().tp }) })()""")
+    assert got[0] < -15 and got[1] == pytest.approx(-6, abs=.3)
+
+
+def test_tempo_and_brightness(page):
+    for c in json.loads((REF / "features.json").read_text()):
+        if "dts" in c:
+            continue
+        give(page, "c", {"name": c["name"], "bins": c["bins"], "n": len(c["frames"])})
+        got = page.js("""(() => { const f = HD.dsp.features(60), out = []; for (let k = 0; k < c.n; k++) { const db = new Float64Array(c.bins);
+              for (let i = 0; i < c.bins; i++) db[i] = c.name === 'click_120bpm' ? ((k < 900 ? k % 30 === 0 : k === 900) ? -30 : -75) : c.name === 'steady' ? -40 : c.name === 'bass_only' ? (i < c.bins / 8 ? -20 : -140) : i > c.bins * 7 / 8 ? -20 : -140;
+              f.update(db, 1 / 60); out.push([f.flux, f.pulse, f.bpm, f.centroid]) } return out })()""")
+        for k, (g, w) in enumerate(zip(got, c["frames"])):
+            assert g[0] == pytest.approx(w[0], abs=1e-6) and g[1] == pytest.approx(w[2], abs=1e-6), (c["name"], k)
+            assert g[2] == pytest.approx(w[3], abs=1) and g[3] == pytest.approx(w[4], abs=1e-6), (c["name"], k)
+
+
+def test_range(page):
+    """Rust's test makes its levels with the rule below, so only the settled ends are compared."""
+    got = page.js("""(() => { const r = HD.dsp.range(), out = []; for (const [lo, span, frames] of [[-140, 0, 60], [-90, 40, 400]]) { for (let k = 0; k < frames; k++) { const x = new Float64Array(800); for (let i = 0; i < 800; i++) x[i] = lo + span * i / 800; r.observe(x, .94); r.update(1 / 60) } out.push([r.floor, r.ceiling]) } return out })()""")
+    assert got[0] == [-140, -55]
+    assert got[1] == [pytest.approx(-80, abs=1.5), pytest.approx(-47, abs=1.5)] or got[1][1] - got[1][0] == pytest.approx(35, abs=.6)
+
+
+def test_notes(page):
+    n = json.loads((REF / "notes.json").read_text())
+    give(page, "f", n["freqs"])
+    got = page.js("f.map(x => HD.dsp.note(x))")
+    for f, note, w, c in zip(n["freqs"], got, n["names"], n["cents"]):
+        if f > 20 and abs(abs(c) - 50) > 1e-6:  # exactly between two notes either name is right
+            assert note == [w, pytest.approx(c, abs=1e-6)], f
+
+
+def test_palettes(page):
+    for kind, want in json.loads((REF / "palettes.json").read_text()).items():
+        got = page.js(f"[...HD.dsp.lut({json.dumps(kind)})]")
+        assert ["#FF" + "".join(f"{v:02X}" for v in got[i:i + 3]) for i in range(0, 1024, 4)] == [w.upper() for w in want], kind
+    assert page.js("HD.dsp.PALETTES.length") == 13
+
+
+def test_speed(page):
+    """One column of the live view. The limit leaves room for a slower moment of the computer."""
+    ms = page.js("""(() => { const s = HD.dsp.spectrum(48000, 'fast'), map = HD.dsp.map('linear', 1024, 0, 22050), x = Float32Array.from({length: 8192}, () => Math.random() - .5), a = new Float64Array(1024), b = new Float64Array(1024), t = [];
+        for (let i = 0; i < 300; i++) { const at = performance.now(); s.compute(x, x, 8192 - i, 'lr'); s.project(map, a, b, false); t.push(performance.now() - at) } return t.sort((p, q) => p - q)[150] })()""")
+    print("one column:", round(ms, 3), "ms")
+    assert ms < 2
