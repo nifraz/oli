@@ -1,9 +1,13 @@
-"""What the build adds beside the songs: equaliser presets from MusicBee."""
+"""What the build adds beside the songs: equaliser presets from MusicBee, and film details and lyrics from a catalogue."""
+import contextlib
 import json
 import os
+import sqlite3
 from pathlib import Path
 
 LOUDEST = 15  # dB, either way
+SURE, SURE_LYRICS = .8, .9
+CAST, NOTES = 10, 600  # people, letters
 
 
 def PRESETS():
@@ -31,6 +35,58 @@ def presets(folder):
         except (OSError, ValueError, KeyError):
             bad.append(file.stem)
     return good, bad
+
+
+def connect(db):
+    """Open the catalogue for reading only.
+
+    Reading a database in WAL mode makes two files beside it, unless it is opened as one that can't change.
+    That is right while there is no log with newer data in it.
+    """
+    db = Path(db).resolve()
+    with db.open("rb") as f:
+        logs = f.read(20)[18:19] == b"\2"
+    log = Path(f"{db}-wal")
+    fixed = logs and not (log.exists() and log.stat().st_size)
+    return contextlib.closing(sqlite3.connect(db.as_uri() + "?mode=ro" + ("&immutable=1" if fixed else ""), uri=True, timeout=1))
+
+
+def films(db, ids):
+    """{"songs": {id: [key, 1 if unsure]}, "films": {key: title, year, directors, cast, producers and notes}}"""
+    credits, albums, songs, found = {}, {}, {}, {}
+    with connect(db) as c:
+        for film, role, name in c.execute("SELECT c.film_id, c.role, p.display_name FROM film_credit c JOIN person p ON p.id = c.person_id "
+                                          "WHERE c.role IN ('director', 'actor', 'producer') ORDER BY c.film_id, c.ord"):
+            names = credits.setdefault((film, role), [])
+            if name and name not in names:
+                names.append(name)
+        for album, film, title, year, notes in c.execute("SELECT a.id, a.film_id, coalesce(f.title, a.title), coalesce(f.year, a.year), a.notes "
+                                                         "FROM album a LEFT JOIN film f ON f.id = a.film_id"):
+            about = {"d": credits.get((film, "director")), "k": credits.get((film, "actor"), [])[:CAST],
+                     "p": credits.get((film, "producer")), "n": _cut((notes or "").strip())}
+            about = {k: v for k, v in about.items() if v}
+            if about:
+                albums[album] = {"t": title, "y": year, **about}
+        for md5, album, sure in c.execute("SELECT f.audio_md5, coalesce(t.album_id, f.album_id), f.confidence "
+                                          "FROM tagged_file f LEFT JOIN track t ON t.id = f.track_id"):
+            song = (md5 or "")[:16]
+            if song in ids and album in albums:
+                songs[song] = [str(album)] if (sure or 0) >= SURE else [str(album), 1]
+                found[str(album)] = albums[album]
+    return {"songs": songs, "films": found}
+
+
+def extra_lyrics(db, ids):
+    """{id: text} for the songs in `ids` that the catalogue is sure about. Latin letters win over Tamil ones on a tie."""
+    with connect(db) as c:
+        rows = c.execute("SELECT f.audio_md5, l.body FROM tagged_file f JOIN lyric l ON l.track_id = f.track_id "
+                         "WHERE f.confidence >= ? AND l.confidence >= ? AND trim(l.body) <> '' "
+                         "ORDER BY l.confidence, l.script = 'latn', l.id DESC", (SURE_LYRICS, SURE_LYRICS))
+        return {md5[:16]: body for md5, body in rows if md5[:16] in ids}
+
+
+def _cut(text):
+    return text if len(text) <= NOTES else text[:NOTES + 1].rpartition(" ")[0].rstrip() + "…"
 
 
 def last(file):

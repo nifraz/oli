@@ -6,6 +6,7 @@ Music files are only ever opened for reading.
 """
 import argparse
 import json
+import sqlite3
 import sys
 from collections import Counter
 from datetime import datetime
@@ -29,13 +30,14 @@ def build(root, accept_removals=False, progress=print):
     folders = {}
     for record in records:
         folders.setdefault(record["path"].rpartition("/")[0], []).append(record)
-    albums = [_album(folder, songs) for folder, songs in folders.items()]
     lyrics = {r["id"]: r["lyrics"] for r in records if r["lyrics"]}
+    films, extra, trouble = _catalogue(root / "db" / "tamil-music.db", out, {r["id"] for r in records}, lyrics)
+    albums = [_album(folder, songs, extra) for folder, songs in folders.items()]
 
     bad_covers = _small_covers(root, albums, out)
     library = {"v": 1, "built": datetime.now().isoformat(timespec="seconds"), "albums": albums}
-    write(out / "lyrics.js", f"window.LYRICS={_script(lyrics)};\n")
-    about, bad_presets = _about(out / "info.js")
+    write(out / "lyrics.js", f"window.LYRICS={_script({**extra, **lyrics})};\n")
+    about, bad_presets = _about(out / "info.js", films)
     write(out / "info.js", f"window.INFO={_script(about)};\n")
     write(out / "library.js", f"window.LIBRARY={_script(library)};\n")
     if OLD.exists():
@@ -43,14 +45,32 @@ def build(root, accept_removals=False, progress=print):
     write(root / ("Player-preview.html" if OLD.exists() else "Player.html"), page_text())
     return {"songs": len(records), "albums": len(albums), "no_cover": sum("c" not in a for a in albums),
             "bad_covers": bad_covers, "bad_presets": bad_presets,
+            "films": len(films.get("songs", ())), "extra_lyrics": len(extra), "catalogue": trouble,
             "unreadable": [r["path"] for r in records if not r["ok"]]}
 
 
-def _about(file):
+def _about(file, films):
     """What goes into info.js, and the presets that can't be used."""
     old, folder = info.last(file), info.PRESETS()
     presets, bad = info.presets(folder) if folder else (old.get("presets", {}), [])
-    return {"v": 1, "presets": presets}, bad
+    return {"v": 1, "presets": presets, **films}, bad
+
+
+def _catalogue(db, out, ids, lyrics):
+    """Film details, lyrics for songs that have none, and what went wrong. Then they are those of the last build."""
+    try:
+        if db.exists():
+            return info.films(db, ids), info.extra_lyrics(db, ids - set(lyrics)), ""
+        trouble = "it is not there"
+    except (OSError, sqlite3.Error) as e:
+        trouble = str(e)
+    old = info.last(out / "info.js")
+    films = {k: old[k] for k in ("songs", "films") if old.get(k)}
+    if not films and not db.exists():
+        return {}, {}, ""  # most people have no catalogue
+    had = {s["i"] for a in info.last(out / "library.js").get("albums", ()) for s in a["s"] if s.get("ly") == 2}
+    texts = info.last(out / "lyrics.js") if had else {}
+    return films, {i: texts[i] for i in had & ids - set(lyrics) if i in texts}, trouble
 
 
 def music_folder(start=HERE):
@@ -94,7 +114,7 @@ def _known(library):
         return {}
 
 
-def _album(folder, records):
+def _album(folder, records, extra=()):
     records = sorted(records, key=lambda r: (r["disc"], r["track"], r["path"]))
     formats = {f"{r['bits']}-{r['rate'] / 1000:g}" for r in records if r["ok"]}
     people = _common(tuple(r["albumartist"]) for r in records) or _common(tuple(r["composer"]) for r in records) or ()
@@ -103,15 +123,15 @@ def _album(folder, records):
         "y": _common(r["year"] for r in records), "o": _common(r["label"] for r in records),
         "by": list(people), "c": records[0]["cover"],
         "q": "Mixed" if len(formats) > 1 else "".join(formats),
-        "m": max(r["added"] for r in records), "s": [_song(r) for r in records]})
+        "m": max(r["added"] for r in records), "s": [_song(r, extra) for r in records]})
 
 
-def _song(r):
+def _song(r, extra):
     return _full({
         "i": r["id"], "f": r["path"].rpartition("/")[2], "t": r["title"], "a": r["artist"], "c": r["composer"],
         "l": r["lyricist"], "g": r["genre"], "n": r["track"], "k": r["disc"] if r["disc"] != 1 else 0,
         "d": r["seconds"], "rt": r["gain_track"], "ra": r["gain_album"], "m": r["added"],
-        "ly": 1 if r["lyrics"] else 0, "x": 0 if r["ok"] else 1})
+        "ly": 1 if r["lyrics"] else 2 if r["id"] in extra else 0, "x": 0 if r["ok"] else 1})
 
 
 def _common(values):
@@ -150,6 +170,11 @@ def main():
     elif done["bad_covers"]:
         print(f"{len(done['bad_covers'])} cover images are damaged, so their albums show a letter instead:")
         print("\n".join(f"  {path}" for path in done["bad_covers"]))
+    if done["catalogue"]:
+        print(f"Could not read the film catalogue: {done['catalogue']}. " +
+              ("The film details are those of the last build." if done["films"] else "So there are no film details."))
+    elif done["films"]:
+        print(f"Film details for {done['films']:,} songs, and lyrics for {done['extra_lyrics']:,} more songs, from the catalogue.")
     if done["bad_presets"]:
         print("These equaliser presets can't be used: " + ", ".join(done["bad_presets"]))
     if done["unreadable"]:

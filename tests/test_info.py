@@ -1,8 +1,12 @@
 """What the build adds beside the songs: equaliser presets, film details, more lyrics."""
+import contextlib
 import json
+import sqlite3
+import sys
 
 import pytest
 
+import build_player
 import info
 from build_player import build
 
@@ -53,3 +57,198 @@ def test_damaged_data_of_the_last_build(lib, junk):
     (lib / "_Player/info.js").write_text(junk, "utf-8")
     build(lib, **quiet)
     assert data(lib)["presets"] == {}
+
+
+TABLES = """
+CREATE TABLE person (id INTEGER PRIMARY KEY, display_name TEXT);
+CREATE TABLE film (id INTEGER PRIMARY KEY, title TEXT, year INTEGER);
+CREATE TABLE film_credit (film_id INTEGER, person_id INTEGER, role TEXT, ord INTEGER);
+CREATE TABLE album (id INTEGER PRIMARY KEY, film_id INTEGER, title TEXT, year INTEGER, notes TEXT);
+CREATE TABLE track (id INTEGER PRIMARY KEY, album_id INTEGER, title TEXT);
+CREATE TABLE tagged_file (audio_md5 TEXT PRIMARY KEY, track_id INTEGER, album_id INTEGER, confidence REAL);
+CREATE TABLE lyric (id INTEGER PRIMARY KEY, track_id INTEGER, script TEXT, body TEXT, confidence REAL);
+"""
+
+
+class Catalogue:
+    """A small film catalogue about the sample library."""
+
+    def __init__(self, root):
+        self.root, self.file = root, root / "db/tamil-music.db"
+        self.file.parent.mkdir()
+        self.run(TABLES)
+        self.ids = {}
+        for album in json.loads(self._text("library"))["albums"]:
+            self.ids.update({s["t"]: s["i"] for s in album["s"]})
+        people = ["Vasanth", "Ajith Kumar", "Suvaladakshmi", "Mani Ratnam", "R. Madhavan", *[f"Extra {n}" for n in range(12)], "Aalayam"]
+        self.many("INSERT INTO person VALUES (?, ?)", list(enumerate(people, 1)))
+        self.many("INSERT INTO film VALUES (?, ?, ?)", [(1, "Aasai", 1995), (2, "Alaipayuthey", 2000)])
+        self.many("INSERT INTO film_credit VALUES (?, ?, ?, ?)", [(1, 1, "director", 0), (1, 3, "actor", 1), (1, 2, "actor", 0), (1, 18, "producer", 0),
+                                                                  (2, 4, "director", 0), (2, 5, "actor", 0), *[(2, 6 + n, "actor", n + 1) for n in range(12)]])
+        self.many("INSERT INTO album VALUES (?, ?, ?, ?, ?)", [(1, 1, "Aasai", 1995, "word " * 200), (2, 2, "Alai Payuthey", 2000, None), (3, None, "Songs", 1990, None)])
+        self.many("INSERT INTO track VALUES (?, ?, ?)", [(1, 1, "Meenamma"), (2, 2, "Snehithane"), (3, 2, "Endrendrum Punnagai")])
+        self.many("INSERT INTO tagged_file VALUES (?, ?, ?, ?)", [(self.ids[t] + "0" * 16, track, album, sure) for t, track, album, sure in [
+            ("Pulveli", None, 1, .75), ("Meenamma", 1, 1, .95), ("Snehithane", 2, None, .9), ("Endrendrum Punnagai", 3, 2, .9), ("Pachai Nirame", None, 3, 1)]])
+
+    def _text(self, name):
+        text = (self.root / f"_Player/{name}.js").read_text("utf-8")
+        return text[text.index("=") + 1:].rstrip(";\n")
+
+    def data(self, name):
+        return json.loads(self._text(name))
+
+    def run(self, sql):
+        with contextlib.closing(sqlite3.connect(self.file)) as c:
+            c.executescript(sql)
+
+    def many(self, sql, rows):
+        with contextlib.closing(sqlite3.connect(self.file)) as c, c:
+            c.executemany(sql, rows)
+
+
+@pytest.fixture
+def catalogue(own_library):
+    return Catalogue(own_library.parent)
+
+
+def test_films(catalogue):
+    c = catalogue
+    done = build(c.root, **quiet)
+    found = c.data("info")
+    film = lambda title: found["films"][found["songs"][c.ids[title]][0]]
+    aasai = film("Meenamma")
+    assert (aasai["d"], aasai["k"], aasai["p"]) == (["Vasanth"], ["Ajith Kumar", "Suvaladakshmi"], ["Aalayam"])
+    assert len(aasai["n"]) <= 601 and aasai["n"].endswith("word…")
+    assert found["songs"][c.ids["Meenamma"]][1:] == [] and found["songs"][c.ids["Pulveli"]][1:] == [1]
+    assert film("Snehithane")["d"] == ["Mani Ratnam"] and film("Snehithane")["k"] == ["R. Madhavan", *[f"Extra {n}" for n in range(9)]]
+    assert c.ids["Pachai Nirame"] not in found["songs"]  # nothing is known about its album
+    assert done["films"] == 4 and done["catalogue"] == ""
+
+
+@pytest.mark.parametrize("mode", ["DELETE", "WAL"])
+def test_catalogue_is_only_read(catalogue, mode):
+    catalogue.run(f"PRAGMA journal_mode={mode}")
+    before = (catalogue.file.stat().st_size, catalogue.file.stat().st_mtime_ns, catalogue.file.read_bytes())
+    build(catalogue.root, **quiet)
+    assert (catalogue.file.stat().st_size, catalogue.file.stat().st_mtime_ns, catalogue.file.read_bytes()) == before
+    assert [f.name for f in catalogue.file.parent.iterdir()] == ["tamil-music.db"]
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        with info.connect(catalogue.file) as c:
+            c.execute("DELETE FROM film")
+
+
+def test_catalogue_with_newer_data_in_its_log(catalogue):
+    c = catalogue
+    with contextlib.closing(sqlite3.connect(c.file)) as writer:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("UPDATE person SET display_name = 'Vasanth S. Sai' WHERE id = 1")
+        writer.commit()
+        assert info.films(c.file, set(c.ids.values()))["films"]["1"]["d"] == ["Vasanth S. Sai"]
+
+
+def test_extra_lyrics(catalogue):
+    c = catalogue
+    c.many("INSERT INTO lyric VALUES (?, ?, ?, ?, ?)", [
+        (1, 1, "latn", "too unsure", .89), (2, 3, "taml", "தமிழ்", .95), (3, 3, "latn", "latin", .95), (4, 3, "latn", "less sure", .91), (5, 2, "latn", "not over its own", 1)])
+    done = build(c.root, **quiet)
+    lyrics, songs = c.data("lyrics"), {s["t"]: s for a in c.data("library")["albums"] for s in a["s"]}
+    assert lyrics[c.ids["Endrendrum Punnagai"]] == "latin" and songs["Endrendrum Punnagai"]["ly"] == 2
+    assert lyrics[c.ids["Snehithane"]] == "First line\nSecond line" and songs["Snehithane"]["ly"] == 1
+    assert c.ids["Meenamma"] not in lyrics and "ly" not in songs["Meenamma"] and done["extra_lyrics"] == 1
+    c.run("DELETE FROM lyric; INSERT INTO lyric VALUES (6, 1, 'latn', 'ninety', .9)")
+    build(c.root, **quiet)
+    assert c.data("lyrics")[c.ids["Meenamma"]] == "ninety" and c.ids["Endrendrum Punnagai"] not in c.data("lyrics")
+
+
+@pytest.mark.parametrize("trouble", ["missing", "locked", "no table", "not a database"])
+def test_catalogue_in_trouble(catalogue, trouble, capsys, monkeypatch):
+    c = catalogue
+    c.many("INSERT INTO lyric VALUES (?, ?, ?, ?, ?)", [(1, 1, "latn", "kept", 1)])
+    build(c.root, **quiet)
+    before, lock = (c.data("info"), c.data("lyrics")), None
+    if trouble == "missing":
+        c.file.unlink()
+    elif trouble == "locked":
+        lock = sqlite3.connect(c.file, isolation_level=None)
+        lock.execute("BEGIN EXCLUSIVE")
+    elif trouble == "no table":
+        c.run("DROP TABLE film_credit")
+    else:
+        c.file.write_bytes(b"junk" * 2000)
+    monkeypatch.setattr(sys, "argv", ["build_player.py", str(c.root)])
+    monkeypatch.setattr(sys.stdout, "reconfigure", lambda **_: None, raising=False)
+    try:
+        assert build_player.main() == 0
+    finally:
+        if lock:
+            lock.close()
+    assert (c.data("info"), c.data("lyrics")) == before
+    assert "The film details are those of the last build" in capsys.readouterr().out
+
+
+def test_no_catalogue_at_all(lib):
+    done = build(lib, **quiet)
+    assert "films" not in data(lib) and done["catalogue"] == ""
+
+
+AWKWARD = "</script><b>bold</b> <img src=x onerror=alert(1)>"
+
+
+@pytest.fixture
+def film_page(catalogue, open_page):
+    c = catalogue
+    c.many("INSERT INTO lyric VALUES (?, ?, ?, ?, ?)", [(1, 3, "latn", "Endrendrum\npunnagai", 1)])
+    c.many("UPDATE album SET notes = ? WHERE id = ?", [(AWKWARD, 2)])
+    build(c.root, **quiet)
+    return open_page(c.root / "Player.html")
+
+
+def details(page, title):
+    page.js(f"HD.about(HD.songs.find(s=>s.t==={title!r}));HD.ui.show('details')")
+    page.wait(f"document.querySelector('#det h3')?.textContent==={title!r}")
+    return page.text("#det")[0]
+
+
+def shown(page):
+    return page.js("HD.view.map(r=>r.s.t).sort()")
+
+
+def test_details_shows_film(film_page):
+    page, unsure = film_page, "The film details are a best guess: only the album name was matched."
+    text = details(page, "Meenamma")
+    assert all(x in text for x in ("Vasanth", "Ajith Kumar", "Suvaladakshmi", "Aalayam", "word word")) and unsure not in text
+    text = details(page, "Pulveli")
+    assert unsure in text and "Vasanth" in text
+    page.js("[...document.querySelectorAll('#det .nm')].find(b=>b.textContent==='Ajith Kumar').click()")
+    page.wait("!!HD.query.pick.act")
+    assert shown(page) == ["Meenamma", "Pulveli"]
+    assert "Film" not in details(page, "Pachai Nirame")
+
+
+def test_film_filters_and_columns(film_page):
+    page = film_page
+    assert page.js("[...HD.FILTERS.dir.of(HD.songs.find(s=>s.t==='Snehithane'))]") == ["Mani Ratnam"]
+    page.js("HD.only('dir','Mani Ratnam')")
+    assert shown(page) == ["Endrendrum Punnagai", "Snehithane"]
+    row = "HD.view.find(r=>r.s.t==='Snehithane')"
+    assert page.js(f"HD.COLUMNS.dir.of({row})") == "Mani Ratnam" and page.js(f"HD.COLUMNS.act.of({row})").startswith("R. Madhavan, Extra 0")
+
+
+def test_search_finds_cast(film_page):
+    page = film_page
+    for words, songs in (("madhavan", ["Endrendrum Punnagai", "Snehithane"]), ("ajith", ["Meenamma", "Pulveli"]), ("vasanth", ["Meenamma", "Pulveli"])):
+        page.js(f"HD.setWords('{words}')")
+        assert shown(page) == songs
+
+
+def test_awkward_film_text(film_page):
+    assert AWKWARD in details(film_page, "Snehithane")
+    assert film_page.js("document.querySelectorAll('#det b,#det img[src=x]').length") == 0
+
+
+def test_lyrics_from_the_catalogue(film_page):
+    page = film_page
+    for title, line in (("Endrendrum Punnagai", True), ("Snehithane", False)):
+        page.js(f"HD.play([HD.songs.find(s=>s.t==='{title}')],0);HD.ui.show('lyrics')")
+        page.wait(f"document.querySelector('#lyr').textContent.includes('{'punnagai' if line else 'First line'}')")
+        assert ("From the catalogue" in page.text("#lyr")[0]) == line

@@ -7,19 +7,19 @@ const SMART={'Favourites':()=>HD.songs.filter(s=>fav.has(s.i)).sort(inOrder),'Re
 const dirs=a=>a.dirs_??=a.p?a.p.split('/').map((_,i,all)=>all.slice(0,i+1).join('/')):[''];
 const byPath=(p,q)=>{const a=p.key.split('/'),b=q.key.split('/');for(let i=0;i<a.length&&i<b.length;i++){const d=compare(a[i],b[i])||(a[i]<b[i]?-1:a[i]>b[i]?1:0);if(d)return d}return a.length-b.length};
 const quality=q=>q&&(q==='Mixed'?'Mixed formats':q.replace('-','-bit / ')+' kHz'),down=(p,q)=>compare(q.name,p.name);
-const FILTERS=HD.FILTERS={c:{name:'Composer',of:s=>s.c},a:{name:'Singer',of:s=>s.a},l:{name:'Lyricist',of:s=>s.l},dir:{name:'Director',of:()=>[]},act:{name:'Actor',of:()=>[]},
+const FILTERS=HD.FILTERS={c:{name:'Composer',of:s=>s.c},a:{name:'Singer',of:s=>s.a},l:{name:'Lyricist',of:s=>s.l},dir:{name:'Director',of:s=>s.film?.d||[]},act:{name:'Actor',of:s=>s.film?.k||[]},
   dec:{name:'Decade',plain:true,order:down,of:s=>s.al.y?[s.al.y.slice(0,3)+'0s']:[]},y:{name:'Year',plain:true,order:down,of:s=>s.al.y?[s.al.y]:[]},
   lang:{name:'Language',plain:true,of:s=>{const[top,next]=s.al.p.split('/');return[top==='Other'?next||top:top||TOP]}},g:{name:'Genre',of:s=>s.g},q:{name:'Quality',plain:true,of:s=>s.al.q?[quality(s.al.q)]:[]},lab:{name:'Label',of:s=>s.al.o?[s.al.o]:[]},
   rate:{name:'Rating',plain:true,order:(p,q)=>starsIn(q.name)-starsIn(p.name),live:true,of:s=>[rate[s.i]?'★'.repeat(rate[s.i]):'Not rated']},folder:{name:'Folder',plain:true,order:byPath,label:k=>k.split('/').pop()||TOP,of:s=>dirs(s.al)},al:{name:'Album',plain:true,label:k=>albumAt(k)?.t||k,of:s=>[s.al.p]}};
 const starsIn=n=>n[0]==='★'?n.length:0;
-const known=k=>k!=='al'&&(!!window.INFO?.films||k!=='dir'&&k!=='act'); // directors and actors come with the film details
+const known=k=>k!=='al'&&(hasFilms||k!=='dir'&&k!=='act'); // directors and actors come with the film details
 const albumAt=p=>(groupCache.at??=new Map(every.map(a=>[a.p,a]))).get(p);
 const keysOf=(s,k)=>{if(!s.al)return[];const F=FILTERS[k];if(F.live)return F.of(s);return(s.k_??={})[k]??=F.plain?F.of(s):[...new Set(F.of(s).map(keyOf))]};
 const nameOf=(k,key)=>groups(k).get(key)?.name??key,toKey=(k,name)=>FILTERS[k].plain?name:keyOf(name);
 
 /* ---- columns ---- of(row) is what is shown, by(row) the number it sorts by. With "down", the first click puts the highest on top */
 const list=x=>x.join(', '),day=t=>t?new Date(t*1000).toLocaleDateString():'',playsOf=s=>plays[s.i]||[0,0];
-const COLUMNS=HD.COLUMNS={al:{name:'Album',of:r=>r.s.al?.t||''},t:{name:'Title',of:r=>r.s.t},a:{name:'Singers',of:r=>list(r.s.a)},c:{name:'Composer',of:r=>list(r.s.c||[])},l:{name:'Lyricist',of:r=>list(r.s.l||[])},dir:{name:'Director',of:()=>''},act:{name:'Cast',of:()=>''},
+const COLUMNS=HD.COLUMNS={al:{name:'Album',of:r=>r.s.al?.t||''},t:{name:'Title',of:r=>r.s.t},a:{name:'Singers',of:r=>list(r.s.a)},c:{name:'Composer',of:r=>list(r.s.c||[])},l:{name:'Lyricist',of:r=>list(r.s.l||[])},dir:{name:'Director',of:r=>list(r.s.film?.d||[])},act:{name:'Cast',of:r=>list(r.s.film?.k||[])},
   y:{name:'Year',of:r=>r.s.al?.y||''},g:{name:'Genre',of:r=>list(r.s.g||[])},d:{name:'Time',right:true,of:r=>r.s.d?fmt(r.s.d):'',by:r=>r.s.d||0},q:{name:'Quality',of:r=>quality(r.s.al?.q)||''},lab:{name:'Label',of:r=>r.s.al?.o||''},
   r:{name:'Rating',down:true,live:true,of:r=>rate[r.s.i]||'',by:r=>rate[r.s.i]||0},h:{name:'Favourite',down:true,live:true,of:r=>fav.has(r.s.i)?'♥':'',by:r=>fav.has(r.s.i)?1:0},
   pl:{name:'Plays',right:true,down:true,live:true,of:r=>playsOf(r.s)[0]||'',by:r=>playsOf(r.s)[0]},last:{name:'Last played',down:true,live:true,of:r=>day(playsOf(r.s)[1]),by:r=>playsOf(r.s)[1]},ad:{name:'Added',down:true,of:r=>day(r.s.m),by:r=>r.s.m||0},

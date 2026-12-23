@@ -40,9 +40,10 @@ if(HD.store.get('before2')==null){const old={};for(const k of['fav','plays','lis
 const setting=(k,start)=>HD.store.get('settings',{})[k]??start,setSetting=(k,v)=>HD.store.change('settings',s=>({...s,[k]:v}),{});
 
 /* ---- the library ---- */
-const LIB=window.LIBRARY,every=LIB?LIB.albums:[];HD.byId=new Map();
+const LIB=window.LIBRARY,every=LIB?LIB.albums:[],FILMS=window.INFO?.films||{},filmOf=window.INFO?.songs||{},hasFilms=Object.keys(FILMS).length>0;HD.byId=new Map();
+for(const k in FILMS){const f=FILMS[k];f.d??=[];f.k??=[];f.x_=index([f.t,...f.d,...f.k])}
 for(const a of every){a.p??='';a.by??=[];a.t??='';a.under=a.p.startsWith('_');
-  for(const s of a.s){s.al=a;s.a??=[];s.c??=[];s.l??=[];s.g??=[];s.x_=index([s.t,a.t,a.y,...s.a,...s.c,...s.l]);const had=HD.byId.get(s.i);if(!had||(had.al.under&&!a.under))HD.byId.set(s.i,s)}
+  for(const s of a.s){s.al=a;s.a??=[];s.c??=[];s.l??=[];s.g??=[];const f=filmOf[s.i];if(f){s.film=FILMS[f[0]];s.sure=!f[1]}s.x_=index([s.t,a.t,a.y,...s.a,...s.c,...s.l])+(s.film?.x_||'');const had=HD.byId.get(s.i);if(!had||(had.al.under&&!a.under))HD.byId.set(s.i,s)}
   a.x_=index([a.t,a.y,...a.by])}
 /* "S.P." and "S. P." are the same person. The spelling used most is the one shown. */
 const keyOf=n=>HD.fold(n)||n;let groupCache={};
