@@ -38,18 +38,18 @@ HD.toggle=()=>{clearTimeout(skipTimer);const a=A[live];if(!cur){playChosen();ret
 const start=a=>{snd.wake();snd.context?.resume();if(a.opening){paintState();return}a.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;HD.say('Press play to start.');paintState()}})};
 /* u, the link, stays the mark of which song a player holds. With the sound tools on, the song itself comes from the folder a moment later */
 const letGo=a=>{if(a.blob){URL.revokeObjectURL(a.blob);a.blob=null}};
-function attach(a,u,s,at=0){a.pause();a.u=u;a.at=at;a.lost=false;a.opening=null;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u)a.currentTime=at},{once:true});
+function attach(a,u,s,at=0){a.pause();a.u=u;a.at=at;a.lost=false;a.opening=null;a.from=0;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u)a.currentTime=at},{once:true});
   if(!snd.on||!u){letGo(a);if(u)a.src=u;else a.removeAttribute('src');return}
   if(a.src){a.removeAttribute('src');a.load()}letGo(a);const mine=a.opening={};
-  openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;a.src=a.blob=URL.createObjectURL(file);if(a===A[live]&&want)start(a)},()=>{if(a.opening!==mine)return;a.opening=null;a.lost=true;a.onerror()})}
+  openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;a.src=a.blob=URL.createObjectURL(file);if(skip&&!at)skipLead(a,file);if(a===A[live]&&want)start(a)},()=>{if(a.opening!==mine)return;a.opening=null;a.lost=true;a.onerror()})}
 /* puts new players in place of the present ones, and carries on where the song was */
 function rewire(make){endFade();const a=A[live],t=a.ended?0:a.readyState?a.currentTime:a.at||0;for(const x of A){for(const e of EVENTS)x[e]=null;x.pause();x.removeAttribute('src');x.load()}
   A.splice(0,2,make(),make());A.forEach(wire);live=0;tried='';const b=A[0];if(cur&&!cur.gone){b.song=cur;attach(b,url(cur),cur,t);last=t}volume();if(want&&cur)start(b);paintState()}
 
 function load(p,go,at=0,fade=false){clearTimeout(skipTimer);if(!fade)endFade();pos=p;cur=queue[p]?.s||null;want=go&&!!cur;heard=last=0;counted=false;
   const other=A[1-live],u=cur?url(cur):'';let a=A[live];
-  if(u&&other.u===u&&other.readyState&&!broken(other)){if(!fade)a.pause();live=1-live;a=other;if(a.currentTime)a.currentTime=0}
-  else if(u&&a.u===u&&!broken(a)&&!a.opening)a.currentTime=at;
+  if(u&&other.u===u&&other.readyState&&!broken(other)){if(!fade)a.pause();live=1-live;a=other;if(Math.abs(a.currentTime-(a.from||0))>.05)a.currentTime=a.from||0}
+  else if(u&&a.u===u&&!broken(a)&&!a.opening)a.currentTime=at||a.from||0;
   else attach(a,u,cur,at);
   a.song=cur;tried='';volume();showNow();if(cur)tell('song',cur);if(cur&&!u){if(go)HD.step(way,true)}else if(go)start(a);changed()}
 function fail(){bad.add(cur.i);failed++;if(!want){mark();return}
@@ -61,11 +61,13 @@ let tried='';function prepare(a){if(fading||a.duration-a.currentTime>15+fadeFor)
 HD.enough=d=>Math.min(d/2,240);
 function listen(a){const d=a.currentTime-last;last=a.currentTime;if(d>0&&d<1.5)heard+=d;if(!counted&&a.duration&&heard>=HD.enough(a.duration)){counted=true;tell('played',cur)}}
 let dragging=false,savedAt=0;
+/* the song has ended, or only silence is left */
+const over=()=>{way=1;if(repeat==='one')load(pos,true);else HD.step(1,true)};
 const EVENTS=['onplay','onpause','onplaying','onseeking','onseeked','ontimeupdate','ondurationchange','onended','onerror'];
 const wire=a=>{a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
-  a.onplay=a.onpause=mine(()=>{if(a.paused&&!a.ended)endFade();paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark()});a.onseeking=mine(()=>last=a.currentTime);a.onseeked=mine(()=>{paintTime();paintLine()});
-  a.ontimeupdate=mine(()=>{listen(a);paintTime();prepare(a);crossfade(a);paintLine();if(Math.abs(a.currentTime-savedAt)>5)savePlace()});a.ondurationchange=mine(paintTime);
-  a.onended=mine(()=>{listen(a);way=1;if(repeat==='one')load(pos,true);else HD.step(1,true)});a.onerror=()=>{if(!a.u)return;if(a===A[live])fail();else a.u=''}};A.forEach(wire);
+  a.onplay=a.onpause=mine(()=>{if(a.paused&&!a.ended)endFade();paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark()});a.onseeking=mine(()=>{last=a.currentTime;silentFrom=null});a.onseeked=mine(()=>{paintTime();paintLine()});
+  a.ontimeupdate=mine(()=>{listen(a);if(endIsSilent(a)){silentFrom=null;return over()}paintTime();prepare(a);crossfade(a);paintLine();if(Math.abs(a.currentTime-savedAt)>5)savePlace()});a.ondurationchange=mine(paintTime);
+  a.onended=mine(()=>{listen(a);over()});a.onerror=()=>{if(!a.u)return;if(a===A[live])fail();else a.u=''}};A.forEach(wire);
 /* volume = slider x levelling x crossfade. The page can only turn songs down, so a positive gain counts as 1. */
 let volume_=setting('volume',100),muted=false,level=setting('level','ra'),fadeFor=setting('fade',0),fading=null;
 function volume(){const x=fading?Math.min(1,(performance.now()-fading.at)/fading.ms):1;

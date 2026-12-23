@@ -2,15 +2,15 @@
    A page opened from disk gets only silence when it processes a song from a link. A song read through a folder the user has
    given the page is fine, so the tools need that folder. The page only asks to read. The browser forgets the permission when
    it restarts, unless the user allows it on every visit, so it is asked for again at the first press of play. */
-const snd=HD.sound={on:false,handle:null,context:null,pre:null,analyser:null,master:null};
+const snd=HD.sound={on:false,handle:null,context:null,input:null,pre:null,bands:[],analyser:null,master:null};
 const folderStore=v=>new Promise((done,no)=>{const q=indexedDB.open('hdplayer',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>no(q.error);
   q.onsuccess=()=>{const o=q.result.transaction('k',v?'readwrite':'readonly').objectStore('k'),r=v?o.put(v,'folder'):o.get('folder');r.onsuccess=()=>{done(r.result);q.result.close()};r.onerror=()=>no(r.error)}});
 async function openSong(s){let d=snd.handle;const parts=within(s.al,s.f).split('/'),file=parts.pop();for(const p of parts)d=await d.getDirectoryHandle(p);return(await d.getFileHandle(file)).getFile()}
 snd.connect=async h=>{try{await h.getDirectoryHandle('_Player')}catch(e){HD.say(/NotFound|TypeMismatch/.test(e.name)?'That is not the music folder. Choose the one that holds Player.html.':'The browser could not read that folder. '+e.message);return false}
   snd.handle=h;snd.saved=folderStore(h).catch(()=>{});if(snd.on)return true;
-  const c=snd.context=new AudioContext({latencyHint:'playback'});snd.pre=c.createGain();snd.analyser=c.createAnalyser();snd.analyser.fftSize=8192;snd.analyser.smoothingTimeConstant=.5;snd.master=c.createGain();snd.master.gain.value=muted?0:(volume_/100)**2;
-  snd.pre.connect(snd.analyser).connect(snd.master).connect(c.destination);snd.on=true;
-  rewire(()=>{const a=new Audio();c.createMediaElementSource(a).connect(snd.pre);return a});tell('tools');return true};
+  const c=snd.context=new AudioContext({latencyHint:'playback'});snd.input=c.createGain();snd.tap=c.createAnalyser();snd.tap.fftSize=16384;snd.input.connect(snd.tap);snd.pre=c.createGain();snd.input.connect(snd.pre);snd.analyser=c.createAnalyser();snd.analyser.fftSize=8192;snd.analyser.smoothingTimeConstant=.5;snd.master=c.createGain();snd.master.gain.value=muted?0:(volume_/100)**2;
+  chain();snd.analyser.connect(snd.master).connect(c.destination);snd.on=true;
+  rewire(()=>{const a=new Audio();c.createMediaElementSource(a).connect(snd.input);return a});tell('tools');return true};
 let refused=false,asking=false;
 snd.wake=async()=>{if(snd.on||!snd.handle||refused||asking||!navigator.userActivation?.isActive)return snd.on;asking=true;
   try{if(await snd.handle.requestPermission({mode:'read'})==='granted')return await snd.connect(snd.handle);refused=true;HD.say('Playing without the sound tools, because the browser may not read the folder.')}catch(e){refused=true}finally{asking=false}return false};
@@ -22,3 +22,60 @@ addEventListener('dragover',e=>{if([...e.dataTransfer?.types||[]].includes('File
 addEventListener('drop',async e=>{const i=[...e.dataTransfer?.items||[]].find(i=>i.kind==='file');if(!i)return;e.preventDefault();const h=await i.getAsFileSystemHandle?.();if(h?.kind==='directory')snd.connect(h)});
 const toolsButton=()=>{$('tools').textContent=snd.on?'On':'Turn on';$('tools').disabled=snd.on};HD.on('tools',toolsButton);$('tools').onclick=snd.ask;toolsButton();
 folderStore().then(async h=>{if(!h||snd.handle)return;snd.handle=h;if(await h.queryPermission({mode:'read'})==='granted')snd.connect(h)}).catch(()=>{});
+
+/* ---- equaliser ---- song > pre > one filter for each band > spectrum > master. "pre" turns the sound down by the biggest boost, so that it doesn't distort */
+const LOUDEST=15,FREQUENCIES={10:[31,62,125,250,500,1000,2000,4000,8000,16000],15:[25,40,63,100,160,250,400,630,1000,1600,2500,4000,6300,10000,16000]};
+const levels=x=>Array.isArray(x)&&!!FREQUENCIES[x.length]&&x.every(Number.isFinite),limited=x=>x.map(v=>Math.max(-LOUDEST,Math.min(LOUDEST,v)));
+let eq=(e=>levels(e?.bands)?{on:!!e.on,name:String(e.name||'Custom'),own:!!e.own,bands:limited(e.bands)}:{on:false,name:'Flat',own:false,bands:Array(15).fill(0)})(HD.store.get('eq'));Object.defineProperty(HD,'eq',{get:()=>eq});
+const boost=()=>eq.on?Math.max(0,...eq.bands):0;
+function gains(){const t=snd.context.currentTime;snd.bands.forEach((b,i)=>b.gain.setTargetAtTime(eq.on?eq.bands[i]:0,t,.03));snd.pre.gain.setTargetAtTime(10**(-boost()/20),t,.03)}
+function chain(){snd.pre.disconnect();for(const b of snd.bands)b.disconnect();const n=eq.bands.length;snd.bands=FREQUENCIES[n].map((f,i)=>{const b=snd.context.createBiquadFilter();b.type='peaking';b.frequency.value=f;b.Q.value=n===10?1.41:2.15;b.gain.value=eq.on?eq.bands[i]:0;return b});
+  let last=snd.pre;for(const b of snd.bands)last=last.connect(b);last.connect(snd.analyser);gains()}
+HD.setEq=change=>{const n=eq.bands.length;eq={...eq,...change};eq.bands=limited(eq.bands);HD.store.put('eq',eq);if(snd.on)eq.bands.length===n?gains():chain()};
+
+const HEADPHONES=/\b(kz|moondrop|sony|skullcandy|sennheiser|akg|audio-technica|beyerdynamic|bose|jbl|shure|hifiman|airpods|buds|iem|(head|ear)phones?)\b/i;
+const toolsNote=body=>{const d=el('div',null,body,'none');el('p','This needs access to your music folder. The page only reads it. After the browser restarts, it asks again the first time you press play.',d);el('button','Turn on the sound tools',d,'btn go').onclick=snd.ask;return d};
+HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('button','',tools,'btn right'),box=el('div',null,body);box.id='eq';
+  const row=el('div',null,box,'row'),pick=el('select',null,row);pick.setAttribute('aria-label','Preset');const save=el('button','Save as…',row,'btn save'),del=el('button','Delete',row,'btn del'),info=el('div','',box,'m s'),bands=el('div',null,box);bands.id='bands';
+  const own=()=>HD.store.get('presets',[]),theirs=window.INFO?.presets||{};
+  pick.onchange=()=>{const v=pick.value;if(v==='Custom')return;if(v==='Flat')HD.setEq({name:v,own:false,bands:Array(eq.bands.length).fill(0)});else if(v.startsWith('own:')){const p=own().find(p=>p.name===v.slice(4));HD.setEq({on:true,name:p.name,own:true,bands:p.bands})}else HD.setEq({on:true,name:v,own:false,bands:theirs[v]});paint()};
+  on.title='Compare with and without';on.onclick=()=>{HD.setEq({on:!eq.on});paint()};
+  save.onclick=async()=>{const name=await askName('Name of this preset',eq.name==='Custom'||eq.name==='Flat'?'':eq.name);if(!name)return;HD.setEq({name,own:true});HD.store.change('presets',ps=>[...ps.filter(p=>p.name!==name),{name,bands:eq.bands}],[]);HD.say('Saved '+name+'.');paint()};
+  del.onclick=()=>{const old=own(),name=eq.name;HD.setEq({name:'Custom',own:false});HD.store.change('presets',ps=>ps.filter(p=>p.name!==name),[]);HD.say('Deleted '+name+'.',()=>{HD.store.change('presets',ps=>[...ps,old.find(p=>p.name===name)],[]);paint()});paint()};
+  const head=()=>{info.textContent=boost()?'Turned down '+boost().toFixed(1)+' dB, so the boost does not distort.':'\u00a0'};
+  const paint=()=>{note.hidden=snd.on;box.hidden=on.hidden=!snd.on;if(!snd.on)return;on.textContent=eq.on?'On':'Off';on.classList.toggle('go',eq.on);on.setAttribute('aria-pressed',eq.on);
+    const names=Object.keys(theirs),mine=names.filter(n=>HEADPHONES.test(n)),rest=names.filter(n=>!mine.includes(n));pick.replaceChildren();
+    for(const[label,list]of[['',['Flat','Custom']],['Saved by you',own().map(p=>p.name)],['Your headphones',mine],['From MusicBee',rest]]){if(!list.length)continue;const p=label?el('optgroup',null,pick):pick;if(label)p.label=label;for(const n of list.sort(label?compare:()=>0))el('option',n,p).value=label==='Saved by you'?'own:'+n:n}
+    pick.value=(eq.own?'own:':'')+eq.name;if(!pick.value)pick.value='Custom';del.hidden=!pick.value.startsWith('own:');head();bands.replaceChildren();box.classList.toggle('off',!eq.on);
+    FREQUENCIES[eq.bands.length].forEach((f,i)=>{const l=el('label',null,bands),v=el('span',eq.bands[i].toFixed(1),l,'num'),r=el('input',null,l);r.type='range';r.min=-LOUDEST;r.max=LOUDEST;r.step=.1;r.value=eq.bands[i];r.title='Double-click for 0';r.setAttribute('aria-label',f+' Hz');el('span',f>=1000?f/1000+'k':f,l,'m');
+      r.oninput=()=>{const x=+r.value;v.textContent=x.toFixed(1);HD.setEq({name:'Custom',own:false,bands:eq.bands.with(i,x)});pick.value='Custom';del.hidden=true;head()};r.ondblclick=()=>{r.value=0;r.oninput()}})};
+  watchers.push(k=>k==='presets'&&HD.refresh('eq'));return{paint}});
+HD.on('tools',()=>HD.refresh('eq','spectrum'));
+
+/* ---- spectrum ---- the Turbo colours. It draws only while its panel is on screen and something plays */
+const TURBO=Array.from({length:256},(_,i)=>{const x=i/255,p=(...k)=>Math.round(255*Math.max(0,Math.min(1,k.reduceRight((n,c)=>n*x+c,0))));return[p(.1357,4.6154,-42.6603,132.1311,-152.9424,59.2864),p(.0914,2.1942,4.843,-14.185,4.2773,2.8296),p(.1067,12.6419,-60.582,110.3628,-89.9031,27.3482)]});
+const turbo=v=>'rgb('+TURBO[Math.max(0,Math.min(255,Math.round(v*255)))]+')';
+HD.panel('spectrum','Spectrum',(body,tools)=>{const note=toolsNote(body),kind=el('select',null,tools,'right'),c=el('canvas',null,body),x=c.getContext('2d',{alpha:false,willReadFrequently:true});kind.setAttribute('aria-label','Display');for(const[k,n]of[['bars','Bars'],['gram','Spectrogram'],['wave','Waveform']])el('option',n,kind).value=k;
+  kind.value=setting('viz','bars');if(!kind.value)kind.value='bars';kind.onchange=()=>{setSetting('viz',kind.value);c.width=0;run()};let going=0,peaks=[],still=0;const D=new Float32Array(4096),T=new Float32Array(8192);
+  const hz=t=>25*720**t,loud=(low,high)=>{const step=snd.context.sampleRate/8192,i=low/step,j=high/step;let m=-200;if(j-i<1.5){const k=Math.floor(i),t=i-k;m=D[k]*(1-t)+D[k+1]*t}else for(let k=Math.floor(i);k<j&&k<4096;k++)if(D[k]>m)m=D[k];return Math.max(0,Math.min(1,(m+92)/76))||0};
+  const frame=()=>{going=0;if(!snd.on||!HD.ui.shown('spectrum')||!c.isConnected)return;still=sounding()?0:still+1;const r=devicePixelRatio,W=Math.round(c.clientWidth*r),H=Math.round(c.clientHeight*r);if(still<90)going=requestAnimationFrame(frame);if(!W||!H)return;
+    const back=getComputedStyle(P.spectrum.root).backgroundColor;if(c.width!==W||c.height!==H){c.width=W;c.height=H;x.fillStyle=back;x.fillRect(0,0,W,H);peaks=[]}
+    snd.analyser.getFloatFrequencyData(D);
+    if(kind.value==='gram'){if(still)return;const s=Math.max(1,Math.round(r*1.5)),im=x.createImageData(s,H);x.drawImage(c,-s,0);for(let y=0;y<H;y++){const v=TURBO[Math.round(loud(hz(1-(y+1)/H),hz(1-y/H))*255)];for(let k=0;k<s;k++)im.data.set([...v,255],(y*s+k)*4)}x.putImageData(im,W-s,0);return}
+    x.fillStyle=back;x.fillRect(0,0,W,H);
+    if(kind.value==='wave'){snd.analyser.getFloatTimeDomainData(T);x.strokeStyle=turbo(.75);x.lineWidth=1.5*r;x.beginPath();for(let i=0;i<2048;i++)x.lineTo(i/2047*W,H/2-T[i]*H*.48);x.stroke();return}
+    const n=Math.max(16,Math.floor(W/(9*r))),w=W/n,seg=4*r;for(let i=0;i<n;i++){const v=loud(hz(i/n),hz((i+1)/n)),q=peaks[i]=Math.max(v,(peaks[i]||0)-.006);for(let y=0;y<v*H;y+=seg){x.fillStyle=turbo(.14+y/H*.8);x.fillRect(i*w+r,H-y-seg+r,w-2*r,seg-r)}if(q>.01){x.fillStyle=turbo(.14+q*.8);x.fillRect(i*w+r,H-q*H,w-2*r,1.5*r)}}};
+  const run=()=>{note.hidden=snd.on;c.hidden=kind.hidden=!snd.on;still=0;if(!going&&snd.on)going=requestAnimationFrame(frame)};HD.on('state',()=>{if(sounding())run()});return{paint:run}});
+
+/* ---- skipping silence ---- quieter than -60 dB counts as silence */
+const QUIET=.001;let skip=setting('skip',true),silentFrom=null;
+HD.setSkip=v=>{skip=v;$('skip').checked=v;setSetting('skip',v)};$('skip').checked=skip;$('skip').onchange=()=>HD.setSkip($('skip').checked);
+/* how many seconds a song is silent at its start, up to 10. The first 3 MB are enough to tell */
+snd.lead=async file=>{const PART=3e6;try{const b=await new OfflineAudioContext(2,1,44100).decodeAudioData(await file.slice(0,PART).arrayBuffer()),n=Math.min(b.length,b.sampleRate*10);let first=n;
+  for(let k=0;k<b.numberOfChannels;k++){const d=b.getChannelData(k);for(let i=0;i<first;i++)if(Math.abs(d[i])>QUIET){first=i;break}}return first===b.length&&file.size<=PART?0:first/b.sampleRate}catch(e){return 0}};
+/* the next song waits where its sound starts. A song that was clicked starts at once, and jumps ahead when this is known */
+async function skipLead(a,file){const mine=a.blob,t=await snd.lead(file);if(a.blob!==mine||t<.3)return;a.from=t-.1;const go=()=>{if(a.blob===mine&&a.currentTime<a.from)a.currentTime=a.from};if(a.readyState)go();else a.addEventListener('loadedmetadata',go,{once:true})}
+/* whether the end of the song that plays has been silent for 1.5 seconds. Measured before the equaliser, and without the levelling */
+const heardNow=new Float32Array(16384);
+function endIsSilent(a){const left=a.duration-a.currentTime;if(!snd.on||!skip||fadeFor||!want||!(left<15)||left<.3||repeat!=='one'&&follows()<0){silentFrom=null;return false}
+  snd.tap.getFloatTimeDomainData(heardNow);let top=0;for(const v of heardNow)if(Math.abs(v)>top)top=Math.abs(v);if(top/Math.max(a.volume,.0001)>QUIET){silentFrom=null;return false}silentFrom??=a.currentTime;return a.currentTime-silentFrom>=1.2}

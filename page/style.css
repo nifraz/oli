@@ -70,6 +70,9 @@ input[type=range],input[type=checkbox]{accent-color:var(--acc);margin:0;min-widt
 .sheet dl{display:grid;grid-template-columns:minmax(76px,auto) 1fr;gap:6px 14px;align-items:baseline}.sheet dt{color:var(--mu)}.sheet dd{margin:0}.sheet kbd{font:inherit;color:var(--fg);border:1px solid var(--ln);border-radius:5px;padding:1px 6px;background:var(--hi);white-space:nowrap}#about h2{color:var(--acc);font-size:1.7em;display:flex;align-items:center;gap:8px}#about h2 svg{width:1.3em;height:1.3em}
 dialog{background:var(--pane);color:var(--fg);border:1px solid var(--ln);border-radius:12px;padding:18px;min-width:min(300px,90vw);max-width:90vw}dialog::backdrop{background:#0006}dialog form{display:grid;gap:12px}dialog h2{font-size:1.2em;margin:0}dialog input{width:100%}dialog .row button{border:1px solid var(--ln);border-radius:6px;padding:5px 14px}dialog .row .go{border-color:var(--acc)}
 #msg{position:fixed;left:50%;translate:-50%;bottom:88px;background:var(--fg);color:var(--bg);border-radius:8px;padding:8px 14px;z-index:40;max-width:90vw}#msg button{margin-left:12px;padding:1px 10px;border:1px solid;border-radius:6px}
+/* equaliser and spectrum */
+#eq{padding:4px 12px 10px;display:flex;flex-direction:column;gap:6px;flex:1;min-height:0}#eq select{flex:0 1 230px}#bands{flex:1;display:flex;gap:2px;min-height:150px;overflow:auto hidden}#bands label{flex:1 0 30px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.86em}#bands input{writing-mode:vertical-lr;direction:rtl;flex:1;min-height:80px;width:20px}.off #bands{opacity:.55}
+.pane canvas{flex:1;min-height:0;width:100%;display:block}
 /* player bar */
 #bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr);gap:20px;align-items:center;padding:8px 14px;min-height:72px;flex:none}
 #now{display:flex;gap:11px;align-items:center;min-width:0}#now>div:not(.cov){min-width:0;flex:0 1 auto}#now b{display:block}
