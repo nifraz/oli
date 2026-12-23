@@ -75,7 +75,7 @@ put($('mini'),'mini','Mini player').onclick=()=>HD.mini();$('mini').hidden=!wind
 
 /* ---- full screen ---- shows Now playing, and the layout from before when it is left */
 HD.full=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>HD.say('The browser did not allow full screen.'));
-document.addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement,name='Now playing';if(!LIB)return;guest=on?UI.layouts.find(l=>l.name===name)||standard().find(l=>l.name===name):null;$('full').setAttribute('aria-pressed',on);tabs();layout(false)});
+document.addEventListener('fullscreenchange',()=>{const on=document.fullscreenElement===document.documentElement,name='Now playing';if(!LIB)return;P.spectrum.root?.classList.remove('idle');(document.fullscreenElement||document.body).append($('msg'));$('looks')?.remove();if(!on&&!guest)return;guest=on?UI.layouts.find(l=>l.name===name)||standard().find(l=>l.name===name):null;$('full').setAttribute('aria-pressed',on);tabs();layout(false)});
 put($('full'),'full','Full screen').onclick=()=>HD.full();
 
 /* ---- statistics ---- "log" holds [when it started, song, seconds heard] for each song that counted as played. The last one grows while it plays */

@@ -21,6 +21,12 @@ FLAGS = ["--headless=new", "--disable-gpu", "--mute-audio", "--no-first-run", "-
 START = 90  # seconds; a busy computer needs long
 
 
+def draws():
+    """For groups that draw a lot: with the graphics chip, where there is one. Without it the processor would do that work."""
+    if "--disable-gpu" in FLAGS:
+        FLAGS.remove("--disable-gpu")
+
+
 class Browser:
     def __init__(self, name):
         self.profile = tempfile.mkdtemp(prefix="player-test-")

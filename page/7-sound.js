@@ -52,20 +52,23 @@ HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('butto
   watchers.push(k=>k==='presets'&&HD.refresh('eq'));return{paint}});
 HD.on('tools',()=>HD.refresh('eq','spectrum'));
 
-/* ---- spectrum ---- the Turbo colours. It draws only while its panel is on screen and something plays */
-const TURBO=Array.from({length:256},(_,i)=>{const x=i/255,p=(...k)=>Math.round(255*Math.max(0,Math.min(1,k.reduceRight((n,c)=>n*x+c,0))));return[p(.1357,4.6154,-42.6603,132.1311,-152.9424,59.2864),p(.0914,2.1942,4.843,-14.185,4.2773,2.8296),p(.1067,12.6419,-60.582,110.3628,-89.9031,27.3482)]});
-const turbo=v=>'rgb('+TURBO[Math.max(0,Math.min(255,Math.round(v*255)))]+')';
-HD.panel('spectrum','Spectrum',(body,tools)=>{const note=toolsNote(body),kind=el('select',null,tools,'right'),c=el('canvas',null,body),x=c.getContext('2d',{alpha:false,willReadFrequently:true});kind.setAttribute('aria-label','Display');for(const[k,n]of[['bars','Bars'],['gram','Spectrogram'],['wave','Waveform']])el('option',n,kind).value=k;
-  kind.value=setting('viz','bars');if(!kind.value)kind.value='bars';kind.onchange=()=>{setSetting('viz',kind.value);c.width=0;run()};let going=0,peaks=[],still=0;const D=new Float32Array(4096),T=new Float32Array(8192);
+/* ---- spectrum ---- the live view, or bars or the waveform. It draws only while its panel is on screen and something plays */
+const TURBO=()=>{const l=DSP.lut('Turbo');return Array.from({length:256},(_,i)=>'rgb('+l.slice(4*i,4*i+3)+')')};
+HD.panel('spectrum','Spectrum',(body,tools)=>{const note=toolsNote(body),COLOURS=TURBO(),turbo=v=>COLOURS[Math.max(0,Math.min(255,Math.round(v*255)))],text=(t,title,f,right)=>{const b=el('button',t,tools,'m lv'+(right?' right':''));b.title=title;b.onclick=f;return b};
+  const hold=text('Hold','Keep the average of now as a line, to compare with',()=>view.hold(),true),freeze=text('Freeze','Stop the picture. The music goes on',()=>view.freeze()),kind=el('select',null,tools),gear=put(el('button',null,tools,'ic lv'),'gear','Settings of the live view'),big=put(el('button',null,tools,'ic lv'),'full','Only the picture, full screen');
+  const c=el('canvas',null,body),x=c.getContext('2d',{alpha:false,willReadFrequently:true});kind.setAttribute('aria-label','Display');for(const[k,n]of[['live','Live'],['bars','Bars'],['wave','Waveform']])el('option',n,kind).value=k;
+  gear.onclick=()=>liveSheet(gear);big.onclick=()=>HD.picture();view.marks=()=>{hold.setAttribute('aria-pressed',!!view.held);freeze.setAttribute('aria-pressed',view.frozen)};view.marks();view.build(body.parentNode,body,k=>{kind.value=k;run()});
+  kind.value=setting('viz','live');if(!kind.value)kind.value='live';kind.onchange=()=>{setSetting('viz',kind.value);c.width=0;run()};let going=0,peaks=[],still=0;const D=new Float32Array(4096),T=new Float32Array(8192);
   const hz=t=>25*720**t,loud=(low,high)=>{const step=snd.context.sampleRate/8192,i=low/step,j=high/step;let m=-200;if(j-i<1.5){const k=Math.floor(i),t=i-k;m=D[k]*(1-t)+D[k+1]*t}else for(let k=Math.floor(i);k<j&&k<4096;k++)if(D[k]>m)m=D[k];return Math.max(0,Math.min(1,(m+92)/76))||0};
-  const frame=()=>{going=0;if(!snd.on||!HD.ui.shown('spectrum')||!c.isConnected)return;still=sounding()?0:still+1;const r=devicePixelRatio,W=Math.round(c.clientWidth*r),H=Math.round(c.clientHeight*r);if(still<90)going=requestAnimationFrame(frame);if(!W||!H)return;
-    const back=getComputedStyle(P.spectrum.root).backgroundColor;if(c.width!==W||c.height!==H){c.width=W;c.height=H;x.fillStyle=back;x.fillRect(0,0,W,H);peaks=[]}
-    snd.analyser.getFloatFrequencyData(D);
-    if(kind.value==='gram'){if(still)return;const s=Math.max(1,Math.round(r*1.5)),im=x.createImageData(s,H);x.drawImage(c,-s,0);for(let y=0;y<H;y++){const v=TURBO[Math.round(loud(hz(1-(y+1)/H),hz(1-y/H))*255)];for(let k=0;k<s;k++)im.data.set([...v,255],(y*s+k)*4)}x.putImageData(im,W-s,0);return}
-    x.fillStyle=back;x.fillRect(0,0,W,H);
+  const frame=()=>{going=0;if(!snd.on||kind.value==='live'||!HD.ui.shown('spectrum')||!c.isConnected)return;still=sounding()?0:still+1;const r=devicePixelRatio,W=Math.round(c.clientWidth*r),H=Math.round(c.clientHeight*r);if(still<90)going=requestAnimationFrame(frame);if(!W||!H)return;
+    const back=getComputedStyle(P.spectrum.root).backgroundColor;if(c.width!==W||c.height!==H){c.width=W;c.height=H;peaks=[]}
+    snd.analyser.getFloatFrequencyData(D);x.fillStyle=back;x.fillRect(0,0,W,H);
     if(kind.value==='wave'){snd.analyser.getFloatTimeDomainData(T);x.strokeStyle=turbo(.75);x.lineWidth=1.5*r;x.beginPath();for(let i=0;i<2048;i++)x.lineTo(i/2047*W,H/2-T[i]*H*.48);x.stroke();return}
     const n=Math.max(16,Math.floor(W/(9*r))),w=W/n,seg=4*r;for(let i=0;i<n;i++){const v=loud(hz(i/n),hz((i+1)/n)),q=peaks[i]=Math.max(v,(peaks[i]||0)-.006);for(let y=0;y<v*H;y+=seg){x.fillStyle=turbo(.14+y/H*.8);x.fillRect(i*w+r,H-y-seg+r,w-2*r,seg-r)}if(q>.01){x.fillStyle=turbo(.14+q*.8);x.fillRect(i*w+r,H-q*H,w-2*r,1.5*r)}}};
-  const run=()=>{note.hidden=snd.on;c.hidden=kind.hidden=!snd.on;still=0;if(!going&&snd.on)going=requestAnimationFrame(frame)};HD.on('state',()=>{if(sounding())run()});return{paint:run}});
+  const run=()=>{const on=snd.on,alive=on&&kind.value==='live';note.hidden=on;kind.hidden=!on;c.hidden=!on||alive;for(const b of tools.querySelectorAll('.lv'))b.hidden=!alive;view.show(alive&&HD.ui.shown('spectrum'));still=0;if(!going&&on&&!alive)going=requestAnimationFrame(frame)};
+  HD.on('state',()=>{if(sounding())run()});HD.on('layout',run);return{paint:run}});
+/* only the picture, on the whole screen */
+HD.picture=()=>{const r=P.spectrum.root;if(document.fullscreenElement===r)return document.exitFullscreen();const go=()=>r.requestFullscreen().then(()=>view.wake()).catch(()=>HD.say('The browser did not allow full screen.'));if(!r||!HD.ui.shown('spectrum'))return HD.say('Open the Spectrum panel first.');go()};
 
 /* ---- skipping silence ---- quieter than -60 dB counts as silence */
 const QUIET=.001;let skip=setting('skip',true),silentFrom=null;

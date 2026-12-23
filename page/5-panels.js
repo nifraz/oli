@@ -21,7 +21,7 @@ HD.rows=(box,height,draw)=>{const sc=el('div',null,box,'vs'),inner=el('div',null
     show(i,middle){const y=i*h,H=sc.clientHeight;if(y<sc.scrollTop||y+h>sc.scrollTop+H)sc.scrollTop=middle?y-H/2:y<sc.scrollTop?y:y+h-H;paint()}}};
 
 /* ---- what is remembered about the screen ---- */
-const KINDS=['filter','songs','albums','lists','queue','details','lyrics','spectrum','eq','stats'];
+const KINDS=['filter','songs','albums','lists','queue','details','lyrics','spectrum','meters','eq','stats'];
 const col=(w,...p)=>({w,p:p.map(([k,h])=>({k,h}))});
 const standard=()=>[{name:'Library',cols:[col(17,['filter',1]),col(55,['songs',1]),col(28,['queue',50],['details',50])]},
   {name:'Albums',cols:[col(16,['filter',1]),col(54,['albums',62],['songs',38]),col(30,['details',60],['queue',40])]},

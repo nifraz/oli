@@ -214,7 +214,7 @@ DRAWN = """(() => { const c = document.querySelector(".pane[data-k=spectrum] can
 def test_spectrum(tone):
     page = tone
     page.js("HD.ui.use(3)")
-    for kind in ("bars", "gram", "wave"):
+    for kind in ("bars", "wave"):
         page.set(".pane[data-k=spectrum] select", kind)
         page.wait(f"{DRAWN} > 1")
         assert page.js("HD.audio.paused") is False
