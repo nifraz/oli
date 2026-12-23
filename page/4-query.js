@@ -32,7 +32,7 @@ let ownRows=null,near=null,orders={},seen=null,hits=0,found=0;
 function forget(){ownRows=near=seen=null;orders={}}
 /* a value that one column shows has changed. What is on screen keeps its order until the next click */
 const spoil=k=>{delete orders[k+1];delete orders[k+-1]},reread=()=>{forget();requery()};
-const rows=()=>ownRows??=(()=>{const{kind,name}=HD.query.source;const ss=kind==='smart'?SMART[name]?.()||[]:kind==='list'?(HD.store.get('lists',[]).find(l=>l.name===name)?.songs||[]).map(back):HD.songs;return ss.map((s,n)=>({s,n}))})();
+const rows=()=>ownRows??=(()=>{const{kind,name}=HD.query.source;const ss=kind==='smart'?SMART[name]?.()||[]:kind==='rule'?ruleSongs(name):kind==='list'?(HD.store.get('lists',[]).find(l=>l.name===name)?.songs||[]).map(back):HD.songs;return ss.map((s,n)=>({s,n}))})();
 /* the rows in one order. Rows with the same value stay in album order, and rows without a value come last, both ways */
 function ordered(){const sort=HD.query.sort;if(!sort)return rows();const[k,dir]=sort;return orders[k+dir]??=(()=>{near??=[...rows()].sort((p,q)=>(p.s.r_??1e9)-(q.s.r_??1e9));const C=COLUMNS[k],v=near.map(C.by||C.of);let rank; // the plain sort first leaves far less for the slow one
   if(C.by)rank=v;else{const all=[...new Set(v)].filter(Boolean).sort().sort(compare),at=new Map(all.map((x,i)=>[x,i+1]));rank=v.map(x=>at.get(x)||0)}
@@ -62,5 +62,5 @@ HD.sortBy=k=>{const C=COLUMNS[k],q=HD.query,first=C.down?-1:1;if(q.sort?.[0]!==k
 $('savesearch').onclick=async()=>{const{words,pick}=HD.query,q=words.trim(),picked=Object.fromEntries(Object.entries(pick).map(([k,x])=>[k,[...x]])),first=Object.keys(picked).map(k=>nameOf(k,picked[k][0]))[0],name=await askName('Save this search as',q||first);if(!name)return;
   HD.store.change('smart',ls=>[...ls,{name:free(name,[...ls,...Object.keys(SMART).map(name=>({name}))]),view:'songs',sort:'0',q,...Object.keys(picked).length?{pick:picked}:{}}],[]);HD.say('Saved in the Playlists panel.')};
 HD.openSearch=l=>setQuery({kind:'library'},l.q,Object.fromEntries(Object.entries(l.pick||{}).filter(([k,x])=>FILTERS[k]&&x.length).map(([k,x])=>[k,new Set(x)])));
-watchers.push(k=>{const src=HD.query.source;if(k==='lists'&&src.kind==='list'){if(!HD.store.get('lists',[]).some(l=>l.name===src.name)){HD.query.source={kind:'library'};HD.query.sort=UI.sort}reread()}else if(k==='lists'||k==='smart')HD.refresh('lists')});
+watchers.push(k=>{const src=HD.query.source;if(k==='lists'&&src.kind==='list'||k==='rules'&&src.kind==='rule'){if(!HD.store.get(k,[]).some(l=>l.name===src.name)){HD.query.source={kind:'library'};HD.query.sort=UI.sort}reread()}else if(k==='lists'||k==='smart'||k==='rules')HD.refresh('lists')});
 $('q').oninput=()=>HD.setWords($('q').value);

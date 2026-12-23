@@ -88,8 +88,8 @@ function moveTo(from,to){if(to<0||to>=HD.view.length)return;sel.clear();sel.add(
 function moveRow(key){const d={ArrowUp:-1,ArrowDown:1}[key];if(!d||!inList())return false;if(at>=0&&ownOrder())moveTo(at,at+d);return true}
 function dropRows(rs){if(!inList()||!rs.length)return;const{name}=HD.query.source,old=HD.store.get('lists',[]).find(l=>l.name===name).songs;sel.clear();HD.removeFromList(name,rs.map(r=>r.n));HD.say('Removed '+what(rs.map(r=>r.s))+' from '+name+'.',()=>editList(name,l=>({...l,songs:old})))}
 const listItems=rs=>!inList()?[]:[...rs.length===1?[{t:'Move up',f:()=>moveRow('ArrowUp')},{t:'Move down',f:()=>moveRow('ArrowDown')}]:[],{t:'Remove from this playlist',f:()=>dropRows(rs)}];
-function sourceChip(par){const{kind,name}=HD.query.source;if(kind==='library')return;const b=el('button',(kind==='smart'?'Smart list: ':'Playlist: ')+name,par,'chip src');b.append(ic('x'));b.title='Back to all songs';b.onclick=()=>HD.setSource({kind:'library'})}
-const emptyText=()=>rows().length||HD.query.source.kind==='library'?'Nothing matches. Remove a filter or try fewer words.':inList()?'This playlist is empty. Right-click songs to add them.':HD.query.source.name==='Favourites'?'Press the heart on a song to keep it here.':'Songs appear here after you play them.';
+function sourceChip(par){const{kind,name}=HD.query.source;if(kind==='library')return;const b=el('button',({smart:'Smart list: ',rule:'Rules: '}[kind]||'Playlist: ')+name,par,'chip src');b.append(ic('x'));b.title='Back to all songs';b.onclick=()=>HD.setSource({kind:'library'})}
+const emptyText=()=>rows().length||HD.query.source.kind==='library'?'Nothing matches. Remove a filter or try fewer words.':HD.query.source.kind==='rule'?noMatch(HD.query.source.name):inList()?'This playlist is empty. Right-click songs to add them.':HD.query.source.name==='Favourites'?'Press the heart on a song to keep it here.':'Songs appear here after you play them.';
 
 /* ---- albums ---- */
 const byName=(p,q)=>compare(p.t,q.t)||compare(p.p,q.p),ALBUMSORTS={'A to Z':byName,'Newest first':(p,q)=>(q.y||0)-(p.y||0)||byName(p,q),'Oldest first':(p,q)=>(p.y||9999)-(q.y||9999)||byName(p,q),'Recently added':(p,q)=>(q.m||0)-(p.m||0)||byName(p,q)};
@@ -119,16 +119,16 @@ const big=a=>{const c=HD.cover({t:a.t});c.classList.add('big');return c};
 HD.on('song',HD.about);watchers.push(k=>{if(k==='plays')HD.refresh('details')});
 
 /* ---- playlists ---- */
-const songsIn=o=>o.kind==='smart'?SMART[o.name]():HD.store.get('lists',[]).find(l=>l.name===o.name)?.songs.map(back)||[];
+const songsIn=o=>o.kind==='smart'?SMART[o.name]():o.kind==='rule'?ruleSongs(o.name):HD.store.get('lists',[]).find(l=>l.name===o.name)?.songs.map(back)||[];
 function deleteFrom(key,name){let old,i;HD.store.change(key,ls=>{i=ls.findIndex(l=>l.name===name);old=ls[i];return ls.filter(l=>l.name!==name)},[]);HD.say('Deleted '+name+'.',()=>HD.store.change(key,ls=>{ls=[...ls];ls.splice(i,0,{...old,name:free(old.name,ls)});return ls},[]))}
 async function renameList(name){const n=await askName('New name',name);if(!n||n===name)return;const to=free(n,HD.store.get('lists',[])),src=HD.query.source;if(src.kind==='list'&&src.name===name)src.name=to;editList(name,l=>({...l,name:to}))}
-HD.panel('lists','Playlists',(body,tools)=>{const add=el('button','+ New',tools,'m right new');add.title='New playlist';add.onclick=()=>newList([]);
+HD.panel('lists','Playlists',(body,tools)=>{const own=el('button','+ Rules',tools,'m right rules'),add=el('button','+ New',tools,'m new');own.title='New playlist that fills itself from rules';own.onclick=()=>editRule();add.title='New playlist';add.onclick=()=>newList([]);
   const open=o=>o.kind==='search'?HD.openSearch(o.l):HD.setSource({kind:o.kind,name:o.name});
   const menu=(o,x,y,b)=>{const ss=o.kind==='search'?null:songsIn(o).filter(s=>!s.gone),play=ss?.length?[{t:'Play',f:()=>HD.play(ss,0)},{t:'Play next',f:()=>HD.playNext(ss)},{t:'Add to the queue',f:()=>HD.addToQueue(ss)}]:[];
-    HD.menu(x,y,[{t:'Open',f:()=>open(o)},...play,...o.kind==='list'?[null,{t:'Rename…',f:()=>renameList(o.name)},{t:'Export as .m3u8',f:()=>HD.save(o.name.replace(/[\\/:*?"<>|]/g,'_')+'.m3u8',HD.m3u8(o.name))},{t:'Delete',f:()=>deleteFrom('lists',o.name)}]:o.kind==='search'?[null,{t:'Delete',f:()=>deleteFrom('smart',o.name)}]:[]],b)};
+    HD.menu(x,y,[{t:'Open',f:()=>open(o)},...play,...o.kind==='list'?[null,{t:'Rename…',f:()=>renameList(o.name)},{t:'Export as .m3u8',f:()=>HD.save(o.name.replace(/[\\/:*?"<>|]/g,'_')+'.m3u8',HD.m3u8(o.name))},{t:'Delete',f:()=>deleteFrom('lists',o.name)}]:o.kind==='rule'?[null,{t:'Edit rules…',f:()=>editRule(rules().find(r=>r.name===o.name))},{t:'Delete',f:()=>deleteFrom('rules',o.name)}]:o.kind==='search'?[null,{t:'Delete',f:()=>deleteFrom('smart',o.name)}]:[]],b)};
   const L=HD.rows(body,rowH,o=>{if(!o.kind)return el('div',o.name,null,'lh'+(o.note?' note':''));const src=HD.query.source,r=el('div',null,null,'li'+(src.kind===o.kind&&src.name===o.name?' on':'')),b=el('button',o.name,r,'cut');b.title=o.kind==='search'?'Saved search':o.name;if(o.n!=null)el('span',count(o.n),r,'m num');
     r.onclick=e=>{open(o);if(e.detail===2){const ss=present();if(ss.length)HD.play(ss,0)}};r.oncontextmenu=e=>{e.preventDefault();const q=r.getBoundingClientRect();menu(o,e.clientX||q.left+20,e.clientY||q.bottom,b)};return r});
-  return{paint(){const ls=HD.store.get('lists',[]),ss=HD.store.get('smart',[]);L.set([{name:'Smart lists'},...Object.keys(SMART).map(name=>({kind:'smart',name})),{name:'Playlists'},...ls.length?ls.map(l=>({kind:'list',name:l.name,n:l.songs.length})):[{name:'None yet. Press + New, or right-click a song.',note:true}],...ss.length?[{name:'Saved searches'},...ss.map(l=>({kind:'search',name:l.name,l}))]:[]],true)}}});
+  return{paint(){const ls=HD.store.get('lists',[]),ss=HD.store.get('smart',[]);L.set([{name:'Smart lists'},...Object.keys(SMART).map(name=>({kind:'smart',name})),{name:'Playlists'},...ls.length?ls.map(l=>({kind:'list',name:l.name,n:l.songs.length})):[{name:'None yet. Press + New, or right-click a song.',note:true}],...rules().length?[{name:'From rules'},...rules().map(r=>({kind:'rule',name:r.name}))]:[],...ss.length?[{name:'Saved searches'},...ss.map(l=>({kind:'search',name:l.name,l}))]:[]],true)}}});
 
 /* ---- the queue ---- */
 let qat=-1,queueList=null;

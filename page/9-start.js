@@ -35,7 +35,7 @@ HD.on('played',s=>HD.store.change('plays',p=>({...p,[s.i]:[(p[s.i]?.[0]||0)+1,Ma
 function info(i){for(const d of document.querySelectorAll('.sheet'))d.close();$('set').hidden=true;
   if(i==='about'){$('aboutlib').textContent=LIB?many(HD.songs.length,'song')+', '+many(HD.albums.length,'album')+', '+Math.round(sum(HD.songs)/3600).toLocaleString('en')+' hours':'missing';$('aboutday').textContent=LIB?new Date(LIB.built).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'–'}
   $(i).showModal();$(i).scrollTop=0}
-for(const d of document.querySelectorAll('.sheet')){put(d.querySelector('.shut'),'x','Close').onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()}}
+for(const d of document.querySelectorAll('.sheet')){put(d.querySelector('.shut'),'x','Close').onclick=()=>d.close();if(d.id!=='rule')d.onclick=e=>{if(e.target===d)d.close()}}
 $('bh').onclick=()=>info('help');$('app').onclick=()=>info('about');$('help').querySelector('.toabout').onclick=()=>info('about');$('about').querySelector('.tohelp').onclick=()=>info('help');
 
 /* ---- settings ---- */
