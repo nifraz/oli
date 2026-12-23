@@ -50,20 +50,25 @@ function ANALYSIS(){
     return{add(ms){if(ms<=0)return;const l=-.691+10*log10(ms);if(l>=-70)n[min(750,floor((l+70)/.1+.5))]++},gated(under){const m=mean(-1/0);if(m<=NONE)return[-70,NONE];const v=mean(m-under);return[v<=NONE?-70:v,m-under]},
       part(over,p){let all=0;for(let i=0;i<751;i++)if(of(i)>over)all+=n[i];if(!all)return NONE;const want=max(1,Math.ceil(all*p));let run=0;for(let i=0;i<751;i++)if(n[i]&&of(i)>over&&(run+=n[i])>=want)return of(i);return NONE}}};
   /* hold: keep the highest peak instead of letting it fall 2 dB a second */
-  const loudness=(rate,hold)=>{const[s,h]=weighting(rate),[s0,s1,s2,s3,s4]=s,[,,,h3,h4]=h,short=floor(rate*3),brief=floor(rate*.4),ms=new Float64Array(short),cl=new Float64Array(brief),cr=new Float64Array(brief),step=max(1,floor(rate/10)),longStep=max(1,floor(rate)),fall=hold?1:10**(-.1/rate),tl=new Float64Array(16),tr=new Float64Array(16),B=blocks(),S=blocks(),holdoff=max(1,floor(rate*.2)),LOUD=10**(-1/20);
-    let a1=0,a2=0,b1=0,b2=0,c1=0,c2=0,d1=0,d2=0,w=0,filled=0,sumM=0,sumS=0,cw=0,cf=0,xy=0,xx=0,yy=0,next=step,nextLong=longStep,tp=0,pos=0,peak=0,wait=0,overs=0;const P=Float64Array.from(PHASES.flat()),MOST=1.0001*max(...PHASES.map(h=>h.reduce((s,x)=>s+abs(x),0)));let block=0,before=0;
-    return{process(L,R,n=min(L.length,R.length)){for(let i=0;i<n;i++){const l=L[i],r=R[i];
+  const loudness=(rate,hold)=>{const[s,h]=weighting(rate),[s0,s1,s2,s3,s4]=s,[,,,h3,h4]=h,short=floor(rate*3),brief=floor(rate*.4),ms=new Float64Array(short),cl=new Float64Array(brief),cr=new Float64Array(brief),step=max(1,floor(rate/10)),longStep=max(1,floor(rate)),fall=hold?1:10**(-.1/rate),B=blocks(),S=blocks(),holdoff=max(1,floor(rate*.2)),LOUD=10**(-1/20);
+    /* what it remembers between calls. The loop works on copies, which is much faster */
+    let state=[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,step,longStep,0,0,0];const P=Float64Array.from(PHASES.flat()),MOST=1.0001*max(...PHASES.map(h=>h.reduce((s,x)=>s+abs(x),0)));
+    const fixed={s0,s1,s2,s3,s4,h3,h4,short,brief,ms,cl,cr},fall32=fall**32,TOP=new Float64Array(32);let pl=new Float32Array(7),pr=new Float32Array(7);
+    const reach=(x,from,m)=>{const top=TOP,Q=P;for(let p=0;p<32;p+=8){const g0=Q[p],g1=Q[p+1],g2=Q[p+2],g3=Q[p+3],g4=Q[p+4],g5=Q[p+5],g6=Q[p+6],g7=Q[p+7];for(let k=0,i=from;k<m;k++,i++){const u=x[i]*g0+x[i+1]*g1+x[i+2]*g2+x[i+3]*g3+x[i+4]*g4+x[i+5]*g5+x[i+6]*g6+x[i+7]*g7,v=u<0?-u:u;if(v>top[k])top[k]=v}}};
+    return{process(L,R,n=min(L.length,R.length)){let[a1,a2,b1,b2,c1,c2,d1,d2,w,filled,sumM,sumS,cw,cf,xy,xx,yy,next,nextLong,peak,wait,overs]=state;const{s0,s1,s2,s3,s4,h3,h4,short,brief,ms,cl,cr}=fixed;for(let i=0;i<n;i++){const l=L[i],r=R[i];
         let y=s0*l+a1;a1=s1*l-s3*y+a2;a2=s2*l-s4*y;let z=y+c1;c1=-2*y-h3*z+c2;c2=y-h4*z;let v=z*z;y=s0*r+b1;b1=s1*r-s3*y+b2;b2=s2*r-s4*y;z=y+d1;d1=-2*y-h3*z+d2;d2=y-h4*z;v+=z*z;
         if(filled===short){sumS-=ms[w];sumM-=ms[w>=brief?w-brief:w+short-brief]}else if(w>=brief)sumM-=ms[w-brief];
         ms[w]=v;sumS+=v;sumM+=v;if(++w===short)w=0;if(filled<short)filled++;
         if(!--next){next=step;if(filled>=brief)B.add(sumM/brief)}if(!--nextLong){nextLong=longStep;if(filled>=short)S.add(sumS/short)}
         if(cf===brief){const p=cl[cw],q=cr[cw];xy-=p*q;xx-=p*p;yy-=q*q}else cf++;cl[cw]=l;cr[cw]=r;xy+=l*r;xx+=l*l;yy+=r*r;if(++cw===brief)cw=0;
-        /* four points for each sample, where they can matter: they are never above MOST times the largest of these samples. The last eight samples are kept twice, so that they can be read in one go */
-        tl[tp]=tl[tp+8]=l;tr[tp]=tr[tp+8]=r;tp=tp+1&7;const big=max(abs(l),abs(r));if(!tp){before=block;block=0}if(big>block)block=big;peak*=fall;if(wait>0)wait--;const most=MOST*max(block,before);if(most<=peak&&most<=LOUD)continue;
-        const l0=tl[tp],l1=tl[tp+1],l2=tl[tp+2],l3=tl[tp+3],l4=tl[tp+4],l5=tl[tp+5],l6=tl[tp+6],l7=tl[tp+7],r0=tr[tp],r1=tr[tp+1],r2=tr[tp+2],r3=tr[tp+3],r4=tr[tp+4],r5=tr[tp+5],r6=tr[tp+6],r7=tr[tp+7];let top=0;
-        for(let p=0;p<32;p+=8){const g0=P[p],g1=P[p+1],g2=P[p+2],g3=P[p+3],g4=P[p+4],g5=P[p+5],g6=P[p+6],g7=P[p+7],u=abs(l0*g0+l1*g1+l2*g2+l3*g3+l4*g4+l5*g5+l6*g6+l7*g7),k=abs(r0*g0+r1*g1+r2*g2+r3*g3+r4*g4+r5*g5+r6*g6+r7*g7);if(u>top)top=u;if(k>top)top=k}
-        if(top>peak)peak=top;if(top>LOUD&&!wait){overs++;wait=holdoff}}},
-      read(){const[whole]=B.gated(10),[,gate]=S.gated(20),hi=S.part(gate,.95),lo=S.part(gate,.1),m=min(filled,brief),both=sqrt(max(0,xx)*max(0,yy)),rl=cf?sqrt(max(0,xx)/cf):0,rr=cf?sqrt(max(0,yy)/cf):0,rms=sqrt((rl*rl+rr*rr)/2);
+      }
+      /* the peaks between samples: four points for each. They are never above MOST times the largest sample near them, so most pieces can be passed over */
+      if(pl.length<n+7){const x=pl,y=pr;pl=new Float32Array(n+7);pr=new Float32Array(n+7);pl.set(x.subarray(0,7));pr.set(y.subarray(0,7))}pl.set(n<L.length?L.subarray(0,n):L,7);pr.set(n<R.length?R.subarray(0,n):R,7);
+      for(let i=0;i<n;i+=32){const m=min(32,n-i);let big=0;for(let k=i;k<i+m+7;k++){const x=pl[k],y=pr[k];if(x>big)big=x;else if(-x>big)big=-x;if(y>big)big=y;else if(-y>big)big=-y}
+        const down=m===32?fall32:fall**m;if(MOST*big<=peak*down&&MOST*big<=LOUD){peak*=down;wait=wait>m?wait-m:0;continue}
+        TOP.fill(0);reach(pl,i,m);reach(pr,i,m);for(let k=0;k<m;k++){const top=TOP[k];peak*=fall;if(top>peak)peak=top;if(wait>0)wait--;if(top>LOUD&&!wait){overs++;wait=holdoff}}}
+      pl.copyWithin(0,n,n+7);pr.copyWithin(0,n,n+7);state=[a1,a2,b1,b2,c1,c2,d1,d2,w,filled,sumM,sumS,cw,cf,xy,xx,yy,next,nextLong,peak,wait,overs]},
+      read(){const[,,,,,,,,,filled,sumM,sumS,,cf,xy,xx,yy,,,peak,,overs]=state,[whole]=B.gated(10),[,gate]=S.gated(20),hi=S.part(gate,.95),lo=S.part(gate,.1),m=min(filled,brief),both=sqrt(max(0,xx)*max(0,yy)),rl=cf?sqrt(max(0,xx)/cf):0,rr=cf?sqrt(max(0,yy)/cf):0,rms=sqrt((rl*rl+rr*rr)/2);
         return{m:m?lufs(sumM/m):-70,s:filled?lufs(sumS/filled):-70,i:whole,lra:hi>NONE&&lo>NONE?max(0,hi-lo):0,tp:20*log10(max(peak,1e-9)),crest:rms>1e-9?20*log10(max(peak,1e-9)/rms):0,corr:both>1e-12?xy/both:0,bal:rl+rr>1e-9?(rr-rl)/(rl+rr):0,overs}}}};
 
   /* ---- beat, tempo and brightness ---- from how the spectrum changes, so many times a second */
