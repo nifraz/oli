@@ -17,10 +17,11 @@ HERE = Path(__file__).resolve().parent
 NO_PAGE = {"tags", "scan"}  # these never open a browser, so once is enough
 parser = argparse.ArgumentParser()
 parser.add_argument("groups", nargs="*")
-parser.add_argument("--browser", nargs="+", default=["chrome", "edge"])
+parser.add_argument("--browser", choices=["chrome", "edge"], help="only this one")
 parser.add_argument("-k", default="")
 parser.add_argument("--jobs", type=int, default=2, help="how many at once")
 args = parser.parse_args()
+browsers = [args.browser] if args.browser else ["chrome", "edge"]
 groups = args.groups or sorted(f.stem[5:] for f in HERE.glob("test_*.py"))
 
 
@@ -37,6 +38,6 @@ def run(job):
 
 
 with ThreadPoolExecutor(args.jobs) as pool:
-    ok = list(pool.map(run, [(g, b) for g in groups for b in (args.browser[:1] if g in NO_PAGE else args.browser)]))
+    ok = list(pool.map(run, [(g, b) for g in groups for b in (browsers[:1] if g in NO_PAGE else browsers)]))
 print("ALL PASSED" if all(ok) else f"{ok.count(False)} RUNS FAILED")
 sys.exit(not all(ok))

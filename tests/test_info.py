@@ -252,3 +252,10 @@ def test_lyrics_from_the_catalogue(film_page):
         page.js(f"HD.play([HD.songs.find(s=>s.t==='{title}')],0);HD.ui.show('lyrics')")
         page.wait(f"document.querySelector('#lyr').textContent.includes('{'punnagai' if line else 'First line'}')")
         assert ("From the catalogue" in page.text("#lyr")[0]) == line
+
+
+def test_catalogue_with_empty_checksums(catalogue):
+    c = catalogue
+    c.run("CREATE TABLE t2 (audio_md5 TEXT, track_id INTEGER, album_id INTEGER, confidence REAL); INSERT INTO t2 SELECT * FROM tagged_file;"
+          "INSERT INTO t2 VALUES (NULL, 1, 1, 1), ('', 1, 1, 1); DROP TABLE tagged_file; ALTER TABLE t2 RENAME TO tagged_file; INSERT INTO lyric VALUES (1, 1, 'latn', 'words', 1)")
+    assert build(c.root, **quiet)["extra_lyrics"] == 1

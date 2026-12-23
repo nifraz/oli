@@ -391,7 +391,7 @@ def test_prototype_is_carried_over_once(library, open_page):
 
 def fill(page):
     page.js(f"for (const [k, v] of Object.entries({json.dumps(OLD)})) HD.store.change(k, () => v); HD.rate([HD.songs[0]], 4);"
-            f"HD.store.change('rules', () => [{json.dumps(RULE)}]); HD.store.change('presets', () => [{{name: 'P', bands: [1, 2]}}]);"
+            f"HD.store.change('rules', () => [{json.dumps(RULE)}]); HD.store.change('presets', () => [{{name: 'P', bands: Array(10).fill(1)}}]);"
             "HD.store.change('log', () => [[100, 'a', 60]]); HD.ui.rename(0, 'Home')")
 
 
@@ -418,7 +418,7 @@ def test_merge(page):
     fill(page)
     first = page.js("HD.songs[0].i")
     data = {"app": "hd-player", "v": 2, "fav": ["new"], "plays": {"a": [2, 500], "c": [7, 7]}, "lists": [{"name": "Rain", "songs": [{"id": "r", "t": "Other", "a": []}]}],
-            "smart": [], "rate": {first: 1, "x": 3}, "rules": [{**RULE, "limit": 5}, RULE], "presets": [{"name": "P", "bands": [3, 4]}],
+            "smart": [], "rate": {first: 1, "x": 3}, "rules": [{**RULE, "limit": 5}, RULE], "presets": [{"name": "P", "bands": [3] * 10}],
             "log": [[100, "a", 60], [50, "b", 9]], "ui": None, "eq": {"on": False, "name": "Z", "bands": [0] * 10}}
     page.js(f"HD.importData({json.dumps(data)}, 'merge'); HD.importData({json.dumps(data)}, 'merge')")
     assert set(page.js("HD.store.get('fav')")) == {"zzz", "new"} and page.js("HD.store.get('plays')") == {"a": [3, 500], "c": [7, 7]}

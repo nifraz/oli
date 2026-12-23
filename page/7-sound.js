@@ -6,16 +6,18 @@ const snd=HD.sound={on:false,handle:null,context:null,input:null,pre:null,bands:
 const folderStore=v=>new Promise((done,no)=>{const q=indexedDB.open('hdplayer',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>no(q.error);
   q.onsuccess=()=>{const o=q.result.transaction('k',v?'readwrite':'readonly').objectStore('k'),r=v?o.put(v,'folder'):o.get('folder');r.onsuccess=()=>{done(r.result);q.result.close()};r.onerror=()=>no(r.error)}});
 async function openSong(s){let d=snd.handle;const parts=within(s.al,s.f).split('/'),file=parts.pop();for(const p of parts)d=await d.getDirectoryHandle(p);return(await d.getFileHandle(file)).getFile()}
-snd.connect=async h=>{try{await h.getDirectoryHandle('_Player')}catch(e){HD.say(/NotFound|TypeMismatch/.test(e.name)?'That is not the music folder. Choose the one that holds Player.html.':'The browser could not read that folder. '+e.message);return false}
+snd.connect=async(h,quiet)=>{try{await h.getDirectoryHandle('_Player')}catch(e){if(!quiet)HD.say(/NotFound|TypeMismatch/.test(e.name)?'That is not the music folder. Choose the one that holds Player.html.':'The browser could not read that folder. '+e.message);return false}
   snd.handle=h;snd.saved=folderStore(h).catch(()=>{});if(snd.on)return true;
   const c=snd.context=new AudioContext({latencyHint:'playback'});snd.input=c.createGain();snd.tap=c.createAnalyser();snd.tap.fftSize=16384;snd.input.connect(snd.tap);snd.pre=c.createGain();snd.input.connect(snd.pre);snd.analyser=c.createAnalyser();snd.analyser.fftSize=8192;snd.analyser.smoothingTimeConstant=.5;snd.master=c.createGain();snd.master.gain.value=muted?0:(volume_/100)**2;
   chain();snd.analyser.connect(snd.master).connect(c.destination);snd.on=true;
   rewire(()=>{const a=new Audio();c.createMediaElementSource(a).connect(snd.input);return a});tell('tools');return true};
+/* the browser can take its permission back while the page is open. Then the songs come from links again */
+snd.off=()=>{if(!snd.on)return;const c=snd.context;snd.on=false;silentFrom=null;rewire(()=>new Audio());c.close();snd.context=null;tell('tools');HD.say('The browser no longer lets the page read your folder, so the sound tools are off until you press Play again.')};
 let refused=false,asking=false;
 snd.wake=async()=>{if(snd.on||!snd.handle||refused||asking||!navigator.userActivation?.isActive)return snd.on;asking=true;
-  try{if(await snd.handle.requestPermission({mode:'read'})==='granted')return await snd.connect(snd.handle);refused=true;HD.say('Playing without the sound tools, because the browser may not read the folder.')}catch(e){refused=true}finally{asking=false}return false};
+  try{if(await snd.handle.requestPermission({mode:'read'})==='granted'){if(await snd.connect(snd.handle,true))return true;refused=true;HD.say('Playing without the sound tools, because the music folder is not where it was. Choose it again in Settings.');return false}refused=true;HD.say('Playing without the sound tools, because the browser may not read the folder.')}catch(e){refused=true}finally{asking=false}return false};
 /* a button, where the user can also choose another folder */
-snd.ask=async()=>{try{if(snd.handle&&await snd.handle.requestPermission({mode:'read'})==='granted')return await snd.connect(snd.handle);
+snd.ask=async()=>{try{if(snd.handle&&await snd.handle.requestPermission({mode:'read'})==='granted'&&await snd.connect(snd.handle,true))return true;
   if(!window.showDirectoryPicker){HD.say('The sound tools need Chrome or Edge.');return false}return await snd.connect(await showDirectoryPicker({id:'music',mode:'read'}))}
   catch(e){if(e.name!=='AbortError')HD.say('The browser could not read that folder. '+e.message);return false}};
 addEventListener('dragover',e=>{if([...e.dataTransfer?.types||[]].includes('Files'))e.preventDefault()});
@@ -26,12 +28,12 @@ folderStore().then(async h=>{if(!h||snd.handle)return;snd.handle=h;if(await h.qu
 /* ---- equaliser ---- song > pre > one filter for each band > spectrum > master. "pre" turns the sound down by the biggest boost, so that it doesn't distort */
 const LOUDEST=15,FREQUENCIES={10:[31,62,125,250,500,1000,2000,4000,8000,16000],15:[25,40,63,100,160,250,400,630,1000,1600,2500,4000,6300,10000,16000]};
 const levels=x=>Array.isArray(x)&&!!FREQUENCIES[x.length]&&x.every(Number.isFinite),limited=x=>x.map(v=>Math.max(-LOUDEST,Math.min(LOUDEST,v)));
-let eq=(e=>levels(e?.bands)?{on:!!e.on,name:String(e.name||'Custom'),own:!!e.own,bands:limited(e.bands)}:{on:false,name:'Flat',own:false,bands:Array(15).fill(0)})(HD.store.get('eq'));Object.defineProperty(HD,'eq',{get:()=>eq});
+const savedEq=()=>(e=>levels(e?.bands)?{on:!!e.on,name:String(e.name||'Custom'),own:!!e.own,bands:limited(e.bands)}:{on:false,name:'Flat',own:false,bands:Array(15).fill(0)})(HD.store.get('eq'));let eq=savedEq();function readEq(){eq=savedEq();if(snd.on)chain();HD.refresh('eq')}Object.defineProperty(HD,'eq',{get:()=>eq});
 const boost=()=>eq.on?Math.max(0,...eq.bands):0;
 function gains(){const t=snd.context.currentTime;snd.bands.forEach((b,i)=>b.gain.setTargetAtTime(eq.on?eq.bands[i]:0,t,.03));snd.pre.gain.setTargetAtTime(10**(-boost()/20),t,.03)}
 function chain(){snd.pre.disconnect();for(const b of snd.bands)b.disconnect();const n=eq.bands.length;snd.bands=FREQUENCIES[n].map((f,i)=>{const b=snd.context.createBiquadFilter();b.type='peaking';b.frequency.value=f;b.Q.value=n===10?1.41:2.15;b.gain.value=eq.on?eq.bands[i]:0;return b});
   let last=snd.pre;for(const b of snd.bands)last=last.connect(b);last.connect(snd.analyser);gains()}
-HD.setEq=change=>{const n=eq.bands.length;eq={...eq,...change};eq.bands=limited(eq.bands);HD.store.put('eq',eq);if(snd.on)eq.bands.length===n?gains():chain()};
+HD.setEq=change=>{if(change.bands&&!levels(change.bands))return;const n=eq.bands.length;eq={...eq,...change};eq.bands=limited(eq.bands);HD.store.put('eq',eq);if(snd.on)eq.bands.length===n?gains():chain()};
 
 const HEADPHONES=/\b(kz|moondrop|sony|skullcandy|sennheiser|akg|audio-technica|beyerdynamic|bose|jbl|shure|hifiman|airpods|buds|iem|(head|ear)phones?)\b/i;
 const toolsNote=body=>{const d=el('div',null,body,'none');el('p','This needs access to your music folder. The page only reads it. After the browser restarts, it asks again the first time you press play.',d);el('button','Turn on the sound tools',d,'btn go').onclick=snd.ask;return d};

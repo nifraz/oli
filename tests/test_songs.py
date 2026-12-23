@@ -494,3 +494,42 @@ def test_no_folder_for_songs_of_several(asks):
     page.press("a", ctrl=True)
     page.tap(ROW, 1, button="right")
     assert "Open folder" not in menu(page)
+
+
+def test_changing_many_ratings_can_be_undone(page):
+    page.js("HD.rate([HD.songs[0]], 5); HD.rate([HD.songs[1]], 2)")
+    before = page.js("HD.store.get('rate')")
+    page.tap(ROW, 0)
+    page.press("a", ctrl=True)
+    for key, said in (("0", "Took the rating off 8 songs."), ("3", "Rated 8 songs.")):
+        page.press(key)
+        assert page.js("HD.store.get('rate')") != before and page.text("#msg")[0].startswith(said)
+        page.js("HD.favourite(HD.songs[3])")  # undoing the ratings leaves this alone
+        page.click("#msg button")
+        assert page.js("HD.store.get('rate')") == before
+    page.js("document.querySelector('#msg').hidden = true; HD.rate([HD.songs[0]], 1)")
+    assert page.js("document.querySelector('#msg').hidden")  # one song needs no message
+
+
+def test_removing_many_favourites_can_be_undone(page):
+    page.js("HD.favourite(HD.songs[0]); HD.favourite(HD.songs[2]); HD.setSource({kind: 'smart', name: 'Favourites'})")
+    page.tap(ROW, 0)
+    page.press("a", ctrl=True)
+    page.tap(ROW, 0, button="right")
+    page.js("[...document.querySelectorAll('#menu button')].find(b => b.textContent === 'Remove from favourites').click()")
+    assert page.js("HD.store.get('fav')") == [] and page.text("#msg")[0].startswith("Removed 2 songs from favourites.")
+    page.js("HD.favourite(HD.songs[4])")
+    page.click("#msg button")
+    assert sorted(page.js("HD.store.get('fav')")) == sorted(page.js("[0, 2, 4].map(n => HD.songs[n].i)"))
+
+
+def test_selection_does_not_move_to_other_songs(page):
+    page.js("for (const n of [0, 1, 2]) HD.favourite(HD.songs[n]); HD.setSource({kind: 'smart', name: 'Favourites'})")
+    page.tap(ROW, 1)
+    chosen = page.js("HD.selected().map(r => r.s.t)")
+    page.js("HD.favourite(HD.view[0].s)")
+    assert page.js("HD.selected().map(r => r.s.t)") == chosen
+    page.js("HD.addToList('Rain', HD.songs.slice(0, 3)); HD.setSource({kind: 'list', name: 'Rain'})")
+    page.tap(ROW, 1)
+    page.js("HD.store.change('lists', () => [])")
+    assert page.js("[HD.query.source.kind, HD.selected().length]") == ["library", 0]

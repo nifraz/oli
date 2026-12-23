@@ -237,3 +237,16 @@ def test_sleep_after_this_song_with_a_silent_end(songs):
     page.wait("HD.state.pos === 1", 20)
     page.js("new Promise(r => setTimeout(r, 600))")
     assert page.js("HD.players.every(a => a.paused)")
+
+
+def test_imported_equaliser_is_used_at_once(songs):
+    page = songs({"1 a": [(440, 2)]})
+    page.js("const d = HD.exportData(); d.eq = {on: true, name: 'Custom', bands: [1,2,3,4,5,6,7,8,9,10]}; HD.importData(d, 'replace')")
+    assert page.js("[HD.eq.on, HD.eq.bands.length, HD.sound.bands.length, HD.sound.bands[9].gain.value > 0]") == [True, 10, 10, True]
+
+
+def test_preset_with_the_wrong_number_of_bands(songs):
+    page = songs({"1 a": [(440, 2)]})
+    assert page.js("(d => { d.presets = [{name: 'Odd', bands: [1, 2, 3]}]; return HD.importData(d, 'merge') })(HD.exportData())") == "This file is damaged, so nothing was imported."
+    page.js("HD.setEq({on: true, bands: [1, 2, 3]})")
+    assert page.js("[HD.eq.bands.length, HD.sound.bands.length]") == [15, 15]

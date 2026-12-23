@@ -361,6 +361,7 @@ def test_queue_key_in_a_narrow_window(page):
 def test_two_tabs(library, open_page):
     one, two = open_page(library), open_page(library)
     one.js("HD.favourite(HD.songs[0]); HD.rate([HD.songs[0]], 2)")
+    two.wait("HD.store.get('fav', []).length === 1 && HD.store.get('rate')")  # a busy computer needs a moment to show it to the other tab
     two.js("HD.favourite(HD.songs[1]); HD.rate([HD.songs[1]], 3)")
     for page in (one, two):
         page.wait("document.querySelectorAll('.pane[data-k=songs] .hrt[aria-pressed=true]').length === 2 && document.querySelectorAll('.pane[data-k=songs] .y').length === 5")
@@ -473,3 +474,50 @@ def test_wheel_leaves_the_rest_alone(page):
     assert page.js(seek) == 0
     assert page.js("""(() => { const e = new WheelEvent('wheel', {deltaY: 100, ctrlKey: true, bubbles: true, cancelable: true});
         document.querySelector('#vol').dispatchEvent(e); return [e.defaultPrevented, +document.querySelector('#vol').value] })()""") == [False, 100]  # Ctrl+wheel zooms
+
+
+def test_unknown_filter_in_the_saved_layout(page):
+    """From a newer version, or a file made by hand. The page must start, with everything else as it was."""
+    page.js("HD.play(HD.songs, 1); HD.toggle()")
+    both = {"name": "L", "cols": [{"w": 1, "p": [{"k": "filter", "h": 1}, {"k": "songs", "h": 1}]}]}
+    page.js(f"new Promise(r => setTimeout(() => {{ localStorage.setItem('hdplayer:ui', {json.dumps(json.dumps({'cur': 0, 'layouts': [both], 'facets': ['zz', 'c']}))}); r() }}, 400))")
+    page.reload()
+    assert page.errors == [] and page.js("[HD.view.length, HD.state.queue.length]") == [8, 8]
+    assert page.js("[...document.querySelectorAll('.pane[data-k=filter] select')].map(s => s.value)") == ["c"]
+
+
+@pytest.fixture
+def long_lists(tmp_path, open_page):
+    from browser import made_up
+    page = open_page(made_up(tmp_path, [{"p": "x", "t": "x", "y": "2000", "s": [{"i": f"s{n}", "f": f"{n}.flac", "t": f"Song {n}", "a": [], "d": 200} for n in range(3000)]}]))
+    page.js("HD.addToQueue(HD.songs)")
+    page.js("document.querySelector('.pane[data-k=songs] .vs').scrollTop = 50000; document.querySelector('.pane[data-k=queue] .vs').scrollTop = 30000; new Promise(r => setTimeout(r, 100))")
+    return page
+
+
+PLACES = "['songs', 'queue'].map(k => document.querySelector(`.pane[data-k=${k}] .vs`).scrollTop)"
+
+
+@pytest.mark.parametrize("change", ["HD.ui.hide('details')", "HD.ui.use(2); HD.ui.use(0)", "HD.ui.place('details', 'filter', 'down')", "HD.ui.show('lyrics')"])
+def test_lists_stay_where_they_were(long_lists, change):
+    page = long_lists
+    page.js(change)
+    songs, queue = page.js(PLACES)
+    assert songs == 50000 and abs(queue - 30000) < 5
+    assert page.js("document.querySelector('.pane[data-k=songs] .tr').at") > 1000
+
+
+def test_a_new_search_still_starts_at_the_top(long_lists):
+    page = long_lists
+    page.js("HD.ui.use(2); HD.setWords('song 1')")
+    assert page.js("document.querySelector('.pane[data-k=songs] .vs').scrollTop") == 0
+
+
+def test_full_screen_does_not_offer_to_change_another_layout(page):
+    page.js("document.querySelector('#panels').click()")
+    assert "Delete this layout" in page.text("#menu button")
+    page.key("Escape")
+    page.tap("#full")
+    page.wait("HD.ui.shown('lyrics')")
+    page.js("document.querySelector('#panels').click()")
+    assert not {"Rename this layout…", "Reset this layout", "Delete this layout"} & set(page.text("#menu button"))

@@ -163,8 +163,9 @@ def loudness(page):
 
 def test_seek_bar_and_volume(page):
     page.set("#level", "")
-    page.js(f"HD.play({ALBUM}, 0); HD.audio.pause()")
+    page.js(f"HD.play({ALBUM}, 0)")
     page.wait("HD.audio.readyState >= 1")
+    page.js("HD.audio.pause()")
     page.set("#seek", 500)
     assert abs(page.js("HD.audio.currentTime") - .5) < .02
     page.set("#vol", 50)

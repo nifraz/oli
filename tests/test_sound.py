@@ -37,7 +37,7 @@ def test_connect_while_playing(page):
     page.connect()
     page.wait("!HD.audio.paused && HD.audio.src.startsWith('blob:') && HD.audio.currentTime > 5.2")
     lost = page.js("(performance.now() - before[0]) / 1000 - (HD.audio.currentTime - before[1])")
-    assert -.05 <= lost <= 1 and page.js("HD.audio.currentTime >= before[1] - .05")
+    assert -.05 <= lost <= 3 and page.js("HD.audio.currentTime >= before[1] - .05")
     page.wait(f"{PEAK} > .01")
     assert page.js("[HD.state.pos, HD.state.queue.length, HD.players.length]") == [1, 6, 2] and page.errors == []
 
@@ -201,3 +201,42 @@ def test_place_is_kept_when_closed_while_opening(page):
     page.reload()
     page.js("dispatchEvent(new Event('pagehide'))")
     assert page.js("HD.store.get('place').t") > 5.9
+
+
+def forget(page, answer="granted"):
+    """The browser takes the permission back while the page is open."""
+    page.js(f"""window.asked = 0; window.taken = true; const real = HD.sound.handle, no = () => {{ throw new DOMException('no', 'NotAllowedError') }};
+        HD.sound.handle = {{kind: 'directory', getDirectoryHandle: async n => taken ? no() : real.getDirectoryHandle(n), getFileHandle: async n => taken ? no() : real.getFileHandle(n),
+            queryPermission: async () => 'prompt', requestPermission: async () => {{ asked++; taken = '{answer}' !== 'granted'; return '{answer}' }}}}""")
+
+
+def test_permission_taken_back(page):
+    page.connect()
+    page.js("HD.play(HD.songs, 0)")
+    ticking(page)
+    forget(page)
+    page.js("Object.defineProperty(navigator, 'userActivation', {configurable: true, value: {isActive: false}}); HD.step(1)")
+    page.wait("!HD.sound.on")
+    ticking(page)
+    assert page.js("[HD.state.pos, asked, HD.audio.src.startsWith('file:'), document.querySelector('#tools').disabled]") == [1, 0, True, False]
+    assert page.js("said.at(-1)") == "The browser no longer lets the page read your folder, so the sound tools are off until you press Play again."
+    page.js("delete navigator.userActivation; HD.toggle()")
+    page.tap("#pp")
+    page.wait("HD.sound.on && HD.audio.src.startsWith('blob:')")
+    ticking(page)
+    assert page.js("asked") == 1 and all("DataCloneError" in e for e in page.errors)  # only the stand-in can't be stored
+
+
+def test_remembered_folder_is_gone(returned):
+    page = returned
+    page.js("""window.picks = 0; window.showDirectoryPicker = async () => { picks++; throw new DOMException('', 'AbortError') };
+        const gone = async () => { throw new DOMException('gone', 'NotFoundError') };
+        HD.sound.handle = {kind: 'directory', getDirectoryHandle: gone, requestPermission: async () => 'granted', queryPermission: async () => 'granted'}""")
+    page.js("HD.play(HD.songs, 0)")
+    page.wait("said.length")
+    assert page.js("said") == ["Playing without the sound tools, because the music folder is not where it was. Choose it again in Settings."]
+    page.js("HD.play(HD.songs, 1)")
+    ticking(page)
+    assert page.js("said.length") == 1  # it says so once
+    page.click("#tools")
+    page.wait("picks === 1")

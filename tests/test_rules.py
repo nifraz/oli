@@ -148,3 +148,23 @@ def test_a_rule_works_like_other_lists(page):
     assert page.js("HD.state.queue.map(s=>s.t)") == ["Pulveli", "Meenamma", "Shockadikkudhu"]
     page.js("HD.setSource({kind:'rule',name:'Deva'});HD.setWords('meena')")
     assert page.text(f"{ROW} [data-c=t]") == ["Meenamma"] and page.text("#chips .src")[0].startswith("Rules: Deva")
+
+
+def test_folder_from_the_suggestions(page):
+    page.js("HD.ui.show('lists')")
+    page.click(".pane[data-k=lists] .rules")
+    field(page, 0, "f", "folder")
+    names = page.js("[...document.querySelectorAll('#rule .when datalist option')].map(o => o.value)")
+    assert "Tamil/1990s" in names and "1990s" not in names
+    field(page, 0, "v", "Tamil/1990s")
+    assert page.text("#rule .hits") == ["3 songs match now"]
+
+
+def test_conditions_the_form_cannot_show_are_kept(page):
+    hidden = {"f": "dir", "op": "is", "v": "Vasanth"}
+    save(page, {"name": "One", "when": [{"f": "c", "op": "is", "v": "Deva"}, hidden]})
+    page.js("HD.ui.show('lists')")
+    menu(page, "One", "Edit rules…")
+    assert page.js("document.querySelectorAll('#rule .when').length") == 1 and page.text("#rule .kept") == ["Also kept, but not shown: Director."]
+    page.click("#rule .go")
+    assert hidden in page.js("HD.store.get('rules')[0].when")
