@@ -161,6 +161,19 @@ class Page:
     KEYS = {"Enter": 13, "End": 35, "Home": 36, "PageUp": 33, "PageDown": 34, "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39,
             "ArrowDown": 40, "Delete": 46, " ": 32}
 
+    def drop(self, folder, selector="#ws"):
+        """Drop a real folder on the page, as from the file manager."""
+        x, y = self.at(selector)
+        for kind in ("dragEnter", "dragOver", "drop"):
+            self.send("Input.dispatchDragEvent", type=kind, x=x, y=y, data={"items": [], "files": [str(folder)], "dragOperationsMask": 1})
+
+    def connect(self):
+        """Turn on the sound tools."""
+        self.drop(Path(self.html).parent)
+        self.wait("HD.sound.on")
+        self.js("HD.sound.saved")
+        return self
+
     def press(self, key, ctrl=False, shift=False, alt=False):
         """A real key press, sent to whatever has the focus."""
         code = self.KEYS.get(key) or ord(key.upper())

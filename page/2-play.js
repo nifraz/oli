@@ -1,10 +1,11 @@
 /* ---- the queue ----
    queue holds {s: song} in playing order, so the same song can be in it twice. base remembers the order without shuffle. */
-const A=[new Audio(),new Audio()],bad=new Set(),listeners={song:[],state:[],played:[],layout:[]};
+const A=[new Audio(),new Audio()],bad=new Set(),listeners={song:[],state:[],played:[],layout:[],tools:[]};
 let live=0,queue=[],base=[],pos=-1,shuffle='',repeat='',want=false,failed=0,skipTimer,heard=0,last=0,counted=false;
 HD.on=(k,f)=>listeners[k].push(f);const tell=(k,s)=>listeners[k].forEach(f=>f(s));
 HD.players=A;Object.defineProperty(HD,'audio',{get:()=>A[live]});HD.state={get queue(){return queue.map(e=>e.s)},get pos(){return pos},get shuffle(){return shuffle},get repeat(){return repeat}};
-const sounding=()=>!!cur&&want&&!A[live].paused; // after an error the browser still says it isn't paused
+const sounding=()=>!!cur&&want&&(!A[live].paused||A[live].opening); // after an error the browser still says it isn't paused
+const broken=a=>!!a.error||!!a.lost;
 const url=s=>s.al&&!s.gone?enc(within(s.al,s.f)):'';
 const mixed=list=>{list=[...list];for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]]}return list};
 function arrange(now,past=[now]){if(!shuffle)queue=[...base];
@@ -13,7 +14,7 @@ function arrange(now,past=[now]){if(!shuffle)queue=[...base];
     const mine=now.s.al||now.s,first=byAlbum.get(mine);byAlbum.delete(mine);queue=[...first,...mixed(byAlbum.values()).flat()]}
   pos=queue.indexOf(now)}
 /* a paused song goes on where it was, if the list it was clicked in is part of what is playing */
-const resumes=ss=>{const a=A[live];if(a.error||a.ended)return false;const has=new Set(base.map(e=>e.s));return ss.every(s=>s.gone||has.has(s))};
+const resumes=ss=>{const a=A[live];if(broken(a)||a.ended)return false;const has=new Set(base.map(e=>e.s));return ss.every(s=>s.gone||has.has(s))};
 HD.play=(ss,i)=>{way=1;const now=ss[i];if(!now||now.gone)return;base=ss.filter(s=>!s.gone).map(s=>({s}));arrange(base[ss.slice(0,i).filter(s=>!s.gone).length]);failed=0;load(pos,true)};
 function setMode(m){shuffle=m;const t={'':'Shuffle: off',songs:'Shuffle: songs',albums:'Shuffle: albums'}[m];put($('shuf'),'shuf',t).setAttribute('aria-pressed',!!m);if(m==='albums')el('sup','A',$('shuf'));return t}
 HD.setShuffle=m=>{setMode(m);if(pos>=0)arrange(queue[pos],queue.slice(0,pos+1));changed()};
@@ -33,32 +34,43 @@ HD.step=(k,auto)=>{if(!queue.length)return;const a=A[live];if(k<0&&!auto&&a.curr
   if(n<0&&repeat==='all'){if(shuffle){const e=base[Math.floor(Math.random()*base.length)];arrange(shuffle==='albums'?base.find(x=>x.s.al===e.s.al):e);if(shuffle==='songs')pos=0;n=usable(shuffle==='albums'?0:pos,1)}else n=usable(0,1)}
   if(n<0){if(auto){want=false;paintState()}return}load(n,auto||want)};
 HD.toggle=()=>{clearTimeout(skipTimer);const a=A[live];if(!cur){playChosen();return}failed=0;
-  if(sounding()){want=false;endFade();a.pause()}else if(cur.gone)HD.step(1,true);else if(a.error)load(pos,true);else if(a.ended){const n=follows();load(n<0?Math.max(0,usable(0,1)):n,true)}else{want=true;start(a)}};
-const start=a=>a.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;HD.say('Press play to start.');paintState()}});
+  if(sounding()){want=false;endFade();a.pause();if(a.opening)paintState()}else if(cur.gone)HD.step(1,true);else if(broken(a))load(pos,true);else if(a.ended){const n=follows();load(n<0?Math.max(0,usable(0,1)):n,true)}else{want=true;start(a)}};
+const start=a=>{snd.wake();snd.context?.resume();if(a.opening){paintState();return}a.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;HD.say('Press play to start.');paintState()}})};
+/* u, the link, stays the mark of which song a player holds. With the sound tools on, the song itself comes from the folder a moment later */
+const letGo=a=>{if(a.blob){URL.revokeObjectURL(a.blob);a.blob=null}};
+function attach(a,u,s,at=0){a.pause();a.u=u;a.at=at;a.lost=false;a.opening=null;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u)a.currentTime=at},{once:true});
+  if(!snd.on||!u){letGo(a);if(u)a.src=u;else a.removeAttribute('src');return}
+  if(a.src){a.removeAttribute('src');a.load()}letGo(a);const mine=a.opening={};
+  openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;a.src=a.blob=URL.createObjectURL(file);if(a===A[live]&&want)start(a)},()=>{if(a.opening!==mine)return;a.opening=null;a.lost=true;a.onerror()})}
+/* puts new players in place of the present ones, and carries on where the song was */
+function rewire(make){endFade();const a=A[live],t=a.ended?0:a.readyState?a.currentTime:a.at||0;for(const x of A){for(const e of EVENTS)x[e]=null;x.pause();x.removeAttribute('src');x.load()}
+  A.splice(0,2,make(),make());A.forEach(wire);live=0;tried='';const b=A[0];if(cur&&!cur.gone){b.song=cur;attach(b,url(cur),cur,t);last=t}volume();if(want&&cur)start(b);paintState()}
 
 function load(p,go,at=0,fade=false){clearTimeout(skipTimer);if(!fade)endFade();pos=p;cur=queue[p]?.s||null;want=go&&!!cur;heard=last=0;counted=false;
   const other=A[1-live],u=cur?url(cur):'';let a=A[live];
-  if(u&&other.u===u&&other.readyState&&!other.error){if(!fade)a.pause();live=1-live;a=other;if(a.currentTime)a.currentTime=0}
-  else if(u&&a.u===u&&!a.error)a.currentTime=at;
-  else{a.pause();a.u=u;if(u){a.src=u;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u)a.currentTime=at},{once:true})}else a.removeAttribute('src')}
+  if(u&&other.u===u&&other.readyState&&!broken(other)){if(!fade)a.pause();live=1-live;a=other;if(a.currentTime)a.currentTime=0}
+  else if(u&&a.u===u&&!broken(a)&&!a.opening)a.currentTime=at;
+  else attach(a,u,cur,at);
   a.song=cur;tried='';volume();showNow();if(cur)tell('song',cur);if(cur&&!u){if(go)HD.step(way,true)}else if(go)start(a);changed()}
 function fail(){bad.add(cur.i);failed++;if(!want){mark();return}
   if(failed>=3){want=false;failed=0;const end=queue.slice(Math.max(0,pos-2),pos+1).map(e=>/\.\w+$/.exec(e.s.f||'')?.[0].toLowerCase());HD.say(end[0]&&end[0]!=='.flac'&&end.every(x=>x===end[0])?'This browser cannot play these '+end[0]+' songs.':'Three songs in a row would not play. Is the drive connected?');paintState();return}
   HD.say('Cannot play '+cur.t+'. Skipping it.');mark();skipTimer=setTimeout(()=>HD.step(way,true),700)}
 
 /* the next song is loaded early into the other player, which keeps the gap short */
-let tried='';function prepare(a){if(fading||a.duration-a.currentTime>15+fadeFor)return;const e=repeat==='one'?null:queue[follows()],u=e?url(e.s):'';if(!u||tried===u||a.u===u)return;tried=u;const b=A[1-live];b.pause();b.u=u;b.src=u}
+let tried='';function prepare(a){if(fading||a.duration-a.currentTime>15+fadeFor)return;const e=repeat==='one'?null:queue[follows()],u=e?url(e.s):'';if(!u||tried===u||a.u===u)return;tried=u;attach(A[1-live],u,e.s)}
 HD.enough=d=>Math.min(d/2,240);
 function listen(a){const d=a.currentTime-last;last=a.currentTime;if(d>0&&d<1.5)heard+=d;if(!counted&&a.duration&&heard>=HD.enough(a.duration)){counted=true;tell('played',cur)}}
 let dragging=false,savedAt=0;
-for(const a of A){a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
+const EVENTS=['onplay','onpause','onplaying','onseeking','onseeked','ontimeupdate','ondurationchange','onended','onerror'];
+const wire=a=>{a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
   a.onplay=a.onpause=mine(()=>{if(a.paused&&!a.ended)endFade();paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark()});a.onseeking=mine(()=>last=a.currentTime);a.onseeked=mine(()=>{paintTime();paintLine()});
   a.ontimeupdate=mine(()=>{listen(a);paintTime();prepare(a);crossfade(a);paintLine();if(Math.abs(a.currentTime-savedAt)>5)savePlace()});a.ondurationchange=mine(paintTime);
-  a.onended=mine(()=>{listen(a);way=1;if(repeat==='one')load(pos,true);else HD.step(1,true)});a.onerror=()=>{if(!a.u)return;if(a===A[live])fail();else a.u=''}}
+  a.onended=mine(()=>{listen(a);way=1;if(repeat==='one')load(pos,true);else HD.step(1,true)});a.onerror=()=>{if(!a.u)return;if(a===A[live])fail();else a.u=''}};A.forEach(wire);
 /* volume = slider x levelling x crossfade. The page can only turn songs down, so a positive gain counts as 1. */
 let volume_=setting('volume',100),muted=false,level=setting('level','ra'),fadeFor=setting('fade',0),fading=null;
 function volume(){const x=fading?Math.min(1,(performance.now()-fading.at)/fading.ms):1;
-  for(const a of A){const gain=level&&a.song?.[level]||0,part=!fading?1:a===A[live]?Math.sin(x*Math.PI/2):Math.cos(x*Math.PI/2);a.volume=Math.min(1,Math.max(0,(volume_/100)**2*Math.min(1,10**(gain/20))*part));a.muted=muted}
+  for(const a of A){const gain=level&&a.song?.[level]||0,part=!fading?1:a===A[live]?Math.sin(x*Math.PI/2):Math.cos(x*Math.PI/2);a.volume=Math.min(1,Math.max(0,(snd.on?1:(volume_/100)**2)*Math.min(1,10**(gain/20))*part));a.muted=muted&&!snd.on}
+  if(snd.on)snd.master.gain.setTargetAtTime(muted?0:(volume_/100)**2,snd.context.currentTime,.02);
   if(fading&&x>=1)endFade()}
 function endFade(){if(!fading)return;clearInterval(fading.timer);fading=null;const b=A[1-live];b.pause();b.u='';volume()}
 /* starts the next song while this one still sounds. Not into or out of songs shorter than two fades */
@@ -68,7 +80,7 @@ function crossfade(a){if(!fadeFor||fading||!want||repeat==='one'||!a.duration||a
 
 /* saved so that the page can carry on after it is reopened */
 let saveTimer;const saveQueue=()=>{clearTimeout(saveTimer);saveTimer=null;try{const at=new Map(base.map((e,i)=>[e,i]));HD.store.change('queue',()=>({ids:queue.map(e=>e.s.i),names:queue.length>1000?null:queue.map(e=>e.s.t),base:queue.map(e=>at.get(e)),shuffle,repeat}))}catch(e){}};
-const savePlace=()=>{if(!cur)return;savedAt=A[live].currentTime;try{HD.store.change('place',()=>({pos,t:savedAt}))}catch(e){}};
+const savePlace=()=>{if(!cur)return;const a=A[live];savedAt=a.readyState?a.currentTime:a.at||0;try{HD.store.change('place',()=>({pos,t:savedAt}))}catch(e){}};
 function changed(){if(!ready)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveQueue,200);savePlace();panel();mark()}
 addEventListener('pagehide',()=>{if(saveTimer)saveQueue();savePlace()});
 let ready=false;function resume(){const q=HD.store.get('queue'),place=HD.store.get('place');setMode(q?.shuffle||'');HD.setRepeat(q?.repeat||'');ready=true;if(!q?.ids?.length)return;

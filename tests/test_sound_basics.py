@@ -13,14 +13,15 @@ def page(library, open_page):
     return open_page(library)
 
 
-@pytest.fixture
-def longer(lib, open_page):
+@pytest.fixture(params=["plain", "tools"])
+def longer(lib, open_page, request):
     for n, seconds in enumerate((4, 4, 1), 1):
         f = lib / "Tamil/1990s/Aasai (1995)" / f"{n:02} - s.flac"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency={200 + n * 50}:duration={seconds}",
                         "-metadata", "ALBUM=Aasai", "-metadata", f"TITLE=L{n}", "-metadata", f"TRACKNUMBER={n}", str(f)], check=True)
     build(lib, progress=lambda *_: None)
-    return open_page(lib / "Player.html")
+    page = open_page(lib / "Player.html")
+    return page.connect() if request.param == "tools" else page
 
 
 def volume(page):

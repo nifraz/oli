@@ -6,14 +6,16 @@ ALBUM = "HD.albums.find(a => a.t === 'Aasai').s"
 LONG = "HD.albums.find(a => a.t === 'Alai Payuthey').s"
 
 
-@pytest.fixture
-def page(library, open_page):
-    return open_page(library)
+@pytest.fixture(params=["plain", "tools"])
+def page(library, open_page, request):
+    """Everything here must also work with the sound tools on, where songs come from the folder instead of a link."""
+    page = open_page(library)
+    return page.connect() if request.param == "tools" else page
 
 
 def state(page):
     return page.js("({titles: HD.state.queue.map(s => s.t), pos: HD.state.pos, paused: HD.audio.paused,"
-                   "now: HD.state.queue[HD.state.pos]?.t, src: decodeURIComponent(HD.audio.src.split('/').pop())})")
+                   "now: HD.state.queue[HD.state.pos]?.t, src: decodeURIComponent((HD.audio.u || '').split('/').pop())})")
 
 
 def log_songs(page):
@@ -153,6 +155,12 @@ def test_long_songs_count_after_four_minutes(page):
     assert page.js("[HD.enough(200), HD.enough(1000)]") == [100, 240]
 
 
+def loudness(page):
+    """The song's own volume, times the one at the end of the sound tools."""
+    page.js("new Promise(r => setTimeout(r, 250))")
+    return page.js("HD.audio.muted ? 0 : HD.audio.volume * (HD.sound.on ? HD.sound.master.gain.value : 1)")
+
+
 def test_seek_bar_and_volume(page):
     page.set("#level", "")
     page.js(f"HD.play({ALBUM}, 0); HD.audio.pause()")
@@ -160,7 +168,7 @@ def test_seek_bar_and_volume(page):
     page.set("#seek", 500)
     assert abs(page.js("HD.audio.currentTime") - .5) < .02
     page.set("#vol", 50)
-    assert abs(page.js("HD.audio.volume") - .25) < .001
+    assert loudness(page) == pytest.approx(.25, abs=.001)
     page.reload()
     assert page.js("document.querySelector('#vol').value") == "50"
 

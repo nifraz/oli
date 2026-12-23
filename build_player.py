@@ -11,6 +11,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
+import info
 from covers import lights, sheets
 from scan import ScanStopped, scan, write
 
@@ -34,13 +35,22 @@ def build(root, accept_removals=False, progress=print):
     bad_covers = _small_covers(root, albums, out)
     library = {"v": 1, "built": datetime.now().isoformat(timespec="seconds"), "albums": albums}
     write(out / "lyrics.js", f"window.LYRICS={_script(lyrics)};\n")
+    about, bad_presets = _about(out / "info.js")
+    write(out / "info.js", f"window.INFO={_script(about)};\n")
     write(out / "library.js", f"window.LIBRARY={_script(library)};\n")
     if OLD.exists():
         write(root / "Player.html", OLD.read_text("utf-8"))
     write(root / ("Player-preview.html" if OLD.exists() else "Player.html"), page_text())
     return {"songs": len(records), "albums": len(albums), "no_cover": sum("c" not in a for a in albums),
-            "bad_covers": bad_covers,
+            "bad_covers": bad_covers, "bad_presets": bad_presets,
             "unreadable": [r["path"] for r in records if not r["ok"]]}
+
+
+def _about(file):
+    """What goes into info.js, and the presets that can't be used."""
+    old, folder = info.last(file), info.PRESETS()
+    presets, bad = info.presets(folder) if folder else (old.get("presets", {}), [])
+    return {"v": 1, "presets": presets}, bad
 
 
 def music_folder(start=HERE):
@@ -140,6 +150,8 @@ def main():
     elif done["bad_covers"]:
         print(f"{len(done['bad_covers'])} cover images are damaged, so their albums show a letter instead:")
         print("\n".join(f"  {path}" for path in done["bad_covers"]))
+    if done["bad_presets"]:
+        print("These equaliser presets can't be used: " + ", ".join(done["bad_presets"]))
     if done["unreadable"]:
         print(f"{len(done['unreadable'])} files have no readable tags and are listed by file name:")
         print("\n".join(f"  {path}" for path in done["unreadable"]))

@@ -1,5 +1,7 @@
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -7,9 +9,16 @@ import pytest
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import build_player  # noqa: E402
+import info  # noqa: E402
 from browser import _built, _sample, lib, library, open_page, own_library  # noqa: E402,F401
 
+info.PRESETS = lambda: None  # not the presets of this computer
 build_player.OLD = HERE / "no-old-page"  # the tests are for the page in page/, also where an older one is kept
+
+
+TEMP = tempfile.TemporaryDirectory(prefix="oli-tests-", dir=Path.home())
+# not in the usual place: browsers don't let a page read folders in AppData, or with a dot in front
+os.environ["PYTEST_DEBUG_TEMPROOT"] = TEMP.name
 
 
 @pytest.fixture
