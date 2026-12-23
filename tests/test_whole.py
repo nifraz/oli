@@ -108,7 +108,7 @@ def test_mono_and_96(page):
 def test_clipping_and_silence(page):
     play(page, 6)
     k = figures(page, 6)
-    assert k["overs"] > 0 and k["tp"] > -.2 and "at the limit in" in details(page)["True peak"]
+    assert k["overs"] > 0 and k["tp"] > -.2 and "above −1 dB in" in details(page)["True peak"]
     play(page, 7)
     figures(page, 7)
     d = details(page)

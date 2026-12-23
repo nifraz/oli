@@ -42,7 +42,7 @@ const whole=HD.whole={known:new Map(),job:null,picture:null,wanted:false,count:0
   async find(s){if(this.picture?.i===s.i)return this.picture;const p=await songStore('pictures','readonly',o=>o.get(s.i)).catch(()=>null);if(p?.v!==VERSION)return null;try{p.levels=await packed(p.levels,new DecompressionStream('deflate-raw'))}catch(e){return null}if(cur===s)this.picture=p;return p},
   /* the rows for Details */
   rows(s){const k=this.of(s);if(k?.why)return[['Loudness','Not measured: '+k.why]];if(!measured(k))return this.job?.s===s?[['Loudness','Being measured…']]:[];const n=v=>v.toFixed(1).replace('-','−');
-    return[['Loudness',k.i>-70?n(k.i)+' LUFS, range '+n(k.lra)+' LU':'Silent'],['True peak',k.i>-70?(k.tp>0?'+':'')+n(k.tp)+' dB'+(k.overs?', at the limit in '+many(k.overs,'place'):''):''],['Tempo',k.bpm?'About '+Math.round(k.bpm)+' beats a minute':'']]}};
+    return[['Loudness',k.i>-70?n(k.i)+' LUFS, range '+n(k.lra)+' LU':'Silent'],['True peak',k.i>-70?(k.tp>0?'+':'')+n(k.tp)+' dB'+(k.overs?', above −1 dB in '+many(k.overs,'place'):''):''],['Tempo',k.bpm?'About '+Math.round(k.bpm)+' beats a minute':'']]}};
 {let timer,running=Promise.resolve();
   const need=async s=>{const k=whole.of(s);if(k?.why)return false;await songStore('figures','readonly',o=>o.get(s.i)).then(r=>{if(r?.v===VERSION&&!measured(whole.known.get(s.i)))whole.learn(s,r)}).catch(()=>{});if(!measured(whole.known.get(s.i)))return true;if(!whole.wanted)return false;const p=await whole.find(s);return!p||p.mode!==look_.channels};
   /* waits until the song has played for a while. With the picture on screen it starts sooner */
