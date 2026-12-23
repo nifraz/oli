@@ -78,9 +78,10 @@ def test_endless(page):
     page.js("HD.endless(true);HD.setRepeat('all');HD.play([HD.songs[0]],0)")
     assert page.js("HD.state.queue.length") == 1  # Repeat comes first
     page.js("HD.setRepeat('');HD.play([HD.songs[0]],0)")
+    page.wait("HD.state.queue.length>1")
     queue = page.js("HD.state.queue.map(s=>s.i)")
     assert len(queue) == 8 == len(set(queue))  # all there is
-    page.js("HD.endless(false);HD.play([HD.songs[0]],0)")
+    page.js("HD.endless(false);HD.play([HD.songs[0]],0);new Promise(r=>setTimeout(r,600))")
     assert page.js("HD.state.queue.length") == 1
 
 
@@ -89,7 +90,7 @@ def test_endless_adds_ten(crowd):
     page.js("HD.endless(true);HD.play(HD.songs.slice(0,5),0)")
     assert page.js("HD.state.queue.length") == 5  # four are left
     page.js("HD.step(1)")
-    assert page.js("HD.state.queue.length") == 15
+    page.wait("HD.state.queue.length===15")
     page.reload()
     assert page.js("document.querySelector('.endless').getAttribute('aria-pressed')") == "true"
 
@@ -234,3 +235,11 @@ def test_keys_that_cannot_be_chosen(page):
     assert dict(keys(page))["next"] == "Press a key…"  # still waiting
     page.key("Escape", "#keys")
     assert dict(keys(page))["next"] == "N" and page.js("document.querySelector('#keys').open") and "keys" not in page.js("HD.store.get('settings',{})")
+
+
+def test_similar_songs_are_looked_for_after_the_song_starts(crowd):
+    page = crowd
+    page.js("HD.endless(true); window.order = []; const find = HD.like; HD.like = (...x) => { order.push('find'); return find(...x) }; const play = Audio.prototype.play;"
+            "HTMLMediaElement.prototype.play = function () { order.push('play'); return new Promise(() => {}) }; HD.play(HD.songs.slice(0, 2), 0)")
+    page.wait("order.includes('find')")
+    assert page.js("order.indexOf('play')") == 0

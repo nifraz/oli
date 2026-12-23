@@ -12,7 +12,7 @@ const FILTERS=HD.FILTERS={c:{name:'Composer',of:s=>s.c},a:{name:'Singer',of:s=>s
   lang:{name:'Language',plain:true,of:s=>{const[top,next]=s.al.p.split('/');return[top==='Other'?next||top:top||TOP]}},g:{name:'Genre',of:s=>s.g},q:{name:'Quality',plain:true,of:s=>s.al.q?[quality(s.al.q)]:[]},lab:{name:'Label',of:s=>s.al.o?[s.al.o]:[]},
   rate:{name:'Rating',plain:true,order:(p,q)=>starsIn(q.name)-starsIn(p.name),live:true,of:s=>[rate[s.i]?'★'.repeat(rate[s.i]):'Not rated']},folder:{name:'Folder',plain:true,order:byPath,label:k=>k.split('/').pop()||TOP,of:s=>dirs(s.al)},al:{name:'Album',plain:true,label:k=>albumAt(k)?.t||k,of:s=>[s.al.p]}};
 const starsIn=n=>n[0]==='★'?n.length:0;
-const known=k=>k!=='al'&&(hasFilms||k!=='dir'&&k!=='act'); // directors and actors come with the film details
+const known=k=>!!FILTERS[k]&&k!=='al'&&(hasFilms||k!=='dir'&&k!=='act'); // directors and actors come with the film details
 const albumAt=p=>(groupCache.at??=new Map(every.map(a=>[a.p,a]))).get(p);
 const keysOf=(s,k)=>{if(!s.al)return[];const F=FILTERS[k];if(F.live)return F.of(s);return(s.k_??={})[k]??=F.plain?F.of(s):[...new Set(F.of(s).map(keyOf))]};
 const nameOf=(k,key)=>groups(k).get(key)?.name??key,toKey=(k,name)=>FILTERS[k].plain?name:keyOf(name);
@@ -31,7 +31,7 @@ let ownRows=null,near=null,orders={},seen=null,hits=0,found=0;
 /* call when songs, a list or a saved value has changed */
 function forget(){ownRows=near=seen=null;orders={}}
 /* a value that one column shows has changed. What is on screen keeps its order until the next click */
-const spoil=k=>{delete orders[k+1];delete orders[k+-1]},reread=()=>{forget();requery()};
+const spoil=k=>{delete orders[k+1];delete orders[k+-1]},reread=keep=>{const had=keep&&new Set(HD.selected().map(r=>r.s));forget();if(had){sel.clear();for(const r of rows())if(had.has(r.s))sel.add(r.n)}requery()};
 const rows=()=>ownRows??=(()=>{const{kind,name}=HD.query.source;const ss=kind==='smart'?SMART[name]?.()||[]:kind==='rule'?ruleSongs(name):kind==='list'?(HD.store.get('lists',[]).find(l=>l.name===name)?.songs||[]).map(back):HD.songs;return ss.map((s,n)=>({s,n}))})();
 /* the rows in one order. Rows with the same value stay in album order, and rows without a value come last, both ways */
 function ordered(){const sort=HD.query.sort;if(!sort)return rows();const[k,dir]=sort;return orders[k+dir]??=(()=>{near??=[...rows()].sort((p,q)=>(p.s.r_??1e9)-(q.s.r_??1e9));const C=COLUMNS[k],v=near.map(C.by||C.of);let rank; // the plain sort first leaves far less for the slow one
@@ -62,5 +62,5 @@ HD.sortBy=k=>{const C=COLUMNS[k],q=HD.query,first=C.down?-1:1;if(q.sort?.[0]!==k
 $('savesearch').onclick=async()=>{const{words,pick}=HD.query,q=words.trim(),picked=Object.fromEntries(Object.entries(pick).map(([k,x])=>[k,[...x]])),first=Object.keys(picked).map(k=>nameOf(k,picked[k][0]))[0],name=await askName('Save this search as',q||first);if(!name)return;
   HD.store.change('smart',ls=>[...ls,{name:free(name,[...ls,...Object.keys(SMART).map(name=>({name}))]),view:'songs',sort:'0',q,...Object.keys(picked).length?{pick:picked}:{}}],[]);HD.say('Saved in the Playlists panel.')};
 HD.openSearch=l=>setQuery({kind:'library'},l.q,Object.fromEntries(Object.entries(l.pick||{}).filter(([k,x])=>FILTERS[k]&&x.length).map(([k,x])=>[k,new Set(x)])));
-watchers.push(k=>{const src=HD.query.source;if(k==='lists'&&src.kind==='list'||k==='rules'&&src.kind==='rule'){if(!HD.store.get(k,[]).some(l=>l.name===src.name)){HD.query.source={kind:'library'};HD.query.sort=UI.sort}reread()}else if(k==='lists'||k==='smart'||k==='rules')HD.refresh('lists')});
+watchers.push(k=>{const src=HD.query.source;if(k==='lists'&&src.kind==='list'||k==='rules'&&src.kind==='rule'){if(!HD.store.get(k,[]).some(l=>l.name===src.name)){sel.clear();HD.query.source={kind:'library'};HD.query.sort=UI.sort}reread()}else if(k==='lists'||k==='smart'||k==='rules')HD.refresh('lists')});
 $('q').oninput=()=>HD.setWords($('q').value);

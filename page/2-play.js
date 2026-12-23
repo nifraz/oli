@@ -30,7 +30,7 @@ const usable=(n,k)=>{while(queue[n]?.s.gone)n+=k;return queue[n]?n:-1};
 const follows=()=>{const n=usable(pos+1,1);return n>=0||repeat!=='all'||shuffle?n:usable(0,1)};
 let way=1;
 HD.step=(k,auto)=>{if(!queue.length)return;const a=A[live];if(k<0&&!auto&&a.currentTime>4){a.currentTime=0;return}
-  if(k>0)topUp();way=k;let n=usable(pos+k,k);if(n<0&&k<0){way=1;n=repeat==='all'?usable(queue.length-1,-1):usable(0,1)}
+  if(k>0&&follows()<0)topUp();way=k;let n=usable(pos+k,k);if(n<0&&k<0){way=1;n=repeat==='all'?usable(queue.length-1,-1):usable(0,1)}
   if(n<0&&repeat==='all'){if(shuffle){const e=base[Math.floor(Math.random()*base.length)];arrange(shuffle==='albums'?base.find(x=>x.s.al===e.s.al):e);if(shuffle==='songs')pos=0;n=usable(shuffle==='albums'?0:pos,1)}else n=usable(0,1)}
   if(n<0){if(auto){want=false;paintState()}return}load(n,auto||want)};
 HD.toggle=()=>{clearTimeout(skipTimer);const a=A[live];if(!cur){playChosen();return}failed=0;
@@ -41,7 +41,7 @@ const letGo=a=>{if(a.blob){URL.revokeObjectURL(a.blob);a.blob=null}};
 function attach(a,u,s,at=0){a.pause();a.u=u;a.at=at;a.lost=false;a.opening=null;a.from=0;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u)a.currentTime=at},{once:true});
   if(!snd.on||!u){letGo(a);if(u)a.src=u;else a.removeAttribute('src');return}
   if(a.src){a.removeAttribute('src');a.load()}letGo(a);const mine=a.opening={};
-  openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;a.src=a.blob=URL.createObjectURL(file);if(skip&&!at)skipLead(a,file);if(a===A[live]&&want)start(a)},()=>{if(a.opening!==mine)return;a.opening=null;a.lost=true;a.onerror()})}
+  openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;a.src=a.blob=URL.createObjectURL(file);if(skip&&!at)skipLead(a,file);if(a===A[live]&&want)start(a)},e=>{if(a.opening!==mine)return;a.opening=null;if(/NotAllowed|Security/.test(e.name))return snd.off();a.lost=true;a.onerror()})}
 /* puts new players in place of the present ones, and carries on where the song was */
 function rewire(make){endFade();const a=A[live],t=a.ended?0:a.readyState?a.currentTime:a.at||0;for(const x of A){for(const e of EVENTS)x[e]=null;x.pause();x.removeAttribute('src');x.load()}
   A.splice(0,2,make(),make());A.forEach(wire);live=0;tried='';const b=A[0];if(cur&&!cur.gone){b.song=cur;attach(b,url(cur),cur,t);last=t}volume();if(want&&cur)start(b);paintState()}

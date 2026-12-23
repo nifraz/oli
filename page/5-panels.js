@@ -87,10 +87,12 @@ function gap(dir,a,b,f,before,after){const s=el('div',null,null,'s'+dir),x=dir==
   const go=(d,start,sum,px)=>{const n=Math.max(.06*sum,Math.min(.94*sum,start+d/px*sum));a[f]=n;b[f]=sum-n;before.style.flexGrow=n;after.style.flexGrow=sum-n;now();saveUI()};
   s.onpointerdown=e=>{if(e.button)return;e.preventDefault();s.setPointerCapture(e.pointerId);s.classList.add('drag');const from=x?e.clientX:e.clientY,start=a[f],sum=a[f]+b[f],px=size();s.onpointermove=v=>go((x?v.clientX:v.clientY)-from,start,sum,px);s.onpointerup=s.onpointercancel=()=>{s.onpointermove=null;s.classList.remove('drag')}};
   s.onkeydown=e=>{const d=(x?{ArrowLeft:-20,ArrowRight:20}:{ArrowUp:-20,ArrowDown:20})[e.key];if(d&&!e.altKey&&!e.ctrlKey){e.preventDefault();e.stopPropagation();go(d,a[f],a[f]+b[f],size())}};return s}
-function layout(save=true){const w=$('ws'),one=$('one'),ks=keys(lay());w.replaceChildren();one.hidden=!narrow.matches;if(narrow.matches){if(!ks.includes(single))single=ks.includes('songs')?'songs':ks[0];one.replaceChildren(...ks.map(k=>{const b=el('button',P[k].title);b.setAttribute('aria-pressed',k===single);b.onclick=()=>HD.ui.show(k);return b}));const r=made(single).root;r.style.flexGrow=1;w.append(r)}
+/* a panel that is taken off the page forgets how far it was scrolled */
+const scrolled=f=>{for(const k in P){const r=P[k].root;if(r?.isConnected)for(const e of r.querySelectorAll('.vs,#det,#lyr,#stats,#eq'))f(e)}};
+function layout(save=true){const w=$('ws'),one=$('one'),ks=keys(lay());scrolled(e=>e.y_=e.scrollTop);w.replaceChildren();one.hidden=!narrow.matches;if(narrow.matches){if(!ks.includes(single))single=ks.includes('songs')?'songs':ks[0];one.replaceChildren(...ks.map(k=>{const b=el('button',P[k].title);b.setAttribute('aria-pressed',k===single);b.onclick=()=>HD.ui.show(k);return b}));const r=made(single).root;r.style.flexGrow=1;w.append(r)}
   else{let left=null;for(const c of lay().cols){const ps=c.p.filter(p=>P[p.k]);if(!ps.length)continue;const d=el('div',null,null,'col');d.style.flexGrow=c.w;if(left)w.append(gap('x',left.c,c,'w',left.d,d));w.append(d);left={c,d};
     let up=null;for(const p of ps){const r=made(p.k).root;r.style.flexGrow=p.h;if(up)d.append(gap('y',up.p,p,'h',up.r,r));d.append(r);up={p,r}}}}
-  if(save)saveUI();HD.refresh();tell('layout')}
+  scrolled(e=>{if(e.y_)e.scrollTop=e.y_});if(save)saveUI();HD.refresh();tell('layout')}
 narrow.onchange=()=>{if(LIB)layout(false)};
 HD.refresh=(...only)=>{for(const k in P)if(P[k].root&&HD.ui.shown(k)&&(!only.length||only.includes(k)))P[k].paint?.()};
 const askName=async(q,v)=>(await HD.ask(q,v))?.trim();
@@ -99,4 +101,4 @@ const newLayout=async()=>{const n=await askName('Name of the new layout','My lay
 function tabs(){const t=$('tabs');if(!UI.layouts[UI.cur]||!visible(UI.layouts[UI.cur]))UI.cur=Math.max(0,UI.layouts.findIndex(visible));t.replaceChildren();
   UI.layouts.forEach((l,i)=>{if(!visible(l))return;const b=el('button',l.name,t,'tab');b.setAttribute('role','tab');b.setAttribute('aria-selected',l===lay());b.title='Right-click to rename, reset or delete';b.onclick=()=>HD.ui.use(i);b.oncontextmenu=e=>{e.preventDefault();const r=b.getBoundingClientRect();HD.menu(e.clientX||r.left,e.clientY||r.bottom,layoutMenu(i),b)}});
   put(el('button',null,t,'ic'),'plus','Save this arrangement as a new layout').onclick=newLayout}
-$('panels').onclick=e=>menuUnder(e.currentTarget,[...Object.values(P).map(p=>({t:p.title,on:inLayout(p.key),f:()=>inLayout(p.key)?HD.ui.hide(p.key):HD.ui.show(p.key)})),null,{t:'New layout…',f:newLayout},...layoutMenu(UI.cur).map(m=>({...m,t:{'Rename…':'Rename this layout…',Reset:'Reset this layout',Delete:'Delete this layout'}[m.t]}))]);
+$('panels').onclick=e=>menuUnder(e.currentTarget,[...Object.values(P).map(p=>({t:p.title,on:inLayout(p.key),f:()=>inLayout(p.key)?HD.ui.hide(p.key):HD.ui.show(p.key)})),null,{t:'New layout…',f:newLayout},...(guest?[]:layoutMenu(UI.cur)).map(m=>({...m,t:{'Rename…':'Rename this layout…',Reset:'Reset this layout',Delete:'Delete this layout'}[m.t]}))]);

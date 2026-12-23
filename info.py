@@ -80,7 +80,7 @@ def extra_lyrics(db, ids):
     """{id: text} for the songs in `ids` that the catalogue is sure about. Latin letters win over Tamil ones on a tie."""
     with connect(db) as c:
         rows = c.execute("SELECT f.audio_md5, l.body FROM tagged_file f JOIN lyric l ON l.track_id = f.track_id "
-                         "WHERE f.confidence >= ? AND l.confidence >= ? AND trim(l.body) <> '' "
+                         "WHERE f.confidence >= ? AND l.confidence >= ? AND trim(l.body) <> '' AND f.audio_md5 <> '' "
                          "ORDER BY l.confidence, l.script = 'latn', l.id DESC", (SURE_LYRICS, SURE_LYRICS))
         return {md5[:16]: body for md5, body in rows if md5[:16] in ids}
 

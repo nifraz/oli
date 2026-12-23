@@ -180,7 +180,7 @@ def main():
     if done["unreadable"]:
         print(f"{len(done['unreadable'])} files have no readable tags and are listed by file name:")
         print("\n".join(f"  {path}" for path in done["unreadable"]))
-    print(f"Open {args.folder / 'Player.html'}")
+    print(f"Open {args.folder / ('Player-preview.html' if OLD.exists() else 'Player.html')}")
     return 0
 
 

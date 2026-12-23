@@ -2,10 +2,14 @@
 let fav=new Set(HD.store.get('fav',[]));
 HD.favourite=s=>HD.store.change('fav',f=>f.includes(s.i)?f.filter(i=>i!==s.i):[...f,s.i],[]);
 const heart=(s,par)=>{const b=put(el('button',null,par,'ic hrt'),'heart','Favourite');b.song=s;b.setAttribute('aria-pressed',fav.has(s.i));b.onclick=()=>HD.favourite(s);return b};
-watchers.push(k=>{if(k==='fav'){fav=new Set(HD.store.get('fav',[]));spoil('h');if(HD.query.source.name==='Favourites')reread();for(const b of document.querySelectorAll('.hrt'))b.setAttribute('aria-pressed',fav.has(b.song.i))}});
+watchers.push(k=>{if(k==='fav'){fav=new Set(HD.store.get('fav',[]));spoil('h');if(HD.query.source.name==='Favourites')reread(true);for(const b of document.querySelectorAll('.hrt'))b.setAttribute('aria-pressed',fav.has(b.song.i))}});
 /* ---- ratings, 1 to 5 ---- */
 let rate=HD.store.get('rate',{});
-HD.rate=(ss,n)=>HD.store.change('rate',old=>{const r={...old};for(const s of ss)n?r[s.i]=n:delete r[s.i];return r},{});
+const setRates=want=>HD.store.change('rate',old=>{const r={...old};for(const[i,n]of want)n?r[i]=n:delete r[i];return r},{});
+/* a change to many songs can be undone: one stray key is enough to make it */
+HD.rate=(ss,n)=>{const had=ss.map(s=>[s.i,rate[s.i]]);setRates(ss.map(s=>[s.i,n]));if(ss.length>1)HD.say(n?'Rated '+many(ss.length,'song')+'.':'Took the rating off '+many(ss.length,'song')+'.',()=>setRates(had))};
+HD.love=(ss,on)=>{const ids=ss.map(s=>s.i).filter(i=>fav.has(i)!==on),set=(ids,on)=>{const all=new Set(ids);HD.store.change('fav',f=>on?[...new Set([...f,...ids])]:f.filter(i=>!all.has(i)),[])};set(ids,on);
+  if(ids.length>1)HD.say(on?'Added '+many(ids.length,'song')+' to favourites.':'Removed '+many(ids.length,'song')+' from favourites.',()=>set(ids,!on))};
 /* clicking the star a song already has takes its rating away */
 const stars=(s,par)=>{const e=el('span',null,par,'st');e.paint=()=>{const n=rate[s.i]||0;e.replaceChildren();for(let i=1;i<=5;i++){const b=el('button',i<=n?'★':'☆',e,i<=n?'y':'');b.tabIndex=-1;b.setAttribute('aria-label',i+(i>1?' stars':' star'));b.onclick=()=>HD.rate([s],i===n?0:i)}};e.paint();return e};
 watchers.push(k=>{if(k==='rate'){rate=HD.store.get('rate',{});spoil('r');delete groupCache.rate;if(HD.query.pick.rate)seen=null;HD.refresh('filter',...HD.query.pick.rate?['songs','albums']:[]);for(const e of document.querySelectorAll('.st'))e.paint?.()}});
@@ -30,14 +34,14 @@ const OLDVIEWS=['albums','songs','a','c','l','y','g','folders','lists','smart'],
 const text=x=>typeof x==='string',listOf=(x,ok)=>Array.isArray(x)&&x.every(ok),mapOf=(x,ok)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.values(x).every(ok),numbers=x=>listOf(x,Number.isFinite);
 const SHAPE={fav:x=>listOf(x,text),plays:x=>mapOf(x,v=>numbers(v)&&v.length===2),lists:x=>listOf(x,l=>l&&text(l.name)&&listOf(l.songs,s=>s&&text(s.id)&&text(s.t)&&listOf(s.a,text))),
   smart:x=>listOf(x,l=>l&&text(l.name)&&OLDVIEWS.includes(l.view)&&text(l.sort)&&text(l.q)&&(l.pick==null||mapOf(l.pick,p=>listOf(p,text)))),rate:x=>mapOf(x,n=>[1,2,3,4,5].includes(n)),
-  rules:x=>listOf(x,r=>r&&text(r.name)&&listOf(r.when,w=>w&&text(w.f)&&text(w.op))),presets:x=>listOf(x,p=>p&&text(p.name)&&numbers(p.bands)),log:x=>listOf(x,e=>Array.isArray(e)&&e.length===3&&Number.isFinite(e[0])&&text(e[1])&&Number.isFinite(e[2])),
+  rules:x=>listOf(x,r=>r&&text(r.name)&&listOf(r.when,w=>w&&text(w.f)&&text(w.op))),presets:x=>listOf(x,p=>p&&text(p.name)&&levels(p.bands)),log:x=>listOf(x,e=>Array.isArray(e)&&e.length===3&&Number.isFinite(e[0])&&text(e[1])&&Number.isFinite(e[2])),
   ui:x=>x==null||goodUI(x),eq:x=>x==null||typeof x==='object'&&numbers(x.bands)};
 HD.exportData=()=>{flushUI();return{app:'hd-player',v:2,made:new Date().toISOString(),...Object.fromEntries(KEEP.map(k=>[k,HD.store.get(k,EMPTY[k])])),ui:HD.store.get('ui',null),eq:HD.store.get('eq',null)}};
 /* "Replace" leaves alone what an older file does not know about */
 HD.importData=(data,mode)=>{if(!data||data.app!=='hd-player')return'This is not a player export, so nothing was imported.';if(data.v>2)return'This file comes from a newer version of the player, so nothing was imported.';
   const d={};for(const k in SHAPE){d[k]=data[k]??EMPTY[k]??null;if(!SHAPE[k](d[k]))return'This file is damaged, so nothing was imported.'}
   d.lists=d.lists.map(l=>({name:l.name,songs:l.songs.map(s=>({id:s.id,t:s.t,a:s.a}))}));
-  if(mode==='replace'){const old=['fav','plays','lists','smart'];for(const k of KEEP)if(old.includes(k)||k in data)HD.store.change(k,()=>d[k]);for(const k of['ui','eq'])if(k in data)HD.store.put(k,d[k]);if('ui'in data)HD.ui.reload()}
+  if(mode==='replace'){const old=['fav','plays','lists','smart'];for(const k of KEEP)if(old.includes(k)||k in data)HD.store.change(k,()=>d[k]);for(const k of['ui','eq'])if(k in data)HD.store.put(k,d[k]);if('ui'in data)HD.ui.reload();if('eq'in data)readEq()}
   else{const join=body=>(old,add)=>{const out=[...old],plain=n=>n.replace(/ \(\d+\)$/,'');for(const l of add)if(!out.some(o=>plain(o.name)===plain(l.name)&&body(o)===body(l)))out.push({...l,name:free(l.name,out)});return out},but=l=>{const{name,...rest}=l;return JSON.stringify(Object.entries(rest).sort())};
     HD.store.change('fav',f=>[...new Set([...f,...d.fav])],[]);HD.store.change('rate',r=>({...d.rate,...r}),{});HD.store.change('plays',p=>{const o={...p};for(const k in d.plays)o[k]=[Math.max(o[k]?.[0]||0,d.plays[k][0]),Math.max(o[k]?.[1]||0,d.plays[k][1])];return o},{});
     HD.store.change('lists',ls=>join(l=>l.songs.map(s=>s.id).join())(ls,d.lists),[]);HD.store.change('smart',ls=>join(l=>JSON.stringify([l.view,l.sort,l.q,l.pick]))(ls,d.smart),[]);for(const k of['rules','presets'])HD.store.change(k,ls=>join(but)(ls,d[k]),[]);

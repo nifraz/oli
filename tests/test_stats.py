@@ -49,7 +49,7 @@ def test_log_follows_the_song(page):
 
 
 def test_skipped_songs_are_not_in_the_log(page):
-    page.js(f"HD.enough=()=>.5;HD.play({AASAI},0)")
+    page.js(f"HD.enough=()=>5;HD.play({AASAI},0)")
     page.wait("HD.audio.currentTime>.05")
     page.js("HD.step(1);HD.toggle()")
     assert page.js("HD.store.get('log',[])") == []
@@ -120,3 +120,19 @@ def test_panel(page):
     assert page.js("HD.view.map(r=>r.s.t)") == ["Pulveli"]
     page.reload()
     assert page.js(f"document.querySelector('{PANEL} select').value") == "30"
+
+
+def test_redrawing_keeps_the_place(page):
+    page.size(1000, 500)
+    keep(page, [[local(page, 1, 21), songs(page)["Pulveli"], 3700]])
+    page.js("HD.ui.show('stats')")
+    page.js("document.querySelector('#stats details').open = true; document.querySelector('#stats').scrollTop = 60")
+    page.js("HD.store.change('plays', p => ({...p}))")
+    assert page.js("[document.querySelector('#stats details').open, document.querySelector('#stats').scrollTop]") == [True, 60]
+
+
+def test_space_opens_the_table(page):
+    keep(page, [[local(page, 1, 21), songs(page)["Pulveli"], 3700]])
+    page.js("HD.ui.show('stats'); window.toggled = 0; HD.toggle = () => toggled++; document.querySelector('#stats summary').focus()")
+    page.press(" ")
+    assert page.js("[toggled, document.querySelector('#stats details').open]") == [0, True]
