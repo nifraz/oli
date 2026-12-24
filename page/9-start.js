@@ -61,9 +61,10 @@ function look(){const n=setting('acc',0),a=n&&ACCENTS[n]||ACCENTS[1],r=document.
 ACCENTS.forEach(([name,light,dark],i)=>{const b=el('button',null,$('accents'));if(light)b.style.backgroundColor='light-dark('+light+','+dark+')';else b.className='any';b.title=name;b.setAttribute('aria-label',name);b.onclick=()=>{setSetting('acc',i);look()}});look();
 for(const[i,k]of[['rowh','row'],['fsz','fs']])$(i).oninput=()=>{setSetting(k,+$(i).value);look();HD.refresh()};
 $('hid').checked=setting('hidden',false);$('hid').onchange=()=>{setSetting('hidden',$('hid').checked);sel.clear();choose();HD.refresh()};
+$('start').value=setting('start','home');$('start').onchange=()=>setSetting('start',$('start').value);
 $('reset').onclick=()=>HD.ui.reset();
 
 /* ---- start ---- */
 choose();
 if(!LIB){for(const i of['tabs','q','panels'])$(i).hidden=true;const m=el('div',null,$('ws'),'gone_');el('h1','The song list is missing',m);el('p','Run this in the folder where Oli is, then reload the page:',m);el('pre','python build_player.py',m)}
-else{HD.query.sort=UI.sort;tabs();layout(false);resume();if(!cur)showNow()}
+else{HD.query.sort=UI.sort;if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}tabs();layout(false);resume();if(!cur)showNow()}

@@ -178,7 +178,7 @@ class Page:
         a, b = self.at(source, i), self.at(target, k, x, y)
         self.drag_by(*a, b[0] - a[0], b[1] - a[1])
 
-    KEYS = {"Enter": 13, "End": 35, "Home": 36, "PageUp": 33, "PageDown": 34, "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39,
+    KEYS = {"Enter": 13, "Escape": 27, "End": 35, "Home": 36, "PageUp": 33, "PageDown": 34, "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39,
             "ArrowDown": 40, "Delete": 46, " ": 32}
 
     def drop(self, folder, selector="#ws"):

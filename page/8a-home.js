@@ -31,7 +31,28 @@ HD.onThisDay=()=>{const now=HD.now(),today=isoDay(now),known=a=>a.s.some(s=>rate
     const films=dated().filter(x=>days.includes(x.on.slice(5))&&x.on<=today).map(x=>({al:x.al,title:x.title,years:y-x.on.slice(0,4),on:x.on,known:x.albums.some(known)}));
     if(films.length)return{date:d,films:films.sort((p,q)=>q.known-p.known||compare(q.on,p.on)).map(({al,title,years})=>({al,title,years}))}}
   return{date:now,films:[]}};
-/* some of the items, by chance, but the same ones for the same seed */
-HD.draw=(items,n,seed)=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.codePointAt(),16777619);
-  const next=()=>{h=h+0x6d2b79f5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-  return items.map(x=>[next()**(1/(x.weight||1)),x]).sort((p,q)=>q[0]-p[0]).slice(0,n).map(x=>x[1])};
+/* some of the items, by chance, but the same ones for the same seed. Each has its own luck, so that one that goes leaves the others alone */
+const luck=t=>{let h=2166136261;for(const c of t)h=Math.imul(h^c.codePointAt(),16777619);h=h+0x6d2b79f5|0;h=Math.imul(h^h>>>15,1|h);h=h+Math.imul(h^h>>>7,61|h)^h;return((h^h>>>14)>>>0)/4294967296};
+HD.draw=(items,n,seed)=>items.map((x,i)=>[luck(seed+'|'+(x.al?.p??i))**(1/(x.weight||1)),x]).sort((p,q)=>q[0]-p[0]).slice(0,n).map(x=>x[1]);
+
+/* ---- the Home panel ---- */
+HD.panel('home','Home',body=>{const box=el('div',null,body),goOn=el('section',null,box),rest=el('div',null,box),turn={};let day='',allFilms=false,timer;box.id='home';goOn.dataset.r='continue';
+  /* one click opens the songs in another tab, so it waits for a second one */
+  const tile=(al,par,second)=>{let wait;const open=()=>HD.only('al',al.p);albumTile(al,par,second).onclick=e=>{clearTimeout(wait);if(e.detail===2)HD.play(al.s,0);else if(e.detail)wait=setTimeout(open,260);else open()}};
+  const row=(key,title,tiles)=>{const s=el('section',null,rest),h=el('header',null,s);s.dataset.r=key;el('h3',title,h);const c=el('div',null,s,'covers');for(const[al,second]of tiles)tile(al,c,second);return h};
+  const some=(key,title,items,second)=>{if(!items.length)return;const from=(turn[key]||0)*6%items.length,all=HD.draw(items,items.length,day+key),h=row(key,title,[...all,...all].slice(from,from+Math.min(6,items.length)).map(x=>[x.al,second(x)]));
+    if(items.length>6)action(h,'others','shuf','Show others',()=>{turn[key]=(turn[key]||0)+1;paint();rest.querySelector('[data-r='+key+'] .others')?.focus({preventScroll:true})})};
+  const paintGoOn=()=>{goOn.hidden=!cur||!!cur.gone||sounding();goOn.replaceChildren();if(goOn.hidden)return;const a=A[live];el('h3','Continue',el('header',null,goOn));const d=el('div',null,goOn,'goon');HD.cover(cur.al,64,d);const t=el('div',null,d);
+    el('b',cur.t,t,'cut').title=cur.t;el('div',list(cur.a),t,'m cut');el('div',fmt(a.readyState?a.currentTime:a.at||0)+' of '+fmt(cur.d),t,'m');el('button','Play',d,'btn go').onclick=()=>HD.toggle()};
+  const paint=()=>{const y=box.scrollTop,now=HD.now(),{date,films}=HD.onThisDay();if(day!==isoDay(now)){day=isoDay(now);allFilms=false;for(const k in turn)delete turn[k]}rest.replaceChildren();paintGoOn();
+    const said=date.toLocaleDateString('en-GB',{day:'numeric',month:'long'});
+    if(films.length){const h=row('day',(isoDay(date)===day?'On this day, ':'On ')+said,(allFilms?films:films.slice(0,8)).map(({al,years})=>[al,date.getFullYear()-years+', '+(years?many(years,'year')+' ago':'this year')]));if(films.length>8&&!allFilms)el('button','Show all '+films.length,h,'btn all').onclick=()=>{allFilms=true;paint()}}
+    some('old','Not played for a long time',HD.neglected(),x=>many(Math.round(x.days/30.44),'month'));
+    some('new','Never played',HD.neverPlayed(),x=>[x.al.y,list(x.al.by)].filter(Boolean).join(' · '));
+    HD.paintYear?.(rest);if(!rest.children.length)el('p','Nothing to suggest yet. Albums of 4 songs or more show up here.',rest,'m');box.scrollTop=y};
+  box.onkeydown=e=>{const all=[...box.querySelectorAll('.al')],i=all.indexOf(document.activeElement);if(i<0||e.altKey||e.ctrlKey||!e.key.startsWith('Arrow'))return;e.preventDefault();e.stopPropagation();
+    const r=all[i].getBoundingClientRect(),down=e.key==='ArrowDown',near=()=>all.map(b=>[b,b.getBoundingClientRect()]).filter(([,q])=>down?q.top>=r.bottom:q.bottom<=r.top).sort(([,p],[,q])=>(down?p.top-q.top:q.top-p.top)||Math.abs(p.left-r.left)-Math.abs(q.left-r.left))[0]?.[0];
+    (e.key==='ArrowLeft'?all[i-1]:e.key==='ArrowRight'?all[i+1]:near())?.focus()};
+  const midnight=()=>{clearTimeout(timer);const d=HD.now();timer=setTimeout(()=>{HD.refresh('home');midnight()},new Date(d.getFullYear(),d.getMonth(),d.getDate()+1,0,0,1)-d)};midnight();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&isoDay(HD.now())!==day)HD.refresh('home')});
+  for(const k of['state','song'])HD.on(k,()=>{if(HD.ui.shown('home'))paintGoOn()});watchers.push(k=>{if(['plays','fav','rate'].includes(k))HD.refresh('home')});return{paint}});
