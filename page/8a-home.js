@@ -39,7 +39,7 @@ const luck=t=>{let h=2166136261;for(const c of t)h=Math.imul(h^c.codePointAt(),1
 HD.draw=(items,n,seed)=>items.map((x,i)=>[luck(seed+'|'+(x.al?.p??i))**(1/(x.weight||1)),x]).sort((p,q)=>q[0]-p[0]).slice(0,n).map(x=>x[1]);
 
 /* ---- the Home panel ---- */
-HD.panel('home','Home',body=>{const box=el('div',null,body),goOn=el('section',null,box),rest=el('div',null,box),turn={};let day='',allFilms=false,timer;box.id='home';goOn.dataset.r='continue';
+HD.panel('home','Home',body=>{const box=el('div',null,body),goOn=el('section',null,box),begin=el('section',null,box),rest=el('div',null,box),turn={};let day='',allFilms=false,timer;box.id='home';goOn.dataset.r='continue';begin.dataset.r='start';el('h3','Start something',el('header',null,begin));const ways=el('div',null,begin,'ways');for(const[t,f]of[['Journey',()=>HD.openJourney()],['Pick a DJ',()=>HD.openDJs()],['Surprise me',()=>HD.surprise()]])el('button',t,ways,'btn').onclick=f;
   /* one click opens the songs in another tab, so it waits for a second one */
   const tile=(al,par,second,name)=>{let wait;const open=()=>HD.only('al',al.p),b=albumTile(al,par,second,name);b.al=al;b.onclick=e=>{clearTimeout(wait);if(e.detail===2)HD.play(al.s,0);else if(e.detail)wait=setTimeout(()=>{open();late(al)},260);else open()}};
   /* a slow second click still plays the album, not what is under the mouse by now */

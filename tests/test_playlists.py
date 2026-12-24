@@ -219,7 +219,7 @@ def test_smart_lists(page):
     ids = [song(page, t) for t in ("Pulveli", "Meenamma", "Snehithane")]
     page.js(f"HD.store.change('plays', () => ({{ {ids[0]!r}: [5, {now - 50}], {ids[1]!r}: [9, {now - 90}], {ids[2]!r}: [1, {now}] }}))")
     page.js("HD.favourite(HD.songs.find(s => s.t === 'Pachai Nirame')); HD.ui.show('lists')")
-    assert names(page) == ["Favourites", "Recently added", "Recently played", "Most played", "Never played", "New playlist…"]
+    assert names(page) == ["Favourites", "Recently added", "Recently played", "Most played", "Never played", "With bookmarks or notes", "New playlist…"]
     want = {"Favourites": ["Pachai Nirame"], "Most played": ["Meenamma", "Pulveli", "Snehithane"], "Recently played": ["Snehithane", "Pulveli", "Meenamma"]}
     for name, titles in want.items():
         open_list(page, name)
@@ -355,7 +355,7 @@ def test_lyrics_file_missing(own_library, open_page):
 
 # ---- saved data ----
 
-KEPT = "['fav', 'plays', 'lists', 'smart', 'rate', 'rules', 'presets', 'log'].map(k => HD.store.get(k))"
+KEPT = "['fav', 'plays', 'lists', 'smart', 'rate', 'rules', 'presets', 'log', 'timed', 'marks'].map(k => HD.store.get(k))"
 OLD = {"fav": ["zzz"], "plays": {"a": [3, 100]}, "lists": [{"name": "Rain", "songs": [{"id": "q", "t": "Gone", "a": []}]}],
        "smart": [{"name": "S", "view": "a", "sort": "0", "q": "deva"}]}
 RULE = {"name": "R", "all": True, "when": [{"f": "c", "op": "is", "v": "Deva"}], "limit": 0, "order": "album"}
@@ -392,7 +392,8 @@ def test_prototype_is_carried_over_once(library, open_page):
 def fill(page):
     page.js(f"for (const [k, v] of Object.entries({json.dumps(OLD)})) HD.store.change(k, () => v); HD.rate([HD.songs[0]], 4);"
             f"HD.store.change('rules', () => [{json.dumps(RULE)}]); HD.store.change('presets', () => [{{name: 'P', bands: Array(10).fill(1)}}]);"
-            "HD.store.change('log', () => [[100, 'a', 60]]); HD.ui.rename(1, 'Films')")
+            "HD.store.change('log', () => [[100, 'a', 60]]); HD.store.change('timed', () => ({a: {n: 9, at: [null, 2.5]}}));"
+            "HD.store.change('marks', () => ({a: [[null, 'Note'], [72, '']]})); HD.ui.rename(1, 'Films')")
 
 
 def test_round_trip(page):
@@ -401,7 +402,7 @@ def test_round_trip(page):
     assert json.loads(data)["app"] == "hd-player" and json.loads(data)["v"] == 2
     page.js("localStorage.clear()")
     page.reload()
-    assert page.js(KEPT) == [None] * 8 and "Films" not in page.text("#tabs [role=tab]")
+    assert page.js(KEPT) == [None] * 10 and "Films" not in page.text("#tabs [role=tab]")
     assert page.js(f"HD.importData({data}, 'replace')") == "Imported 1 favourite, 1 rating, 1 playlist, 1 saved search and plays for 1 song."
     assert page.js(KEPT) == before and page.text("#tabs [role=tab]")[1] == "Films"
 

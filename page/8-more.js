@@ -36,7 +36,7 @@ function editRule(old){const d=$('rule'),box=d.querySelector('.whens'),name=d.qu
   d.showModal();d.scrollTop=0;if(!old)name.focus()}
 
 /* ---- songs like another one ---- */
-const LEFTOUT=/dialogue|theme|\bbgm\b|karaoke/i,sharedKeys=(p,q,k)=>{const other=new Set(keysOf(q,k));return keysOf(p,k).filter(x=>x!=='chorus'&&other.has(x)).length};
+const LEFTOUT=/dialogue|theme|\bbgm\b|karaoke|instrumental|original score/i,sharedKeys=(p,q,k)=>{const other=keysOf(q,k);let n=0;for(const x of keysOf(p,k))if(x!=='chorus'&&other.includes(x))n++;return n};
 HD.likeness=(p,q)=>{const years=p.al.y&&q.al.y?Math.abs(p.al.y.slice(0,4)-q.al.y.slice(0,4)):99;
   return 3*Math.min(2,sharedKeys(p,q,'a'))+(sharedKeys(p,q,'c')?3:0)+(sharedKeys(p,q,'l')?1:0)+(years<=3?2:years<=8?1:0)+(rate[q.i]||0)/2+(sharedKeys(p,q,'lang')?1:-3)};
 /* some of the best, so that no two mixes are the same. A title comes only once: many songs are on several albums */
@@ -44,9 +44,9 @@ HD.like=(song,count,out=queue.map(e=>e.s))=>{if(!song.al)return[];const ids=new 
   for(const[,s]of HD.songs.filter(s=>s!==song&&!ids.has(s.i)&&!(s.d<100)&&!LEFTOUT.test(s.t)&&!LEFTOUT.test(s.al.t)).map(s=>[HD.likeness(song,s)+Math.random()*4,s]).sort((p,q)=>q[0]-p[0])){const t=HD.fold(s.t);if(titles.has(t))continue;titles.add(t);best.push(s);if(best.length>=3*count)break}
   return mixed(best).slice(0,count)};
 HD.startMix=song=>{const more=HD.like(song,30,[]);if(!more.length)return HD.say('No similar songs were found.');
-  if(song===cur&&!broken(A[live])){const e=queue[pos];base=[e,...more.map(s=>({s}))];queue=[...base];pos=0;changed();if(!sounding())HD.toggle()}else{setMode('');HD.play([song,...more],0)}HD.say('A mix of songs like '+song.t+'.')};
+  lineUp([song,...more].map(s=>({s})));HD.say('A mix of songs like '+song.t+'.')};
 /* the endless queue: ten more when fewer than four are left */
-let endless=setting('endless',false);const topUp=()=>{if(!endless||repeat||!cur||queue.length-pos>4)return;const ss=HD.like(cur,10);if(ss.length)HD.addToQueue(ss)};
+let endless=setting('endless',false);const topUp=()=>{if(repeat||!cur||queue.length-pos>4)return;if(dj){fillUp();if(dj)return}if(!endless)return;const ss=HD.like(cur,10);if(ss.length)HD.addToQueue(ss)};
 HD.endless=on=>{endless=on;setSetting('endless',on);if(want)topUp();panel()};/* finding them takes a moment, so the song starts first */
 let topUpSoon;HD.on('song',()=>{clearTimeout(topUpSoon);topUpSoon=setTimeout(()=>{if(want)topUp()},400)});
 
@@ -76,7 +76,7 @@ put($('mini'),'mini','Mini player').onclick=()=>HD.mini();$('mini').hidden=!wind
 
 /* ---- full screen ---- shows Now playing, and the layout from before when it is left */
 HD.full=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>HD.say('The browser did not allow full screen.'));
-document.addEventListener('fullscreenchange',()=>{const on=document.fullscreenElement===document.documentElement,name='Now playing';if(!LIB)return;P.spectrum.root?.classList.remove('idle');(document.fullscreenElement||document.body).append($('msg'));$('looks')?.remove();if(!on&&!guest)return;guest=on?UI.layouts.find(l=>l.name===name)||standard().find(l=>l.name===name):null;$('full').setAttribute('aria-pressed',on);tabs();layout(false)});
+document.addEventListener('fullscreenchange',()=>{const on=document.fullscreenElement===document.documentElement,name='Now playing';if(!LIB)return;P.spectrum.root?.classList.remove('idle');(document.fullscreenElement||document.body).append(message);$('looks')?.remove();if(!on&&!guest)return;guest=on?UI.layouts.find(l=>l.name===name)||standard().find(l=>l.name===name):null;$('full').setAttribute('aria-pressed',on);tabs();layout(false)});
 put($('full'),'full','Full screen').onclick=()=>HD.full();
 
 /* ---- statistics ---- "log" holds [when it started, song, seconds heard] for each song that counted as played. The last one grows while it plays */

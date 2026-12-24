@@ -51,7 +51,7 @@ const copy=async(text,done)=>{try{await navigator.clipboard.writeText(text);HD.s
 const folderItems=p=>p==null?[]:[null,{t:'Open folder',f:()=>open(folderURL(p),'_blank','noopener')},{t:'Copy folder path',f:()=>copy(folderPath(p),'Copied: '+folderPath(p))}];
 const filePath=s=>{const f=folderPath(s.al.p);return f+(f.includes('\\')?'\\':'/')+s.f},fileItem=ss=>{const paths=ss.map(filePath);return{t:ss.length>1?'Copy '+ss.length+' file paths':'Copy file path',f:()=>copy(paths.join('\r\n'),paths.length>1?'Copied '+many(paths.length,'file path'):'Copied: '+paths[0])}};
 function songMenu(x,y,all,from,play,more=[]){const ss=all.filter(s=>!s.gone),s=ss[0];if(!s){if(more.length)HD.menu(x,y,more,from);return}const loved=ss.every(s=>fav.has(s.i)),one=(k,label,names,n)=>[...new Set(names)].slice(0,n).map(v=>({t:label+': '+(k==='al'?s.al.t:v),f:()=>HD.only(k,v)}));
-  HD.menu(x,y,[{t:ss.length>1?'Play '+many(ss.length,'song'):'Play',f:play||(()=>HD.play(ss,0))},{t:'Play next',f:()=>{HD.playNext(ss);HD.say('Plays next: '+what(ss))}},{t:'Add to the queue',f:()=>{HD.addToQueue(ss);HD.say('Added to the queue: '+what(ss))}},{t:'Add to a playlist…',f:()=>others(ss,from,x,y)},...ss.length===1?[{t:'Start a mix',f:()=>HD.startMix(s)}]:[],...more,null,
+  HD.menu(x,y,[{t:ss.length>1?'Play '+many(ss.length,'song'):'Play',f:play||(()=>HD.play(ss,0))},{t:'Play next',f:()=>{HD.playNext(ss);HD.say('Plays next: '+what(ss))}},{t:'Add to the queue',f:()=>{HD.addToQueue(ss);HD.say('Added to the queue: '+what(ss))}},{t:'Add to a playlist…',f:()=>others(ss,from,x,y)},...ss.length===1?[{t:'Start a mix',f:()=>HD.startMix(s)},{t:'Journey from here…',f:()=>HD.openJourney(s)},{t:'Hand over to a DJ…',f:()=>HD.openDJs(s)},...s===cur?[{t:'Bookmark this moment',f:HD.markNow}]:[]]:[],...more,null,
     ...[5,4,3,2,1].map(n=>({t:'★'.repeat(n),f:()=>HD.rate(ss,n)})),{t:'Clear rating',f:()=>HD.rate(ss,0)},{t:loved?'Remove from favourites':'Add to favourites',f:()=>HD.love(ss,!loved)},null,
     ...one('al','Album',[s.al.p],1),...one('c','Composer',s.c,2),...one('a','Singer',s.a,4),...ss.every(q=>q.al===s.al)?folderItems(s.al.p):[null],fileItem(ss)],from)}
 /* for a button that adds songs */
@@ -118,7 +118,7 @@ function emptyState(){const q=HD.query,{kind,name}=q.source,words=HD.fold(q.word
   if(kind==='library')return['note','There are no songs here. Run build_player.py to read your music folder.'];
   if(kind==='rule')return['rules',noMatch(name),['Edit the rules',()=>editRule(rules().find(r=>r.name===name))],allSongs];
   if(kind==='list')return['note','This playlist is empty. Right-click songs to add them.',allSongs];
-  return{Favourites:['heart','Press the heart on a song to keep it here.',allSongs],'Never played':['note','You have played every song.',allSongs]}[name]||['note','Songs appear here after you play them.',allSongs]}
+  return{Favourites:['heart','Press the heart on a song to keep it here.',allSongs],'Never played':['note','You have played every song.',allSongs],[MARKED]:['edit','Press T while a song plays to bookmark that moment. Such songs are kept here.',allSongs]}[name]||['note','Songs appear here after you play them.',allSongs]}
 
 /* ---- albums ---- */
 const byName=(p,q)=>compare(p.t,q.t)||compare(p.p,q.p),ALBUMSORTS={'A to Z':byName,'Newest first':(p,q)=>(q.y||0)-(p.y||0)||byName(p,q),'Oldest first':(p,q)=>(p.y||9999)-(q.y||9999)||byName(p,q),'Recently added':(p,q)=>(q.m||0)-(p.m||0)||byName(p,q)};
@@ -176,6 +176,7 @@ HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tab
     line(dl,'Loudness',['Loudness',k.Loudness],['True peak',k['True peak'],{pre:'peak '}]);
     line(dl,'Played',['Played',p?many(p[0],'time')+', last on '+day(p[1]):'Never'],['Before Oli',HEARD[s.i]?day(HEARD[s.i].at(-1)):'',{pre:'before Oli on '}],['Added',day(s.m),{pre:'added '}]);
     line(dl,'File',['File',s.f],['Folder',a.p,{own:true}]);
+    markRows(s,w);
     if(f?.n)el('p',f.n,w,'about');if(f&&!s.sure)el('p','The film details are a best guess: only the album name was matched.',w,'m');
     parts={s,w,cover,head:t,who,facts:dl,extra:el('div',null,d,'extra')};fillUp();d.scrollTop=y;if(on>=0)parts.extra.querySelectorAll('button')[on]?.focus({preventScroll:true})}}});
 const big=a=>{const c=HD.cover({t:a.t});c.classList.add('big');return c};
@@ -195,27 +196,28 @@ HD.panel('lists','Playlists',(body,tools)=>{action(tools,'right rules','rules','
 
 /* ---- the queue ---- */
 let qat=-1,queueList=null;
-HD.panel('queue','Playing',(body,tools,title)=>{const more=action(tools,'right endless','endless','Endless: adds similar songs when the queue runs low'),c=action(tools,'clear','bin','Clear the queue, except for this song');more.onclick=()=>{HD.endless(!endless);HD.say(!endless?'Endless is off.':repeat?'Endless is on. It starts when Repeat is off.':'Endless is on: similar songs follow when the queue runs low.')};c.onclick=()=>{const undo=HD.clearQueue();HD.say('Cleared the queue.',undo)};let was=-1;
+HD.panel('queue','Playing',(body,tools,title)=>{action(tools,'right queues','queues','Other queues',()=>HD.openQueues());const more=action(tools,'endless','endless','Endless: adds similar songs when the queue runs low'),c=action(tools,'clear','bin','Clear the queue, except for this song');more.onclick=()=>{HD.endless(!endless);HD.say(!endless?'Endless is off.':repeat?'Endless is on. It starts when Repeat is off.':'Endless is on: similar songs follow when the queue runs low.')};c.onclick=()=>{const undo=HD.clearQueue();HD.say('Cleared the queue.',undo)};let was=-1;const on=el('div',null,body,'dj'),who=el('span',null,on,'cut');el('button','Send home',on,'btn').onclick=()=>{const{name}=dj;sendHome();changed();HD.say(name+' went home. The songs lined up stay.')};
   const go=i=>{failed=0;load(i,true)},marks=()=>L.each((r,e,i)=>r.classList.toggle('sel',i===qat)),pick=(i,mouse)=>{if(!queue.length)return;qat=Math.max(0,Math.min(queue.length-1,i));if(!mouse)L.show(qat);marks()},moveQ=(a,b)=>{if(b<0||b>=queue.length)return;qat=b;HD.move(a,b);L.show(b)},drop=i=>{if(i<queue.length)HD.remove(i)};
   const menu=(i,x,y)=>{const s=queue[i].s,mine=[{t:'Move up',f:()=>moveQ(i,i-1)},{t:'Move down',f:()=>moveQ(i,i+1)},{t:'Remove from the queue',f:()=>drop(i)}];songMenu(x,y,[s],L.sc,()=>go(i),mine)};
-  const L=HD.rows(body,()=>Math.max(42,rowH()+12),(e,i)=>{const s=e.s,r=el('div',null,null,'qi'+(i===pos?' now':i<pos?' old':'')+(s.gone?' gone':'')+(bad.has(s.i)?' bad':'')+(i===qat?' sel':''));r.at=i;HD.cover(s.al,34,r);const d=el('div',null,r);el('div',s.t,d,'t cut').title=s.t;el('div',s.gone?'No longer in the library':list(s.a)||s.al.t,d,'m s cut');el('span',s.d?fmt(s.d):'',r,'m num');put(el('button',null,r,'ic rm'),'x','Remove '+s.t).onclick=()=>drop(i);
+  const L=HD.rows(body,()=>Math.max(42,rowH()+12)+(queue.some(e=>e.why)?Math.round(setting('fs',13)*1.35):0),(e,i)=>{const s=e.s,r=el('div',null,null,'qi'+(i===pos?' now':i<pos?' old':'')+(s.gone?' gone':'')+(bad.has(s.i)?' bad':'')+(i===qat?' sel':''));r.at=i;HD.cover(s.al,34,r);const d=el('div',null,r);el('div',s.t,d,'t cut').title=s.t;el('div',s.gone?'No longer in the library':list(s.a)||s.al.t,d,'m s cut');if(whyOf(i))el('div',whyOf(i),d,'why s cut').title=whyOf(i);el('span',s.d?fmt(s.d):'',r,'m num');put(el('button',null,r,'ic rm'),'x','Remove '+s.t).onclick=()=>drop(i);
     r.onpointerdown=v=>{if(v.target.closest('button'))return;pick(i,true);dragRow(v,L.sc,L,i,moveQ)};r.ondblclick=v=>v.target.closest('button')||go(i);r.oncontextmenu=v=>{v.preventDefault();menu(i,v.clientX,v.clientY)};return r});
   L.sc.tabIndex=0;L.sc.setAttribute('aria-label','Queue');
   L.sc.onkeydown=e=>{const d={ArrowUp:-1,ArrowDown:1}[e.key];if(!queue.length||e.ctrlKey||e.metaKey)return;if(d)e.altKey?moveQ(qat,qat+d):pick(qat+d);else if(e.key==='Enter'&&queue[qat])go(qat);else if(e.key==='Delete'&&qat>=0)drop(qat);else if((e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)&&queue[qat]){const r=(L.row(qat)||L.sc).getBoundingClientRect();menu(qat,r.left+60,r.top+20)}else return;e.preventDefault();e.stopPropagation()};
   const none=nothing(body);
-  const paint=()=>{more.setAttribute('aria-pressed',endless);title.textContent=queue.length?'Playing '+count(pos+1)+' of '+count(queue.length):'Playing';queue.length?none.say():none.say('queue','Nothing is playing. Double-click a song, and the rest of its list lines up here.',...HD.songs.length?[['Shuffle all songs',()=>{setMode('songs');HD.play(HD.songs,Math.floor(Math.random()*HD.songs.length))}]]:[]);c.hidden=queue.length<2;L.sc.hidden=!queue.length;if(qat>=queue.length)qat=queue.length-1;L.set([...queue],true);if(pos!==was&&pos>=0)L.show(pos,true);was=pos};
+  const paint=()=>{on.hidden=!dj;who.textContent=dj?dj.name+' is on':'';who.title=dj?.about||'';more.setAttribute('aria-pressed',endless);title.textContent=queue.length?'Playing '+count(pos+1)+' of '+count(queue.length):'Playing';queue.length?none.say():none.say('queue','Nothing is playing. Double-click a song, and the rest of its list lines up here.',...HD.songs.length?[['Shuffle all songs',()=>{setMode('songs');HD.play(HD.songs,Math.floor(Math.random()*HD.songs.length))}]]:[]);c.hidden=queue.length<2;L.sc.hidden=!queue.length;if(qat>=queue.length)qat=queue.length-1;L.set([...queue],true);if(pos!==was&&pos>=0)L.show(pos,true);was=pos};
   queueList={L,paint};return{paint}});
 function panel(){HD.refresh('queue','lyrics')}
 function mark(){songList?.marks();queueList?.L.each((r,e)=>r.classList.toggle('bad',bad.has(e.s.i)))}
 
 /* ---- lyrics ---- a big file, so it is loaded the first time it is asked for */
-let lines=[],lit=null,asked=false,lyricsOf=null,lyricsBox=null;
-HD.panel('lyrics','Lyrics',body=>{const b=lyricsBox=el('div',null,body);b.id='lyr';b.tabIndex=0;lyricsOf=null;
-  const paint=()=>{if(cur&&cur===lyricsOf)return paintLine();lyricsOf=null;b.replaceChildren();b.scrollTop=0;lines=[];lit=null;const tell=t=>{el('p',t,b,'m')};
+let lines=[],lit=null,lyricsOf=null,lyricsBox=null,lyricsAll=[];
+HD.panel('lyrics','Lyrics',(body,tools)=>{const pick=letterChoice(tools),clock=(action(tools,'right sing','mic','Sing along (K)',()=>HD.sing()),action(tools,'clock','clock','Time the lines',()=>clockMenu(clock)));pick.classList.add('letters');
+  const b=lyricsBox=el('div',null,body);b.id='lyr';b.tabIndex=0;lyricsOf=null;
+  const paint=()=>{pick.paint();clock.hidden=!cur?.ly||!window.LYRICS?.[cur.i]||!!timing;if(cur&&cur===lyricsOf)return paintLine();lyricsOf=null;b.replaceChildren();b.scrollTop=0;lines=lyricsAll=[];lit=null;const tell=t=>{el('p',t,b,'m')};
     const empty=t=>{nothing(b).say('lyrics',t)};if(!cur)return empty('Play a song to see its lyrics.');if(!cur.ly)return empty('This song has no lyrics.');
-    if(!window.LYRICS){if(!asked){asked=true;const s=el('script');s.src='_Player/lyrics.js';s.onload=s.onerror=()=>{window.LYRICS??={};HD.refresh('lyrics')};document.head.append(s)}return tell('Loading lyrics…')}
-    const t=window.LYRICS[cur.i];if(!t)return tell('The lyrics are missing. Run build_player.py again.');lyricsOf=cur;
-    const stamp=/^\s*((?:\[\d+:\d+(?:[.:]\d+)?\]\s*)+)(.*)$/,timed=t.split(/\r?\n/).flatMap(x=>{const m=stamp.exec(x);return m?[...m[1].matchAll(/(\d+):(\d+(?:[.:]\d+)?)/g)].map(y=>({at:y[1]*60+ +y[2].replace(':','.'),t:m[2].trim()})):[]}).sort((p,q)=>p.at-q.at);
-    if(timed.length>2){lines=timed;for(const x of lines)x.e=el('div',x.t||'♪',b,'line');paintLine()}else b.append(t);if(cur.ly===2)tell('From the catalogue')};
+    if(!window.LYRICS){withLyrics(()=>HD.refresh('lyrics'));return tell('Loading lyrics…')}
+    const t=window.LYRICS[cur.i];if(!t)return tell('The lyrics are missing. Run build_player.py again.');lyricsOf=cur;const l=linesOf(cur);if(timing)timingBar(b);
+    if(timing||l.some(x=>x.at!=null)){lyricsAll=l;for(const x of l){x.e=words(el('div',null,b,'line'+(sung(x)||!x.t.trim()?'':' head')),x.t||(x.at!=null?'♪':'\u00a0'));if(x.at!=null&&!timing)x.e.onclick=()=>A[live].currentTime=x.at}if(timing)paintNext();else{lines=inTime(l);paintLine()}}
+    else if(TAMIL.test(t)&&letters()==='both')for(const x of l)x.t.trim()?words(el('div',null,b,'pair'),x.t):el('br',null,b);else b.append(TAMIL.test(t)&&letters()==='latin'?spelled(t):t);if(cur.ly===2)tell('From the catalogue')};
   return{paint}});
 function paintLine(){if(!lines.length||!HD.ui.shown('lyrics'))return;const now=A[live].currentTime+.05,x=lines.findLast(x=>x.at<=now)||null;if(x===lit)return;lit?.e.classList.remove('on');lit=x;if(x){x.e.classList.add('on');lyricsBox.scrollTo({top:x.e.offsetTop-lyricsBox.clientHeight/2,behavior:'smooth'})}}
