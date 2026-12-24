@@ -39,7 +39,7 @@ def build(root, accept_removals=False, progress=print, preview=False):
     bad_covers = _small_covers(root, albums, out)
     library = {"v": 1, "built": datetime.now().isoformat(timespec="seconds"), "albums": albums}
     write(out / "lyrics.js", f"window.LYRICS={_script({**extra, **lyrics})};\n")
-    heard, heard_trouble = _heard(out / "heard.json", albums, root)
+    heard, lost, heard_trouble = _heard(out / "heard.json", albums, root)
     about, bad_presets = _about(out / "info.js", films, heard)
     write(out / "info.js", f"window.INFO={_script(about)};\n")
     write(out / "library.js", f"window.LIBRARY={_script(library)};\n")
@@ -49,7 +49,7 @@ def build(root, accept_removals=False, progress=print, preview=False):
     return {"songs": len(records), "albums": len(albums), "no_cover": sum("c" not in a for a in albums),
             "bad_covers": bad_covers, "bad_presets": bad_presets,
             "films": len(films.get("songs", ())), "extra_lyrics": len(extra), "catalogue": trouble,
-            "heard": len(heard.get("heard", ())), "lost": sum(heard.get("lost", {}).values()), "heard_trouble": heard_trouble,
+            "heard": len(heard.get("heard", ())), "lost": lost, "heard_trouble": heard_trouble,
             "unreadable": [r["path"] for r in records if not r["ok"]]}
 
 
@@ -66,8 +66,8 @@ def _heard(file, albums, root):
     except (OSError, ValueError) as e:
         trouble = str(e)
     songs, lost = history.match(history.keep(file, plays), albums, root.resolve())
-    years = Counter(str(datetime.fromtimestamp(at).year) for at in lost)
-    return _full({"heard": songs, "lost": dict(years)}), trouble
+    names = {(str(datetime.fromtimestamp(at).year), history.name(who, title)) for at, who, title, _ in lost}  # each song once a year
+    return _full({"heard": songs, "lost": dict(Counter(year for year, _ in names))}), len(lost), trouble
 
 
 def _about(file, films, heard):

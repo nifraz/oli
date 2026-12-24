@@ -317,3 +317,29 @@ def test_count_stays_in_place(page):
         page.press("ArrowRight")
         places.append(page.js(left))
     assert max(places) - min(places) <= 1
+
+
+def test_back_is_not_an_album_from_last_night(at_home):
+    page = at_home(LIBRARY, heard=heard((2027, 2, 20, 21), *ids("Raja", *range(1, 30)), *ids("Kushi", *range(1, 21)), *ids("Roja", *range(1, 11))), now=datetime(2027, 2, 21, 9))
+    assert page.js("HD.year(2027).songs") == 59 and page.js("HD.year(2027).back?.t??null") is None
+    clock(page, datetime(2027, 4, 30))
+    assert page.js("HD.year(2027).back.t") == "Raja"
+
+
+def test_keys_work_after_a_click_on_next(page):
+    page.js("HD.openYear(2026);1")
+    page.tap("#year .onward")
+    page.press("ArrowRight")
+    assert page.text("#year .count")[0].startswith("3 of")
+    page.tap("#year .prior")
+    page.press("ArrowLeft")
+    assert page.text("#year .count")[0].startswith("1 of")
+
+
+def test_what_the_months_rest_on(page, at_home):
+    note = "MusicBee only remembers when you last played a song"
+    page.js("HD.openYear(2026);1")
+    assert sum(note in t for t in all_pages(page)) == 2
+    other = at_home(LIBRARY)
+    other.js(f"HD.store.change('log',()=>HD.songs.map(s=>[{at(2026, 6, 1, 8)},s.i,200]));HD.openYear(2026);1")
+    assert not any(note in t for t in all_pages(other))

@@ -94,7 +94,7 @@ const emptyText=()=>rows().length||HD.query.source.kind==='library'?'Nothing mat
 /* ---- albums ---- */
 const byName=(p,q)=>compare(p.t,q.t)||compare(p.p,q.p),ALBUMSORTS={'A to Z':byName,'Newest first':(p,q)=>(q.y||0)-(p.y||0)||byName(p,q),'Oldest first':(p,q)=>(p.y||9999)-(q.y||9999)||byName(p,q),'Recently added':(p,q)=>(q.m||0)-(p.m||0)||byName(p,q)};
 /* a cover with two lines. What a click does is up to the panel */
-const albumTile=(a,par,second)=>{const b=el('button',null,par,'al');b.title='Click for its songs, double-click to play';HD.cover(a,0,b);el('div',a.t,b,'t cut').title=a.t;el('div',second,b,'m cut');
+const albumTile=(a,par,second,name=a.t)=>{const b=el('button',null,par,'al');b.title='Click for its songs, double-click to play';HD.cover(a,0,b);el('div',name,b,'t cut').title=name===a.t?name:name+', on the album '+a.t;el('div',second,b,'m cut');
   b.oncontextmenu=e=>{e.preventDefault();const q=b.getBoundingClientRect();songMenu(e.clientX||q.left+20,e.clientY||q.top+20,a.s,b)};return b};
 HD.panel('albums','Albums',(body,tools)=>{const info=el('span','',tools,'m info'),order=el('select',null,tools,'right'),size=el('input',null,tools);order.setAttribute('aria-label','Order of the albums');for(const k in ALBUMSORTS)el('option',k,order).value=k;if(!ALBUMSORTS[UI.albums])UI.albums='A to Z';order.value=UI.albums;order.onchange=()=>{UI.albums=order.value;saveUI();paint()};
   size.type='range';size.min=90;size.max=230;size.value=UI.tile;fill(size);size.setAttribute('aria-label','Cover size');let all=[],w=130,across=1,ranks={};

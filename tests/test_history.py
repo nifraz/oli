@@ -40,7 +40,7 @@ def found(albums, singers, title, path):
     """The song that one play is matched to, or None."""
     songs, lost = history.match([(NOON, singers, title, path)], albums, "G:/Music")
     assert bool(songs) != bool(lost)
-    assert not lost or lost == [NOON]
+    assert not lost or lost == [(NOON, singers, title, path)]
     return next(iter(songs), None)
 
 
@@ -60,8 +60,7 @@ def test_local_time(tmp_path):
 
 
 @pytest.mark.parametrize("damage", [
-    {"start": b"\x09\0\0\0"}, {"cut": 1}, {"cut": 9}, {"end": b"\0more"}, {"end": b"\7\0"},
-    {"at": 315532800}, {"at": int(time.time()) + 2 * 86400}])
+    {"start": b"\x09\0\0\0"}, {"cut": 1}, {"cut": 9}, {"end": b"\0more"}, {"end": b"\7\0"}, {"at": 315532800}])
 def test_damaged(tmp_path, damage):
     at = damage.pop("at", NOON)
     with pytest.raises(ValueError):
@@ -111,7 +110,7 @@ def test_short_and_tamil_titles(here, played, same):
 
 def test_all_times_of_a_song():
     plays = [(NOON + 9, "Yuvan", "Fanaa", "C:\\x.flac"), (NOON, "Yuvan", "Fanaa", "D:\\y.flac"), (NOON + 1, "", "Unknown", "D:\\z.flac")]
-    assert history.match(plays, LIBRARY, "G:/Music") == ({"hk2": [NOON, NOON + 9]}, [NOON + 1])
+    assert history.match(plays, LIBRARY, "G:/Music") == ({"hk2": [NOON, NOON + 9]}, [plays[2]])
 
 
 def test_keep(tmp_path):
@@ -158,3 +157,22 @@ def test_song_loose_in_the_top_folder():
     loose = {"t": "", "s": [{"i": "l1", "f": "loose.flac", "t": "Kadhal", "a": ["Unni"]}]}
     assert found([loose, *LIBRARY], "", "x", "G:\\Music\\loose.flac") == "l1"
     assert found([loose, *LIBRARY], "Unni", "Kadhal", "E:\\Old\\1.mp3") == "l1"
+
+
+@pytest.mark.parametrize("wrong", [315532800, int(time.time()) + 2 * 86400])
+def test_one_impossible_time(tmp_path, wrong):
+    """From a day when the computer's clock was wrong. The other plays are still good."""
+    file = log(tmp_path / "a.dat", record(wrong, "a", "b", "c.flac"), record(NOON, "a", "x", "y.flac"))
+    assert history.read_log(file) == [(NOON, "a", "x", "y.flac")]
+
+
+@pytest.mark.parametrize("here,played", [("Paadu Paadu", "Appadipodu"), ("Vaanile", "Vennila"), ("Theme 11", "Theme 1"), ("Minnale", "Manila")])
+def test_other_songs_with_the_same_consonants(here, played):
+    library = [album("Tamil/X", "X", ("x", here, "Karthik"))]
+    assert found(library, "Karthik", played, "E:\\Old\\1.mp3") is None
+
+
+@pytest.mark.parametrize("here,played", [("Aayutha Kanave", "Aaytha Kanavae"), ("Munbe Vaa", "Munbae Vaa"), ("Kadhal Vandhale", "Kaadhal Vandhaale"), ("Poongatrile", "Poongaatrile (Sad)")])
+def test_other_spellings_still_match(here, played):
+    library = [album("Tamil/X", "X", ("x", here, "Karthik"))]
+    assert found(library, "Karthik", played, "E:\\Old\\1.mp3") == "x"

@@ -145,6 +145,14 @@ def test_heard(lib, played, monkeypatch):
     assert data(lib, "info")["heard"] == {pulveli: [NOON]}
 
 
+def test_lost_songs_are_counted_once_a_year(lib, tmp_path, monkeypatch):
+    """The same song that is not here, played again and again, is one song. The message at the end counts plays."""
+    file = log(tmp_path / "ActivityLog.dat", *[record(NOON + n * 86400, "Anu", title, f"C:\\{n}.flac") for n, title in enumerate(["Kanne Kalaimane", "Kannae Kalaimaane", "Kanne Kalaimane", "Third"])])
+    monkeypatch.setattr(history, "LOG", lambda: file)
+    done = build(lib, **quiet)
+    assert data(lib, "info")["lost"] == {"2026": 2} and done["lost"] == 4
+
+
 def test_heard_trouble(lib, played):
     build(lib, **quiet)
     before = data(lib, "info")

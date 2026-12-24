@@ -36,7 +36,7 @@ const UIKEY=/-preview\.html$/i.test(location.pathname)?'ui-preview':'ui';
 let UI;function readUI(fresh){const u=fresh?null:HD.store.get(UIKEY)??HD.store.get('ui'),ok=goodUI(u);UI={homed:true,cur:setting('start','home')==='home'?0:1,layouts:standard(),facets:['c','dec'],cols:[['al',22],['t',25],['a',24],['c',16],['y',6],['d',6],['r',10],['h',4]],sort:['al',1],tile:130};
   if(ok){UI.layouts=u.layouts;UI.cur=u.cur;UI.facets=strings(u.facets,UI.facets);if(some(u.cols,c=>some(c,()=>true)&&typeof c[0]==='string'&&share(c[1])))UI.cols=u.cols;if(some(u.sort,()=>true)&&typeof u.sort[0]==='string')UI.sort=[u.sort[0],u.sort[1]<0?-1:1];if(share(u.tile))UI.tile=u.tile;UI.albums=u.albums;
     /* layouts from before there was a Home get it once */
-    if(!u.homed){UI.layouts=[{...standard()[0],name:free('Home',u.layouts)},...u.layouts];UI.cur=u.cur+1}}}
+    if(!u.homed){UI.layouts=[{...standard()[0],name:free('Home',u.layouts)},...u.layouts];UI.cur=(u.layouts[u.cur]?u.cur:0)+1}}}
 readUI();
 let uiTimer;const flushUI=()=>{if(!uiTimer)return;clearTimeout(uiTimer);uiTimer=null;HD.store.put(UIKEY,UI)},saveUI=()=>{clearTimeout(uiTimer);uiTimer=setTimeout(flushUI,150)};addEventListener('pagehide',flushUI);
 

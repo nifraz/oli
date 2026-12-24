@@ -8,12 +8,15 @@ const allTimes=()=>known_??=(()=>{const m=new Map(),add=(i,t)=>{const l=m.get(i)
 HD.timesOf=i=>allTimes().get(i)||[];
 
 /* ---- what Home suggests ---- */
-/* pressings and copies of one film count as one: [the one with most songs, every one of them] */
-const works=()=>groupCache.works??=(()=>{const m=new Map();for(const a of HD.albums)if(!a.under){const k=HD.fold(a.t)+'|'+(a.y||'').slice(0,4),l=m.get(k);l?l.push(a):m.set(k,[a])}
-  return[...m.values()].map(l=>[l.reduce((p,q)=>q.s.length>p.s.length?q:p),l])})();
-/* albums of 4 songs or more: when one was last played, how many of its songs were, and how much it is liked */
-const lookBack=()=>works().filter(([al])=>al.s.length>=4).map(([al,all])=>{const had=new Set();let last=0,liked=0;
-  for(const a of all)for(const s of a.s){const t=HD.timesOf(s.i).at(-1);if(t){had.add(HD.fold(s.t));last=Math.max(last,t)}liked+=(fav.has(s.i)?2:0)+Math.max(0,(rate[s.i]||0)-3)}return{al,last,had:had.size,liked}});
+/* the film that more than half of an album's songs are surely from */
+const filmIn=a=>{const n=new Map();for(const s of a.s)if(s.sure&&s.film)n.set(s.film,(n.get(s.film)||0)+1);for(const[f,k]of n)if(k*2>a.s.length)return f};
+/* pressings and copies of one film count as one: [the one with most songs, every one of them]. They have the same film, or the same title and year */
+const works=()=>groupCache.works??=(()=>{const m=new Map();for(const a of HD.albums)if(!a.under){const keys=[filmIn(a),HD.fold(a.t)+'|'+(a.y||'').slice(0,4)].filter(Boolean),[l=[],other]=new Set(keys.map(k=>m.get(k)).filter(Boolean));l.push(a);
+      if(other){l.push(...other);for(const[k,x]of m)if(x===other)m.set(k,l)}for(const k of keys)m.set(k,l)}
+  return[...new Set(m.values())].map(l=>[l.reduce((p,q)=>q.s.length>p.s.length?q:p),l])})();
+/* albums of 4 songs or more, each in the pressing you know best: when one was last played, how many of its songs were, and how much it is liked */
+const lookBack=()=>works().filter(([al])=>al.s.length>=4).map(([al,all])=>{const had=new Set();let last=0,liked=0,most=0;
+  for(const a of all){let n=0;for(const s of a.s){const t=HD.timesOf(s.i).at(-1);if(t){n++;had.add(HD.fold(s.t));last=Math.max(last,t)}liked+=(fav.has(s.i)?2:0)+Math.max(0,(rate[s.i]||0)-3)}if(n>most&&a.s.length>=4){most=n;al=a}}return{al,last,had:had.size,liked}});
 HD.neglected=()=>{const now=HD.now()/1000;return lookBack().filter(x=>x.last&&(x.had>=3||x.liked)).map(x=>({...x,days:Math.floor((now-x.last)/86400)})).filter(x=>x.days>=60)
   .sort((p,q)=>(q.had+q.liked)*q.days-(p.had+p.liked)*p.days).slice(0,40).map(({al,days})=>({al,days}))};
 /* the composers you play most come up more often */
@@ -38,18 +41,21 @@ HD.draw=(items,n,seed)=>items.map((x,i)=>[luck(seed+'|'+(x.al?.p??i))**(1/(x.wei
 /* ---- the Home panel ---- */
 HD.panel('home','Home',body=>{const box=el('div',null,body),goOn=el('section',null,box),rest=el('div',null,box),turn={};let day='',allFilms=false,timer;box.id='home';goOn.dataset.r='continue';
   /* one click opens the songs in another tab, so it waits for a second one */
-  const tile=(al,par,second)=>{let wait;const open=()=>HD.only('al',al.p);albumTile(al,par,second).onclick=e=>{clearTimeout(wait);if(e.detail===2)HD.play(al.s,0);else if(e.detail)wait=setTimeout(open,260);else open()}};
-  const row=(key,title,tiles)=>{const s=el('section',null,rest),h=el('header',null,s);s.dataset.r=key;el('h3',title,h);const c=el('div',null,s,'covers');for(const[al,second]of tiles)tile(al,c,second);return h};
+  const tile=(al,par,second,name)=>{let wait;const open=()=>HD.only('al',al.p),b=albumTile(al,par,second,name);b.al=al;b.onclick=e=>{clearTimeout(wait);if(e.detail===2)HD.play(al.s,0);else if(e.detail)wait=setTimeout(()=>{open();late(al)},260);else open()}};
+  /* a slow second click still plays the album, not what is under the mouse by now */
+  const late=al=>{const f=e=>{if(e.detail!==2)return;e.stopImmediatePropagation();e.preventDefault();if(e.type==='click')HD.play(al.s,0)};for(const t of['click','dblclick']){addEventListener(t,f,true);setTimeout(()=>removeEventListener(t,f,true),400)}};
+  const row=(key,title,tiles)=>{const s=el('section',null,rest),h=el('header',null,s);s.dataset.r=key;el('h3',title,h);const c=el('div',null,s,'covers');for(const x of tiles)tile(x[0],c,...x.slice(1));return h};
   const some=(key,title,items,second)=>{if(!items.length)return;const from=(turn[key]||0)*6%items.length,all=HD.draw(items,items.length,day+key),h=row(key,title,[...all,...all].slice(from,from+Math.min(6,items.length)).map(x=>[x.al,second(x)]));
-    if(items.length>6)action(h,'others','shuf','Show others',()=>{turn[key]=(turn[key]||0)+1;paint();rest.querySelector('[data-r='+key+'] .others')?.focus({preventScroll:true})})};
-  const paintGoOn=()=>{goOn.hidden=!cur||!!cur.gone||sounding();goOn.replaceChildren();if(goOn.hidden)return;const a=A[live];el('h3','Continue',el('header',null,goOn));const d=el('div',null,goOn,'goon');HD.cover(cur.al,64,d);const t=el('div',null,d);
+    if(items.length>6)action(h,'others','shuf','Show others',()=>{turn[key]=(turn[key]||0)+1;paint()})};
+  let begun=false;const paintGoOn=()=>{begun||=want;goOn.hidden=begun||!cur||!!cur.gone;goOn.replaceChildren();if(goOn.hidden)return;const a=A[live];el('h3','Continue',el('header',null,goOn));const d=el('div',null,goOn,'goon');HD.cover(cur.al,64,d);const t=el('div',null,d);
     el('b',cur.t,t,'cut').title=cur.t;el('div',list(cur.a),t,'m cut');el('div',fmt(a.readyState?a.currentTime:a.at||0)+' of '+fmt(cur.d),t,'m');el('button','Play',d,'btn go').onclick=()=>HD.toggle()};
-  const paint=()=>{const y=box.scrollTop,now=HD.now(),{date,films}=HD.onThisDay();if(day!==isoDay(now)){day=isoDay(now);allFilms=false;for(const k in turn)delete turn[k]}rest.replaceChildren();paintGoOn();
+  const paint=()=>{const y=box.scrollTop,on=rest.contains(document.activeElement)?document.activeElement:null,part=on?.closest('section'),nth=part?[...part.querySelectorAll('.al')].indexOf(on):-1,now=HD.now(),{date,films}=HD.onThisDay();if(day!==isoDay(now)){day=isoDay(now);allFilms=false;for(const k in turn)delete turn[k]}rest.replaceChildren();paintGoOn();
     const said=date.toLocaleDateString('en-GB',{day:'numeric',month:'long'});
-    if(films.length){const h=row('day',(isoDay(date)===day?'On this day, ':'On ')+said,(allFilms?films:films.slice(0,8)).map(({al,years})=>[al,date.getFullYear()-years+', '+(years?many(years,'year')+' ago':'this year')]));if(films.length>8&&!allFilms)el('button','Show all '+films.length,h,'btn all').onclick=()=>{allFilms=true;paint()}}
+    if(films.length){const h=row('day',(isoDay(date)===day?'On this day, ':'On ')+said,(allFilms?films:films.slice(0,8)).map(({al,title,years})=>[al,date.getFullYear()-years+', '+(years?many(years,'year')+' ago':'this year'),title]));if(films.length>8&&!allFilms)el('button','Show all '+films.length,h,'btn all').onclick=()=>{allFilms=true;paint()}}
     some('old','Not played for a long time',HD.neglected(),x=>many(Math.round(x.days/30.44),'month'));
     some('new','Never played',HD.neverPlayed(),x=>[x.al.y,list(x.al.by)].filter(Boolean).join(' · '));
-    HD.paintYear?.(rest);if(!rest.children.length)el('p','Nothing to suggest yet. Albums of 4 songs or more show up here.',rest,'m');box.scrollTop=y};
+    HD.paintYear?.(rest);if(!rest.children.length)el('p','Nothing to suggest yet. Albums of 4 songs or more show up here.',rest,'m');box.scrollTop=y;
+    if(on){const s=[...rest.children].find(s=>s.dataset.r===part.dataset.r),all=[...s?.querySelectorAll('.al')||[]];(nth<0?s?.querySelector('button:not(.al)')||all[0]:all.find(b=>b.al===on.al)||all[Math.min(nth,all.length-1)]||box.querySelector('.al'))?.focus({preventScroll:true})}};
   box.onkeydown=e=>{const all=[...box.querySelectorAll('.al')],i=all.indexOf(document.activeElement);if(i<0||e.altKey||e.ctrlKey||!e.key.startsWith('Arrow'))return;e.preventDefault();e.stopPropagation();
     const r=all[i].getBoundingClientRect(),down=e.key==='ArrowDown',near=()=>all.map(b=>[b,b.getBoundingClientRect()]).filter(([,q])=>down?q.top>=r.bottom:q.bottom<=r.top).sort(([,p],[,q])=>(down?p.top-q.top:q.top-p.top)||Math.abs(p.left-r.left)-Math.abs(q.left-r.left))[0]?.[0];
     (e.key==='ArrowLeft'?all[i-1]:e.key==='ArrowRight'?all[i+1]:near())?.focus()};

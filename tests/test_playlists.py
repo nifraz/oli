@@ -382,7 +382,7 @@ def test_prototype_is_carried_over_once(library, open_page):
     for _ in range(2):
         assert page.js("HD.store.get('rate')") == {"a": 5, "b": 4}
         assert page.js("HD.store.get('plays')") == {"a": [5, 900], "c": [1, 5]}
-        assert page.text("#tabs [role=tab]") == ["Mine"] and page.js("HD.ui.grid()") == [["songs"]] and page.js("HD.query.sort") == ["t", -1]
+        assert page.text("#tabs [role=tab]") == ["Home", "Mine"] and page.js("HD.ui.grid()") == [["songs"]] and page.js("HD.query.sort") == ["t", -1]
         assert page.js("HD.store.get('eq')") == {"on": True, "name": "KZ", "bands": [1] * 15}
         assert page.js("document.documentElement.dataset.theme") == "light" and page.js(f"document.querySelector('{ROW}').offsetHeight") == 40
         page.reload()

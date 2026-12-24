@@ -171,7 +171,7 @@ def layout(page):
 @pytest.mark.parametrize("deleted", [False, True])
 def test_full_screen(page, deleted):
     if deleted:
-        page.js("HD.ui.remove(2)")
+        page.js("HD.ui.remove([...document.querySelectorAll('#tabs .tab')].findIndex(b => b.textContent === 'Now playing'))")
     was, stored = layout(page), page.js("HD.exportData().ui?.layouts.length")
     page.tap("#full")
     page.wait("!!document.fullscreenElement")

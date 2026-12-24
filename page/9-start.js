@@ -20,7 +20,7 @@ for(const[i,k]of[['bl','lyrics'],['bq','queue']]){const f=()=>$(i).setAttribute(
 
 /* ---- keys ---- */
 /* after a mouse click the keys belong to the player again, not to the button or slider that was clicked */
-addEventListener('click',e=>{const b=e.target.closest?.('button');if(e.detail&&b&&b===document.activeElement)b.blur()});
+addEventListener('click',e=>{const b=e.target.closest?.('button');if(e.detail&&b&&b===document.activeElement&&!b.closest('dialog'))b.blur()});
 for(const i of['seek','vol','fade']){const b=$(i);b.addEventListener('click',e=>e.detail&&b.blur());b.addEventListener('pointerup',()=>setTimeout(()=>b.blur()))} /* the timer is for a drag let go beside the slider */
 const jump=s=>{const a=A[live];if(cur&&a.duration)a.currentTime=Math.max(0,Math.min(a.duration-.05,a.currentTime+s))},louder=n=>{const v=$('vol');v.value=+v.value+n;v.oninput();v.onchange()};
 /* the mouse wheel over a bar: up is forward or louder. A notch is a step, and a touchpad's small movements add up to one */

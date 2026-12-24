@@ -25,14 +25,15 @@ def ids(title, *numbers):
 
 @pytest.fixture
 def at_home(open_page, tmp_path):
-    """at_home(albums, heard={}, films=[(album, date[, 1 if unsure])], fav, rate, lost) opens the page on 24 December 2026, with home=True on Home."""
+    """at_home(albums, heard={}, films=[(album or albums, date[, 1 if unsure])], fav, rate, lost) opens the page on 24 December 2026, with home=True on Home."""
     def start(albums, heard=None, films=(), fav=(), rate=None, now=NOW, lost=None, home=False, width=1400):
         html = made_up(tmp_path / f"lib{len(list(tmp_path.iterdir()))}", albums)
         info = {"heard": heard or {}, "lost": lost or {}, "films": {}, "songs": {}}
         for n, (title, date, *unsure) in enumerate(films):
-            info["films"][str(n)] = {"t": title, "y": int(date[:4]), "r": date}
+            names = [title] if isinstance(title, str) else title  # or several, each a title or a folder
+            info["films"][str(n)] = {"t": names[0], "y": int(date[:4]), "r": date}
             for a in albums:
-                if a["t"] == title:
+                if a["t"] in names or a["p"] in names:
                     info["songs"].update({s["i"]: [str(n), *unsure] for s in a["s"]})
         (html.parent / "_Player/info.js").write_text("window.INFO=" + json.dumps(info), "utf-8")
         page = open_page(html, home=home, width=width)

@@ -266,8 +266,8 @@ def test_continue(library, open_page):
     page.js("HD.play(HD.albums.find(a=>a.t==='Aasai').s,1);1")
     page.wait("!HD.audio.paused&&HD.audio.currentTime>.2")
     assert page.js("document.querySelector('#home [data-r=continue]').hidden")
-    page.js("HD.toggle();1")
-    page.wait("!document.querySelector('#home [data-r=continue]').hidden")
+    page.js("HD.toggle();new Promise(r=>setTimeout(r,200))")
+    assert page.js("document.querySelector('#home [data-r=continue]').hidden")  # not on each pause: it would move the covers
     page.reload()
     assert "Meenamma" in page.text("#home [data-r=continue]")[0] and " of 0:01" in page.text("#home [data-r=continue]")[0]
     page.click("#home [data-r=continue] .go")
@@ -292,3 +292,68 @@ def test_empty(at_home, width):
 def test_only_short_albums(at_home):
     page = at_home([album("Single", songs=1)], home=True)
     assert page.js(ROWS) == [] and "Nothing to suggest yet" in page.text("#home")[0]
+
+
+def test_continue_never_shows_while_a_song_starts(library, open_page):
+    page = open_page(library, home=True)
+    page.js("window.seen=0;new MutationObserver(()=>{if(!document.querySelector('#home [data-r=continue]').hidden)seen++}).observe(document.querySelector('#home'),{subtree:true,childList:true,attributes:true});"
+            "HD.play(HD.albums.find(a=>a.t==='Aasai').s,0);1")
+    page.wait("!HD.audio.paused&&HD.audio.currentTime>.2")
+    page.js("HD.step(1);1")
+    page.wait("!HD.audio.paused&&HD.audio.currentTime>.2")
+    assert page.js("seen") == 0
+
+
+@pytest.mark.parametrize("other", [("Kuruvi", "2021"), ("Kuruvee", "1987"), ("Kuruvee", "2021")])
+def test_pressings_with_another_year_or_spelling(at_home, other):
+    """The film says that they are one, when most songs of both are surely from it."""
+    title, year = other
+    albums = [album("Kuruvi", "1987", songs=6), album(title, year, folder="Tamil/Second")]
+    page = at_home(albums, films=[(["Kuruvi", "Tamil/Second"], "1987-05-01")], home=True)
+    assert page.js("HD.neverPlayed().map(x=>x.al.t)") == ["Kuruvi"]
+    page.js(f"HD.store.change('plays',()=>({{'Tamil/Second#1':[1,{ago(0)}]}}));1")
+    assert page.js("HD.neverPlayed().length") == 0
+
+
+def test_neglected_shows_the_pressing_that_was_played(at_home):
+    page = at_home([album("Kuruvi", "1987", songs=6), album("Kuruvi", "1987", folder="Tamil/Second")],
+                   heard=heard(100, *[f"Tamil/Second#{n}" for n in (1, 2, 3)]), home=True)
+    assert page.js("HD.neglected().map(x=>x.al.p)") == ["Tamil/Second"]
+
+
+def test_day_names_the_film_and_not_the_album(at_home):
+    page = at_home([album("Two Films, One Album")], films=[(["Deepavali", "Two Films, One Album"], "2007-12-24")], home=True)
+    assert tiles(page, "day") == ["Deepavali"]
+    assert "Two Films, One Album" in page.js("document.querySelector('#home [data-r=day] .t').title")
+
+
+def test_focus_stays_when_the_rows_change(at_home):
+    page = at_home(many(*[f"N{n}" for n in range(9)]), home=True)
+    page.js("document.querySelectorAll('#home .al')[2].focus();1")
+    title = "document.activeElement.querySelector?.('.t')?.textContent"
+    third, first = page.js(title), tiles(page, "new")[0]
+    page.js("HD.store.change('fav',()=>['x']);1")
+    assert page.js(title) == third
+    page.js(f"HD.store.change('plays',()=>({{{json.dumps(ids(third, 1)[0])}:[1,{ago(0)}]}}));1")  # it is no suggestion any more
+    assert page.js("document.activeElement===document.querySelectorAll('#home .al')[2]") and page.js(title) != third
+    page.js("document.querySelector('#home .others').focus();HD.store.change('fav',()=>[]);1")
+    assert page.js("document.activeElement.classList.contains('others')") and first
+
+
+def test_slow_double_click(at_home):
+    """The second click comes when the first one has already opened the songs. It must not play the row that is there now."""
+    page = at_home([album("Only", songs=30)], home=True, width=700)
+    x, y = page.at("#home .al")
+    for n in (1, 2):
+        for kind in ("mousePressed", "mouseReleased"):
+            page._mouse(kind, x, y, button="left", clickCount=n)
+        if n == 1:
+            page.wait("HD.ui.shown('songs')")
+    page.wait("HD.state.queue.length")
+    assert page.js("[HD.state.queue.length,HD.state.pos]") == [30, 0]
+
+
+def test_damaged_tab_number(at_home):
+    page = at_home([album("A")])
+    saved(page, [mine()], cur=7)
+    assert page.js(OPEN) == "Mine"
