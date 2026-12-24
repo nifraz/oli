@@ -151,3 +151,10 @@ def test_version_of_a_song():
     albums = [album("Anbe Sivam", "Anbe Sivam", ("o", "Ela Machi Machi", "Kamal"), ("r", "Ela Machi Machi (Reprise)", "Kamal"))]
     assert found(albums, "Kamal", "Ela Machi Machi (Reprise)", "C:\\Anbe Sivam\\x.flac") == "r"
     assert found(albums, "Kamal", "Ela Machi Machi", "C:\\Anbe Sivam\\x.flac") == "o"
+
+
+def test_song_loose_in_the_top_folder():
+    """The album of such songs has no folder."""
+    loose = {"t": "", "s": [{"i": "l1", "f": "loose.flac", "t": "Kadhal", "a": ["Unni"]}]}
+    assert found([loose, *LIBRARY], "", "x", "G:\\Music\\loose.flac") == "l1"
+    assert found([loose, *LIBRARY], "Unni", "Kadhal", "E:\\Old\\1.mp3") == "l1"

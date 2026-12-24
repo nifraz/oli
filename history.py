@@ -98,10 +98,11 @@ def match(plays, albums, root):
     """({song ID: times}, times without a song). By file, by title and film, or by title and singer."""
     files, titles, songs, lost = {}, {}, {}, []
     top = str(root).replace("\\", "/").rstrip("/").lower() + "/"
-    for album in sorted(albums, key=lambda a: a["p"]):
+    for album in sorted(albums, key=lambda a: a.get("p", "")):  # songs loose in the top folder have none
+        folder = album.get("p", "")
         for song in album["s"]:
-            files.setdefault(f"{album['p']}/{song['f']}".lower(), song["i"])
-            if not album["p"].startswith("_"):
+            files.setdefault(f"{folder}/{song['f']}".lstrip("/").lower(), song["i"])
+            if not folder.startswith("_"):
                 titles.setdefault(loose(song.get("t", "")), []).append(
                     (song["i"], loose(album.get("t", "")), {_plain(a) for a in song.get("a", ())}, _plain(song.get("t", ""))))
     for at, who, title, path in sorted(plays):
