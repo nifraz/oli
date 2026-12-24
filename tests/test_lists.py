@@ -60,6 +60,7 @@ def test_headings_fit_and_stand_over_their_column(page):
     got = look(page, f"seen('{SONGS} .hd button').map(b => [b.textContent, b.scrollWidth <= b.clientWidth, getComputedStyle(b).textAlign, !!b.querySelector('svg'), b.getAttribute('aria-label')])")
     assert all(x[1] for x in got), got
     assert {x[0]: x[2] for x in got}["Time"] == "right" and got[-1][3:] == [True, "Favourite"]
+    assert abs(look(page, f"box('{SONGS} .hd .icon svg').x - box('{SONGS} .tr .hrt').x")) <= 1.5
     for key in ("y", "d", "r", "h"):
         page.js(f"HD.sortBy('{key}')")
         assert look(page, f"seen('{SONGS} .hd .by').every(b => b.scrollWidth <= b.clientWidth)"), key
