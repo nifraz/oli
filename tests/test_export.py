@@ -24,7 +24,7 @@ def make(page, name, *titles):
 
 def menu(page, button, text, index=0):
     page.click(button, index)
-    page.js(f"[...document.querySelectorAll('#menu button')].find(b => b.textContent === {json.dumps(text)}).click()")
+    page.choose(text)
 
 
 def fill(page):

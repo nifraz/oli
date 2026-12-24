@@ -1,6 +1,6 @@
 let cur=null;
 /* a line of names that filter when clicked */
-const people=(names,kind,par,cls)=>{const d=el('div',null,par,cls);names.forEach((n,i)=>{if(i)d.append(' ');const w=el('span',null,d,'one');el('button',n,w,'nm').onclick=()=>HD.only(kind,n);if(i<names.length-1)w.append(',')});return d};
+const people=(names,kind,par,cls)=>{const d=el('div',null,par,cls);names.forEach((n,i)=>{if(i)d.append(' ');const w=el('span',null,d,'one');const b=el('button',n,w,'nm');b.onclick=()=>HD.only(kind,n);b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();nameMenu(...where(e,b),kind,toKey(kind,n),b)};if(i<names.length-1)w.append(',')});return d};
 const count=n=>n.toLocaleString('en'),rowH=()=>setting('row',28);
 
 /* ---- filter ---- */
@@ -8,17 +8,17 @@ const openedFolders=new Set();
 HD.panel('filter','Filter',(body,tools)=>{let parts=[];const words={},add=action(tools,'right addfilter','plus','Add another filter list');
   add.onclick=()=>menuUnder(add,Object.keys(FILTERS).filter(k=>known(k)&&!UI.facets.includes(k)).map(k=>({t:FILTERS[k].name,f:()=>change(()=>UI.facets.push(k))})));
   const change=f=>{f();saveUI();build();requery()};
-  const line=(k,o)=>{const now=HD.query.pick[k],on=o.key==null?!now:now?.has(o.key),r=el('div',null,null,'fr'+(on?' on':'')+(o.key==null?' all':''));
+  const line=(k,o)=>{const now=HD.query.pick[k],no=HD.query.not[k],on=o.key==null?!now&&!no:now?.has(o.key),r=el('div',null,null,'fr'+(on?' on':'')+(o.key==null?' all':no?.has(o.key)?' out':''));
     if(k==='folder'&&o.key!=null){r.style.paddingLeft=6+o.depth*14+'px';if(o.kids){const open=openedFolders.has(o.key);put(el('button',null,r,'ic tog'),open?'down':'right',(open?'Close ':'Open ')+o.name).onclick=e=>{e.stopPropagation();open?openedFolders.delete(o.key):openedFolders.add(o.key);paint()}}else el('span',null,r,'nil')}
     if(o.key!=null&&o.of)r.style.setProperty('--n',+(o.n/o.of).toFixed(4));
-    const b=el('button',o.name,r,'cut');b.setAttribute('aria-pressed',!!on);b.title=o.name+(o.key==null?'':'\nCtrl+click to choose several');el('span',count(o.n),r,'m num');r.onclick=e=>HD.setPick(k,o.key,e.ctrlKey);if(k==='folder'&&o.key!=null)r.oncontextmenu=e=>{e.preventDefault();const q=r.getBoundingClientRect();HD.menu(e.clientX||q.left+20,e.clientY||q.bottom,folderItems(o.key).slice(1),b)};return r};
+    const b=el('button',o.name,r,'cut');b.setAttribute('aria-pressed',!!on);b.title=o.name+(o.key==null?'':'\nCtrl+click to choose several');el('span',count(o.n),r,'m num');r.onclick=e=>HD.setPick(k,o.key,e.ctrlKey);r.oncontextmenu=e=>{e.preventDefault();nameMenu(...where(e,r),k,o.key,b,true)};return r};
   const build=()=>{body.replaceChildren();parts=[];UI.facets.forEach((k,i)=>{const d=el('div',null,null,'sec'),what=FILTERS[k].name.toLowerCase(),bar=el('div',null,d),s=el('select',null,bar);s.setAttribute('aria-label','Filter by');for(const x in FILTERS)if(known(x)&&(x===k||!UI.facets.includes(x)))el('option',FILTERS[x].name,s).value=x;s.value=k;
-      s.onchange=()=>change(()=>{delete HD.query.pick[k];UI.facets[i]=s.value});
+      s.onchange=()=>change(()=>{delete HD.query.pick[k];delete HD.query.not[k];UI.facets[i]=s.value});
       const p={k,d,get w(){return tall(k)},set w(v){UI.tall[k]=v}},input=el('input',null,bar),search=on=>{input.hidden=!on;s.hidden=on;look.setAttribute('aria-pressed',on);if(on)input.focus();else{input.value=words[k]='';fillList(p);look.focus({preventScroll:true})}};input.type='text';input.placeholder='Find: '+what;input.setAttribute('aria-label',input.placeholder);
       if(k!=='folder'){const o=el('button',null,bar,'ic order');const own=k==='rate'?'Highest first':FILTERS[k].order?'Newest first':'A to Z';p.look=()=>{const most=(UI.by[k]==='other')===!!FILTERS[k].order;put(o,most?'most':'az',most?'Most songs first. Click for: '+own:own+'. Click for: Most songs first')};o.onclick=()=>{UI.by[k]=UI.by[k]==='other'?null:'other';saveUI();p.look();fillList(p)};p.look()}
       const look=put(el('button',null,bar,'ic find'),'find','Find in this list');look.onclick=()=>search(input.hidden);
       input.oninput=()=>{words[k]=input.value;fillList(p);p.L.sc.scrollTop=0};input.onkeydown=e=>{if(e.key==='Escape')search(false);else if(e.key==='Enter'){const o=p.shown[0];if(o&&HD.fold(input.value))HD.setPick(k,o.key)}else return;e.preventDefault();e.stopPropagation()};
-      if(UI.facets.length>1)put(el('button',null,bar,'ic rm'),'x','Remove this list').onclick=()=>change(()=>{delete HD.query.pick[k];UI.facets.splice(i,1)});
+      if(UI.facets.length>1)put(el('button',null,bar,'ic rm'),'x','Remove this list').onclick=()=>change(()=>{delete HD.query.pick[k];delete HD.query.not[k];UI.facets.splice(i,1)});
       input.value=words[k]||'';input.hidden=!input.value;s.hidden=!input.hidden;look.setAttribute('aria-pressed',s.hidden);
       p.L=HD.rows(d,rowH,o=>line(k,o));p.none=el('p','No '+what+' matches.',d,'none');const up=parts.at(-1);if(up)body.append(gap('y',up,p,'w',up.d,d,measure));body.append(d);d.style.flexGrow=p.w;parts.push(p)})};
   /* each list may grow until it shows all it has. A new list starts as tall as the others are on average */
@@ -41,21 +41,32 @@ function dragRow(e,sc,L,i,drop){if(e.button||e.target.closest('button'))return;c
   const move=v=>{if(!on){if(Math.abs(v.clientY-y)<6)return;on=true;sc.setPointerCapture(e.pointerId);document.body.classList.add('moving')}clearInterval(timer);const b=sc.getBoundingClientRect(),by=v.clientY<b.top+24?-14:v.clientY>b.bottom-24?14:0;if(by)timer=setInterval(()=>{sc.scrollTop+=by;look(v)},30);look(v)};
   const end=v=>{for(const[t,f]of all)removeEventListener(t,f,true);clearInterval(timer);clear();document.body.classList.remove('moving');if(on&&v.type==='pointerup'&&to!==i)drop(i,to)},key=v=>{if(v.key==='Escape')end(v)},all=[['pointermove',move],['pointerup',end],['pointercancel',end],['keydown',key]];for(const[t,f]of all)addEventListener(t,f,true)}
 
-/* ---- menus for songs ---- */
-const others=(ss,from,x,y)=>HD.menu(x,y,[{t:'New playlist…',f:()=>newList(ss)},...HD.store.get('lists',[]).map(l=>({t:l.name,f:()=>{HD.addToList(l.name,ss);HD.say('Added to '+l.name+': '+what(ss))}}))],from);
+/* ---- menus for songs and names ---- */
+/* where a menu opens: at the pointer, or under the thing when a key opened it */
+const where=(e,b)=>{const r=b.getBoundingClientRect();return[e.clientX||r.left+20,e.clientY||r.bottom]};
+const playlistItems=ss=>()=>[{t:'New playlist…',i:'plus',f:()=>newList(ss)},null,...HD.store.get('lists',[]).map(l=>({t:l.name,f:()=>{HD.addToList(l.name,ss);HD.say('Added to '+l.name+': '+what(ss))}}))];
 const what=ss=>ss.length===1?ss[0].t:many(ss.length,'song');
-/* "more" goes between the playing part and the names */
 /* a page can't start the computer's file manager. It can show the folder in a new tab, or copy its path to paste there */
 const folderURL=p=>new URL((p?enc(p):'.')+'/',location.href).href,folderPath=p=>{const u=decodeURIComponent(folderURL(p)).slice(0,-1).replace(/^file:/,'');return/^\/\/\/[A-Za-z]:/.test(u)?u.slice(3).replaceAll('/','\\'):u.startsWith('///')?u.slice(2):u.replaceAll('/','\\')};
 const copy=async(text,done)=>{try{await navigator.clipboard.writeText(text);HD.say(done)}catch(e){HD.ask('The browser would not copy this. Press Ctrl+C.',text)}};
 const folderItems=p=>p==null?[]:[null,{t:'Open folder',f:()=>open(folderURL(p),'_blank','noopener')},{t:'Copy folder path',f:()=>copy(folderPath(p),'Copied: '+folderPath(p))}];
 const filePath=s=>{const f=folderPath(s.al.p);return f+(f.includes('\\')?'\\':'/')+s.f},fileItem=ss=>{const paths=ss.map(filePath);return{t:ss.length>1?'Copy '+ss.length+' file paths':'Copy file path',f:()=>copy(paths.join('\r\n'),paths.length>1?'Copied '+many(paths.length,'file path'):'Copied: '+paths[0])}};
-function songMenu(x,y,all,from,play,more=[]){const ss=all.filter(s=>!s.gone),s=ss[0];if(!s){if(more.length)HD.menu(x,y,more,from);return}const loved=ss.every(s=>fav.has(s.i)),one=(k,label,names,n)=>[...new Set(names)].slice(0,n).map(v=>({t:label+': '+(k==='al'?s.al.t:v),f:()=>HD.only(k,v)}));
-  HD.menu(x,y,[{t:ss.length>1?'Play '+many(ss.length,'song'):'Play',f:play||(()=>HD.play(ss,0))},{t:'Play next',f:()=>{HD.playNext(ss);HD.say('Plays next: '+what(ss))}},{t:'Add to the queue',f:()=>{HD.addToQueue(ss);HD.say('Added to the queue: '+what(ss))}},{t:'Add to a playlist…',f:()=>others(ss,from,x,y)},...ss.length===1?[{t:'Start a mix',f:()=>HD.startMix(s)},{t:'Journey from here…',f:()=>HD.openJourney(s)},{t:'Hand over to a DJ…',f:()=>HD.openDJs(s)},...s===cur?[{t:'Bookmark this moment',f:HD.markNow}]:[]]:[],...more,null,
-    ...[5,4,3,2,1].map(n=>({t:'★'.repeat(n),f:()=>HD.rate(ss,n)})),{t:'Clear rating',f:()=>HD.rate(ss,0)},{t:loved?'Remove from favourites':'Add to favourites',f:()=>HD.love(ss,!loved)},null,
-    ...one('al','Album',[s.al.p],1),...one('c','Composer',s.c,2),...one('a','Singer',s.a,4),...ss.every(q=>q.al===s.al)?folderItems(s.al.p):[null],fileItem(ss)],from)}
+/* what can be left out of the menu of a song, in Settings */
+const menuOff=()=>{const o=setting('menuoff',[]);return Array.isArray(o)?o:[]};
+const MENUPARTS={list:'Add to a playlist',mix:'Start a mix',journey:'Journey from here…',dj:'Hand over to a DJ…',go:'Go to',file:'File and folder'};
+const queueUp=ss=>{HD.addToQueue(ss);HD.say('Added to the queue: '+what(ss))},playAfter=ss=>{HD.playNext(ss);HD.say('Plays next: '+what(ss))};
+/* "more" goes between the playing part and the names. "play" is for a list that goes on after the song */
+function songMenu(x,y,all,from,play,more=[],word='Play'){const ss=all.filter(s=>!s.gone),s=ss[0];if(!s){if(more.length)HD.menu(x,y,more,from);return}const n=ss.length,off=new Set(menuOff()),part=(k,i)=>off.has(k)?[]:[{t:MENUPARTS[k],...i}];
+  const names=()=>[['al','Album',[s.al.p],1],['c','Composer',s.c,2],['a','Singer',s.a,4]].flatMap(([k,label,names,n])=>[...new Set(names)].slice(0,n).map(v=>({t:label+': '+(k==='al'?s.al.t:v),f:()=>HD.only(k,v)})));
+  HD.menu(x,y,[...n>1?[{head:many(n,'song')}]:[],{strip:[['play',word,n>1?'Play '+many(n,'song'):word,play||(()=>HD.play(ss,0))],['after','Play next','Play next',()=>playAfter(ss)],['queue','Queue','Add to the queue',()=>queueUp(ss)]]},{stars:ss},null,
+    ...part('list',{i:'tolist',sub:playlistItems(ss)}),...n===1?[...part('mix',{i:'shuf',f:()=>HD.startMix(s)}),...part('journey',{i:'goto',f:()=>HD.openJourney(s)}),...part('dj',{i:'mic',f:()=>HD.openDJs(s)}),...s===cur?[{t:'Bookmark this moment',i:'edit',key:keyName(HD.KEYS.mark),f:HD.markNow}]:[]]:[],...more,null,
+    ...part('go',{i:'find',sub:names}),...part('file',{i:'folder',sub:()=>[...ss.every(q=>q.al===s.al)?folderItems(s.al.p).slice(1):[],fileItem(ss)]}),null,{t:'Change this menu…',i:'gear',f:()=>HD.settings('menus')}],from)}
+/* a composer, a year, a folder: anything the filters know. "here" counts only what the other filters leave, as the list does */
+function nameMenu(x,y,k,key,from,here){const v=here&&HD.view,ss=(key==null?v.map(r=>r.s):here?ordered().map(r=>r.s).filter(s=>passes(s,k)&&keysOf(s,k).includes(key)):HD.songs.filter(s=>keysOf(s,k).includes(key)).sort(inOrder)).filter(s=>!s.gone),name=key==null?'All':nameOf(k,key),out=HD.query.not[k]?.has(key);
+  HD.menu(x,y,[{head:name+' · '+many(ss.length,'song')},...ss.length?[{strip:[['play','Play','Play '+many(ss.length,'song'),()=>{setMode('');HD.play(ss,0)}],['shuf','Shuffle','Shuffle',()=>{setMode('songs');HD.play(ss,Math.floor(Math.random()*ss.length))}],['queue','Queue','Add to the queue',()=>queueUp(ss)]]},null,{t:'Add to a playlist',i:'tolist',sub:playlistItems(ss)}]:[],
+    ...key==null?[]:[null,{t:'Only '+name,i:'only',f:()=>HD.setOnly(k,key)},{t:(out?'Bring back ':'Leave out ')+name,i:'out',f:()=>HD.leaveOut(k,key)},null,...k!=='al'&&k!=='rate'?[{t:'Playlist that fills itself…',i:'rules',f:()=>editRule(null,{f:k,op:'is',v:k==='folder'?key:name},name)}]:[],...k==='folder'?folderItems(key).slice(1):[],{t:'Copy the name',i:'copy',f:()=>copy(name,'Copied: '+name)}]],from)}
 /* for a button that adds songs */
-HD.addMenu=(b,ss)=>menuUnder(b,[{t:'Play next',f:()=>{HD.playNext(ss);HD.say('Plays next: '+what(ss))}},{t:'Add to the queue',f:()=>{HD.addToQueue(ss);HD.say('Added to the queue: '+what(ss))}},{t:'Add to a playlist…',f:()=>{const r=b.getBoundingClientRect();others(ss,b,r.left,r.bottom+3)}}]);
+HD.addMenu=(b,ss)=>menuUnder(b,[{t:'Play next',i:'after',f:()=>playAfter(ss)},{t:'Add to the queue',i:'queue',f:()=>queueUp(ss)},{t:'Add to a playlist',i:'tolist',sub:playlistItems(ss)}]);
 const present=()=>HD.view.map(r=>r.s).filter(s=>!s.gone);
 
 /* ---- songs ---- */
@@ -68,7 +79,7 @@ const SNUG={y:3.2,d:3.3,r:4.6,h:1.9,pl:4,n:5,ad:6.2,last:7};
 const cols=()=>{const few=narrow.matches?UI.cols.filter(c=>['t','a','d','r'].includes(c[0])):[];return few.length?few:UI.cols};
 const goodCols=()=>{const had=new Set();UI.cols=UI.cols.filter(([k])=>COLUMNS[k]&&!had.has(k)&&had.add(k));if(!UI.cols.length)UI.cols=[['t',25],['a',24]];if(!COLUMNS[UI.sort[0]])UI.sort=['al',1]};goodCols();
 HD.panel('songs','Songs',(body,tools)=>{goodCols();const info=el('span','',tools,'m cut info'),off=[],act=(n,label,c,f)=>{const b=action(tools,c,n,label,()=>f(b,present()));off.push(b)};
-  act('play','Play these songs','play',(b,ss)=>{setMode('');if(ss.length)HD.play(ss,0)});act('shuf','Shuffle these songs','shuffle',(b,ss)=>{setMode('songs');if(ss.length)HD.play(ss,Math.floor(Math.random()*ss.length))});act('plus','Add these songs','add',(b,ss)=>ss.length&&HD.addMenu(b,ss));
+  act('play','Play these songs','play',(b,ss)=>{setMode('');if(ss.length)HD.play(ss,0)});act('shuf','Shuffle these songs','shuffle',(b,ss)=>{setMode('songs');if(ss.length)HD.play(ss,Math.floor(Math.random()*ss.length))});act('plus','Add these songs','add',(b,ss)=>ss.length&&HD.addMenu(b,ss));action(tools,'spot','spot','Show the song that plays (J)',()=>HD.spot());
   el('span',null,tools,'split');const cb=action(tools,'columns','cols','Choose the columns'),chips=el('div',null,body),hd=el('div',null,body,'hd');chips.id='chips';
   const grid=()=>cols().map(c=>SNUG[c[0]]?'minmax(0,'+(c[2]>0?c[2]:SNUG[c[0]])+'em)':'minmax(28px,'+c[1]+'fr)').join(' '),known=k=>(k!=='dir'&&k!=='act')||hasFilms;
   const redo=()=>{saveUI();head();L.redraw()},toggles=()=>Object.keys(COLUMNS).filter(known).map(k=>({t:COLUMNS[k].name,on:UI.cols.some(c=>c[0]===k),f:()=>{const i=UI.cols.findIndex(c=>c[0]===k);if(i<0)UI.cols.push([k,10]);else if(UI.cols.length>1)UI.cols.splice(i,1);else HD.say('The last column has to stay.');redo()}}));
@@ -86,9 +97,9 @@ HD.panel('songs','Songs',(body,tools)=>{goodCols();const info=el('span','',tools
         const flex=UI.cols.map((c,j)=>[c,wide[j]]).filter(([c])=>!SNUG[c[0]]),k=flex.reduce((s,[c])=>s+c[1],0)/flex.reduce((s,[,w])=>s+w,0);for(const[c,w]of flex)c[1]=w*k;const give=(c,w)=>SNUG[c[0]]?c[2]=w/em:c[1]=w*k;
         g.onpointermove=v=>{const w=Math.max(.08*px,Math.min(.92*px,wide[i]+v.clientX-o));give(c,w);give(n,px-w);const t=hd.style.gridTemplateColumns=grid();L.each(r=>r.style.gridTemplateColumns=t)};g.onpointerup=g.onpointercancel=()=>{g.onpointermove=null;saveUI()}}}})};
   const paintRow=(e,r,i)=>{e.classList.toggle('sel',sel.has(r.n));e.setAttribute('aria-selected',sel.has(r.n));e.classList.toggle('now',r.s===cur);beats(e,r.s===cur);e.classList.toggle('bad',bad.has(r.s.i))};
-  const L=HD.rows(body,rowH,(r,i)=>{const s=r.s,e=el('div',null,null,'tr'+(i%2?' odd':'')+(s.gone?' gone':''));e.style.gridTemplateColumns=grid();e.setAttribute('role','option');e.at=i;
+  const L=HD.rows(body,rowH,(r,i)=>{const s=r.s,e=el('div',null,null,'tr'+(i%2?' odd':'')+(s.gone?' gone':''));e.style.gridTemplateColumns=grid();e.setAttribute('role','option');e.at=i;e.song=s;
     for(const[k]of cols()){const d=el('div',null,e);d.dataset.c=k;if(k==='r'||k==='h'){if(!s.gone)k==='r'?stars(s,d):heart(s,d);continue}const v=String(COLUMNS[k].of(r));if(k==='al'){d.className='ta';HD.cover(s.al,Math.min(34,rowH()-4),d);el('span',v,d,'cut').title=v}else{d.textContent=v;d.className='cut'+(COLUMNS[k].right?' r num':'');d.title=k==='t'&&s.gone?v+' (no longer in the library)':v}}
-    e.onpointerdown=v=>{if(v.target.closest('button'))return;if(!(v.button===2&&sel.has(r.n)))pick(i,v.shiftKey,v.ctrlKey||v.metaKey,true);if(HD.query.source.kind==='list')dragRow(v,L.sc,L,i,(a,b)=>{if(ownOrder())moveTo(a,b)})};e.ondblclick=v=>v.target.closest('button')||playRows(i);e.oncontextmenu=v=>{v.preventDefault();rowMenu(v.clientX,v.clientY)};paintRow(e,r);return e});
+    e.onpointerdown=v=>{if(v.target.closest('button'))return;if(!(v.button===2&&sel.has(r.n)))pick(i,v.shiftKey,v.ctrlKey||v.metaKey,true);if(HD.query.source.kind==='list')dragRow(v,L.sc,L,i,(a,b)=>{if(ownOrder())moveTo(a,b)})};e.ondblclick=v=>v.target.closest('button')||playRows(i);e.oncontextmenu=v=>{v.preventDefault();if(!sel.has(r.n))pick(i,false,false,true);rowMenu(v.clientX,v.clientY)};paintRow(e,r);return e});
   L.sc.tabIndex=0;L.sc.setAttribute('role','listbox');L.sc.setAttribute('aria-label','Songs');L.sc.setAttribute('aria-multiselectable',true);
   const marks=()=>L.each(paintRow);
   const pick=(i,shift,ctrl,mouse)=>{const v=HD.view,r=v[i];if(!r)return;if(shift&&anchor>=0){sel.clear();for(let j=Math.min(anchor,i);j<=Math.max(anchor,i);j++)if(v[j])sel.add(v[j].n)}else{if(ctrl)sel.has(r.n)?sel.delete(r.n):sel.add(r.n);else{sel.clear();sel.add(r.n)}anchor=i}at=i;if(!mouse)L.show(i);marks();HD.about(r.s)};
@@ -97,24 +108,27 @@ HD.panel('songs','Songs',(body,tools)=>{goodCols();const info=el('span','',tools
     if(e.altKey){if(!moveRow(e.key))return}else if(to!=null)pick(Math.max(0,Math.min(n-1,to)),e.shiftKey);else if(e.key==='Enter')playRows(at);else if(e.key.toLowerCase()==='a'&&e.ctrlKey){for(const r of HD.view)sel.add(r.n);marks()}
     else if(/^[0-5]$/.test(e.key)&&!e.ctrlKey&&sel.size)HD.rate(HD.selected().map(r=>r.s).filter(s=>!s.gone),+e.key);else if(e.key==='Delete'&&sel.size)dropRows(HD.selected());else if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey){const r=(L.row(at)||L.sc).getBoundingClientRect();rowMenu(r.left+60,r.top+20)}else return;e.preventDefault();e.stopPropagation()};
   const none=nothing(body);let was;
-  const paint=()=>{const v=HD.view,q=HD.query,key=JSON.stringify([q.source,q.words,q.sort,Object.entries(q.pick).map(([k,x])=>[k,...x])]),same=key===was;was=key;
+  const paint=()=>{const v=HD.view,q=HD.query,key=JSON.stringify([q.source,q.words,q.sort,...[q.pick,q.not].map(o=>Object.entries(o).map(([k,x])=>[k,...x]))]),same=key===was;was=key;
     if(!same){const here=new Set(v.map(r=>r.n));for(const n of sel)if(!here.has(n))sel.delete(n);anchor=at=v.findIndex(r=>sel.has(r.n))}
     head();hd.hidden=L.sc.hidden=!v.length;v.length?none.say():none.say(...emptyState());L.set(v,same);const some=v.some(r=>!r.s.gone);for(const b of off)b.disabled=!some;info.textContent=v.length?many(v.length,'song')+' · '+long(sum(v.map(r=>r.s))):'No songs';
-    chips.replaceChildren();sourceChip(chips);for(const k in q.pick)for(const key of q.pick[k]){const b=el('button',FILTERS[k].name+': '+nameOf(k,key),chips,'chip');b.append(ic('x'));b.title='Remove this filter';b.onclick=()=>HD.setPick(k,key,true)}};
-  songList={L,marks};return{paint}});
+    chips.replaceChildren();sourceChip(chips);for(const k in q.pick)for(const key of q.pick[k]){const b=el('button',FILTERS[k].name+': '+nameOf(k,key),chips,'chip');b.append(ic('x'));b.title='Remove this filter';b.onclick=()=>HD.setPick(k,key,true)}for(const k in q.not)for(const key of q.not[k]){const b=el('button',FILTERS[k].name+': not '+nameOf(k,key),chips,'chip');b.append(ic('x'));b.title='Bring it back';b.onclick=()=>HD.leaveOut(k,key)}};
+  songList={L,marks,pick};return{paint}});
+/* back to the song that plays, in the list it is in now or else among all songs */
+HD.spot=()=>{if(!cur||cur.gone)return HD.say('Play a song first.');need('songs');const find=()=>HD.view.findIndex(r=>r.s===cur);let i=find();if(i<0){HD.setSource({kind:'library'});i=find()}if(i<0)return HD.say('This song is in a folder that is not shown now.');
+  const{L}=songList;L.show(i,true);const r=L.row(i);if(!r)return;r.classList.remove('ring');r.offsetWidth;r.classList.add('ring');setTimeout(()=>r.classList.remove('ring'),1600)};
 /* what a playlist adds to the Songs panel */
 const inList=()=>HD.query.source.kind==='list';
-const ownOrder=()=>{if(inList()&&!HD.query.sort&&!found&&!Object.keys(HD.query.pick).length)return true;if(inList())HD.say("To move songs, go back to the playlist's own order: click the sorted column until its arrow is gone, and remove any filter or search.");return false};
+const ownOrder=()=>{if(inList()&&!HD.query.sort&&!found&&!filtered())return true;if(inList())HD.say("To move songs, go back to the playlist's own order: click the sorted column until its arrow is gone, and remove any filter or search.");return false};
 function moveTo(from,to){if(to<0||to>=HD.view.length)return;sel.clear();sel.add(to);anchor=at=to;HD.moveInList(HD.query.source.name,from,to);songList.L.show(to)}
 function moveRow(key){const d={ArrowUp:-1,ArrowDown:1}[key];if(!d||!inList())return false;if(at>=0&&ownOrder())moveTo(at,at+d);return true}
 function dropRows(rs){if(!inList()||!rs.length)return;const{name}=HD.query.source,old=HD.store.get('lists',[]).find(l=>l.name===name).songs;sel.clear();HD.removeFromList(name,rs.map(r=>r.n));HD.say('Removed '+what(rs.map(r=>r.s))+' from '+name+'.',()=>editList(name,l=>({...l,songs:old})))}
-const listItems=rs=>!inList()?[]:[...rs.length===1?[{t:'Move up',f:()=>moveRow('ArrowUp')},{t:'Move down',f:()=>moveRow('ArrowDown')}]:[],{t:'Remove from this playlist',f:()=>dropRows(rs)}];
+const listItems=rs=>!inList()?[]:[...rs.length===1?[{t:'Move up',i:'up',f:()=>moveRow('ArrowUp')},{t:'Move down',i:'down',f:()=>moveRow('ArrowDown')}]:[],{t:'Remove from this playlist',i:'x',key:'Delete',f:()=>dropRows(rs)}];
 function sourceChip(par){const{kind,name}=HD.query.source;if(kind==='library')return;const b=el('button',({smart:'Smart list: ',rule:'Rules: '}[kind]||'Playlist: ')+name,par,'chip src');b.append(ic('x'));b.title='Back to all songs';b.onclick=()=>HD.setSource({kind:'library'})}
 /* icon, text and buttons for the Songs and Albums panels when nothing is left */
 const allSongs=['Show all songs',()=>HD.setSource({kind:'library'})];
-function emptyState(){const q=HD.query,{kind,name}=q.source,words=HD.fold(q.words)&&q.words.trim(),picks=Object.keys(q.pick).length;
+function emptyState(){const q=HD.query,{kind,name}=q.source,words=HD.fold(q.words)&&q.words.trim(),picks=filtered();
   if(rows().length){const t=words?'Nothing matches “'+words+'”'+(picks?' with these filters.':'.'):picks>1?'No song here matches all of these filters.':'No song here matches this filter.';
-    return['find',t,...words?[['Clear the search',()=>HD.setWords('')]]:[],...picks?[['Clear the filters',()=>{q.pick={};requery()}]]:[]]}
+    return['find',t,...words?[['Clear the search',()=>HD.setWords('')]]:[],...picks?[['Clear the filters',()=>{q.pick={};q.not={};requery()}]]:[]]}
   if(kind==='library')return['note','There are no songs here. Run build_player.py to read your music folder.'];
   if(kind==='rule')return['rules',noMatch(name),['Edit the rules',()=>editRule(rules().find(r=>r.name===name))],allSongs];
   if(kind==='list')return['note','This playlist is empty. Right-click songs to add them.',allSongs];
@@ -123,7 +137,7 @@ function emptyState(){const q=HD.query,{kind,name}=q.source,words=HD.fold(q.word
 /* ---- albums ---- */
 const byName=(p,q)=>compare(p.t,q.t)||compare(p.p,q.p),ALBUMSORTS={'A to Z':byName,'Newest first':(p,q)=>(q.y||0)-(p.y||0)||byName(p,q),'Oldest first':(p,q)=>(p.y||9999)-(q.y||9999)||byName(p,q),'Recently added':(p,q)=>(q.m||0)-(p.m||0)||byName(p,q)};
 /* a cover with two lines. What a click does is up to the panel */
-const albumTile=(a,par,second,name=a.t)=>{const b=el('button',null,par,'al');b.title='Click for its songs, double-click to play';HD.cover(a,0,b);el('div',name,b,'t cut').title=name===a.t?name:name+', on the album '+a.t;el('div',second,b,'m cut');
+const albumTile=(a,par,second,name=a.t)=>{const b=el('button',null,par,'al');b.album=a;b.title='Click for its songs, double-click to play';HD.cover(a,0,b);el('div',name,b,'t cut').title=name===a.t?name:name+', on the album '+a.t;el('div',second,b,'m cut');
   b.oncontextmenu=e=>{e.preventDefault();const q=b.getBoundingClientRect();songMenu(e.clientX||q.left+20,e.clientY||q.top+20,a.s,b)};return b};
 HD.panel('albums','Albums',(body,tools)=>{const info=el('span','',tools,'m info'),order=el('select',null,tools,'right'),size=el('input',null,tools);order.setAttribute('aria-label','Order of the albums');for(const k in ALBUMSORTS)el('option',k,order).value=k;if(!ALBUMSORTS[UI.albums])UI.albums='A to Z';order.value=UI.albums;order.onchange=()=>{UI.albums=order.value;saveUI();paint()};
   size.type='range';size.min=90;size.max=230;size.dataset.notch=10;size.value=UI.tile;fill(size);size.setAttribute('aria-label','Cover size');let all=[],w=130,across=1,ranks={};
@@ -164,7 +178,7 @@ HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tab
   /* after the first click the rows may have moved, so a double click plays the song that was clicked first */
   d.addEventListener('click',e=>{if(e.detail!==2||!last||Date.now()-last[1]>600)return;e.stopPropagation();e.preventDefault();const q=last[0];last=null;HD.play(q.al.s,q.al.s.indexOf(q))},true);
   return{paint(){const s=shownSong,same=parts&&s?.al&&parts.s.al===s.al,y=same?d.scrollTop:0,on=same&&parts.extra.contains(document.activeElement)?[...parts.extra.querySelectorAll('button')].indexOf(document.activeElement):-1;if(!same)open=false;parts=null;d.replaceChildren();if(!s){nothing(d).say('details','Click a song to see its details.');return}const w=el('div',null,d,'w'),a=s.al;let cover=null;
-    if(a?.c&&!a.noCover){const g=cover=el('img',null,w,'big');g.alt='Cover of '+a.t;g.decoding='async';g.onerror=()=>{a.noCover=true;const c=big(a);g.replaceWith(c);if(parts?.cover===g)parts.cover=c};g.src=enc(within(a,a.c))}else if(a)w.append(cover=big(a));
+    w.oncontextmenu=e=>{if(!a||s.gone||e.target.closest('.nm:not(.marks .nm)')||String(getSelection()))return;e.preventDefault();songMenu(...where(e,w),[s],d)};if(a?.c&&!a.noCover){const g=cover=el('img',null,w,'big');g.alt='Cover of '+a.t;g.decoding='async';g.onerror=()=>{a.noCover=true;const c=big(a);g.replaceWith(c);if(parts?.cover===g)parts.cover=c};g.src=enc(within(a,a.c))}else if(a)w.append(cover=big(a));
     const t=el('div',null,w,'head');el('h3',s.t,t);if(s.gone){people(s.a,'a',t);el('p','This song is no longer in the library.',t,'m');return}
     const r=el('div',null,t,'marks');el('button',a.t+(a.y?' ('+a.y+')':''),r,'nm').onclick=()=>HD.only('al',a.p);const m=el('span',null,r);stars(s,m);heart(s,m);noteButton(s,m);
     const who=el('dl',null,t,'who'),dl=el('dl',null,w,'facts'),f=s.film,p=plays[s.i],k=Object.fromEntries(whole.rows(s)),names=(n,v,kind)=>line(dl,n,[n,v,{kind}]);
@@ -189,8 +203,8 @@ function deleteFrom(key,name){let old,i;HD.store.change(key,ls=>{i=ls.findIndex(
 async function renameList(name){const n=await askName('New name',name);if(!n||n===name)return;const to=free(n,HD.store.get('lists',[])),src=HD.query.source;if(src.kind==='list'&&src.name===name)src.name=to;editList(name,l=>({...l,name:to}))}
 HD.panel('lists','Playlists',(body,tools)=>{action(tools,'right rules','rules','New playlist that fills itself from rules',()=>editRule());action(tools,'new','plus','New playlist',()=>newList([]));
   const open=o=>o.kind==='search'?HD.openSearch(o.l):HD.setSource({kind:o.kind,name:o.name});
-  const menu=(o,x,y,b)=>{const ss=o.kind==='search'?null:songsIn(o).filter(s=>!s.gone),play=ss?.length?[{t:'Play',f:()=>HD.play(ss,0)},{t:'Play next',f:()=>HD.playNext(ss)},{t:'Add to the queue',f:()=>HD.addToQueue(ss)}]:[];
-    HD.menu(x,y,[{t:'Open',f:()=>open(o)},...play,...o.kind==='list'?[null,{t:'Rename…',f:()=>renameList(o.name)},{t:'Export as .m3u8',f:()=>HD.save(o.name.replace(/[\\/:*?"<>|]/g,'_')+'.m3u8',HD.m3u8(o.name))},{t:'Delete',f:()=>deleteFrom('lists',o.name)}]:o.kind==='rule'?[null,{t:'Edit rules…',f:()=>editRule(rules().find(r=>r.name===o.name))},{t:'Delete',f:()=>deleteFrom('rules',o.name)}]:o.kind==='search'?[null,{t:'Delete',f:()=>deleteFrom('smart',o.name)}]:[]],b)};
+  const menu=(o,x,y,b)=>{const ss=o.kind==='search'?null:songsIn(o).filter(s=>!s.gone),play=ss?.length?[{strip:[['play','Play','Play',()=>HD.play(ss,0)],['after','Play next','Play next',()=>playAfter(ss)],['queue','Queue','Add to the queue',()=>queueUp(ss)]]},null]:[];
+    HD.menu(x,y,[...play,{t:'Open',f:()=>open(o)},...o.kind==='list'?[null,{t:'Rename…',f:()=>renameList(o.name)},{t:'Export as .m3u8',f:()=>HD.save(o.name.replace(/[\\/:*?"<>|]/g,'_')+'.m3u8',HD.m3u8(o.name))},{t:'Delete',f:()=>deleteFrom('lists',o.name)}]:o.kind==='rule'?[null,{t:'Edit rules…',f:()=>editRule(rules().find(r=>r.name===o.name))},{t:'Delete',f:()=>deleteFrom('rules',o.name)}]:o.kind==='search'?[null,{t:'Delete',f:()=>deleteFrom('smart',o.name)}]:[]],b)};
   const L=HD.rows(body,rowH,o=>{if(!o.kind)return el('div',o.name,null,'lh');if(o.kind==='new'){const r=el('div',null,null,'li m');r.append(ic('plus'));el('button',o.name,r,'cut');r.onclick=()=>newList([]);return r}const src=HD.query.source,r=el('div',null,null,'li'+(src.kind===o.kind&&src.name===o.name?' on':'')),b=el('button',o.name,r,'cut');b.title=o.kind==='search'?'Saved search':o.name;if(o.n!=null)el('span',count(o.n),r,'m num');
     r.onclick=e=>{open(o);if(e.detail===2){const ss=present();if(ss.length)HD.play(ss,0)}};r.oncontextmenu=e=>{e.preventDefault();const q=r.getBoundingClientRect();menu(o,e.clientX||q.left+20,e.clientY||q.bottom,b)};return r});
   return{paint(){const ls=HD.store.get('lists',[]),ss=HD.store.get('smart',[]);L.set([{name:'Smart lists'},...Object.keys(SMART).map(name=>({kind:'smart',name})),{name:'Playlists'},...ls.length?ls.map(l=>({kind:'list',name:l.name,n:l.songs.length})):[{kind:'new',name:'New playlist…'}],...rules().length?[{name:'From rules'},...rules().map(r=>({kind:'rule',name:r.name}))]:[],...ss.length?[{name:'Saved searches'},...ss.map(l=>({kind:'search',name:l.name,l}))]:[]],true)}}});
@@ -199,14 +213,14 @@ HD.panel('lists','Playlists',(body,tools)=>{action(tools,'right rules','rules','
 let qat=-1,queueList=null;
 HD.panel('queue','Playing',(body,tools,title)=>{action(tools,'right queues','queues','Other queues',()=>HD.openQueues());const more=action(tools,'endless','endless','Endless: adds similar songs when the queue runs low'),c=action(tools,'clear','bin','Clear the queue, except for this song');more.onclick=()=>{HD.endless(!endless);HD.say(!endless?'Endless is off.':repeat?'Endless is on. It starts when Repeat is off.':'Endless is on: similar songs follow when the queue runs low.')};c.onclick=()=>{const undo=HD.clearQueue();HD.say('Cleared the queue.',undo)};let was=-1;const on=el('div',null,body,'dj'),who=el('span',null,on,'cut');el('button','Send home',on,'btn').onclick=()=>{const{name}=dj;sendHome();changed();HD.say(name+' went home. The songs lined up stay.')};
   const go=i=>{failed=0;load(i,true)},marks=()=>L.each((r,e,i)=>r.classList.toggle('sel',i===qat)),pick=(i,mouse)=>{if(!queue.length)return;qat=Math.max(0,Math.min(queue.length-1,i));if(!mouse)L.show(qat);marks()},moveQ=(a,b)=>{if(b<0||b>=queue.length)return;qat=b;HD.move(a,b);L.show(b)},drop=i=>{if(i<queue.length)HD.remove(i)};
-  const menu=(i,x,y)=>{const s=queue[i].s,mine=[{t:'Move up',f:()=>moveQ(i,i-1)},{t:'Move down',f:()=>moveQ(i,i+1)},{t:'Remove from the queue',f:()=>drop(i)}];songMenu(x,y,[s],L.sc,()=>go(i),mine)};
-  const L=HD.rows(body,()=>Math.max(42,rowH()+12)+(queue.some(e=>e.why)?Math.round(setting('fs',13)*1.35):0),(e,i)=>{const s=e.s,r=el('div',null,null,'qi'+(i===pos?' now':i<pos?' old':'')+(s.gone?' gone':'')+(bad.has(s.i)?' bad':'')+(i===qat?' sel':''));r.at=i;HD.cover(s.al,34,r);beats(r,i===pos);const d=el('div',null,r);el('div',s.t,d,'t cut').title=s.t;el('div',s.gone?'No longer in the library':list(s.a)||s.al.t,d,'m s cut');if(whyOf(i))el('div',whyOf(i),d,'why s cut').title=whyOf(i);el('span',s.d?fmt(s.d):'',r,'m num');put(el('button',null,r,'ic rm'),'x','Remove '+s.t).onclick=()=>drop(i);
+  const menu=(i,x,y)=>{const s=queue[i].s,mine=[{t:'Move up',i:'up',f:()=>moveQ(i,i-1)},{t:'Move down',i:'down',f:()=>moveQ(i,i+1)},{t:'Remove from the queue',i:'x',key:'Delete',f:()=>drop(i)}];songMenu(x,y,[s],L.sc,()=>go(i),mine)};
+  const L=HD.rows(body,()=>Math.max(42,rowH()+12)+(queue.some(e=>e.why)?Math.round(setting('fs',13)*1.35):0),(e,i)=>{const s=e.s,r=el('div',null,null,'qi'+(i===pos?' now':i<pos?' old':'')+(s.gone?' gone':'')+(bad.has(s.i)?' bad':'')+(i===qat?' sel':''));r.at=i;r.song=s;HD.cover(s.al,34,r);beats(r,i===pos);const d=el('div',null,r);el('div',s.t,d,'t cut').title=s.t;el('div',s.gone?'No longer in the library':list(s.a)||s.al.t,d,'m s cut');if(whyOf(i))el('div',whyOf(i),d,'why s cut').title=whyOf(i);el('span',s.d?fmt(s.d):'',r,'m num');put(el('button',null,r,'ic rm'),'x','Remove '+s.t).onclick=()=>drop(i);
     r.onpointerdown=v=>{if(v.target.closest('button'))return;pick(i,true);dragRow(v,L.sc,L,i,moveQ)};r.ondblclick=v=>v.target.closest('button')||go(i);r.oncontextmenu=v=>{v.preventDefault();menu(i,v.clientX,v.clientY)};return r});
   L.sc.tabIndex=0;L.sc.setAttribute('aria-label','Queue');
   L.sc.onkeydown=e=>{const d={ArrowUp:-1,ArrowDown:1}[e.key];if(!queue.length||e.ctrlKey||e.metaKey)return;if(d)e.altKey?moveQ(qat,qat+d):pick(qat+d);else if(e.key==='Enter'&&queue[qat])go(qat);else if(e.key==='Delete'&&qat>=0)drop(qat);else if((e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)&&queue[qat]){const r=(L.row(qat)||L.sc).getBoundingClientRect();menu(qat,r.left+60,r.top+20)}else return;e.preventDefault();e.stopPropagation()};
   const none=nothing(body);
   const paint=()=>{on.hidden=!dj;who.textContent=dj?dj.name+' is on':'';who.title=dj?.about||'';more.setAttribute('aria-pressed',endless);title.textContent=queue.length?'Playing '+count(pos+1)+' of '+count(queue.length):'Playing';queue.length?none.say():none.say('queue','Nothing is playing. Double-click a song, and the rest of its list lines up here.',...HD.songs.length?[['Shuffle all songs',()=>{setMode('songs');HD.play(HD.songs,Math.floor(Math.random()*HD.songs.length))}]]:[]);c.hidden=queue.length<2;L.sc.hidden=!queue.length;if(qat>=queue.length)qat=queue.length-1;L.set([...queue],true);if(pos!==was&&pos>=0)L.show(pos,true);was=pos};
-  queueList={L,paint};return{paint}});
+  queueList={L,paint,go};return{paint}});
 function panel(){HD.refresh('queue','lyrics')}
 function mark(){songList?.marks();queueList?.L.each((r,e)=>r.classList.toggle('bad',bad.has(e.s.i)))}
 

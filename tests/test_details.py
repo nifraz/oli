@@ -143,8 +143,8 @@ def test_volume_bar_is_short(page, width, most):
 
 def test_wheel_on_every_slider(page):
     page.size(1619, 928)
-    page.click("#bs")
-    for slider, notch in [("#rowh", 1), ("#fsz", 1), ("#fade", 1)]:
+    for part, slider, notch in [("look", "#rowh", 1), ("look", "#fsz", 1), ("bar", "#waveh", 2), ("sound", "#fade", 1)]:
+        page.js(f"HD.settings('{part}')")
         page.js(f"(e => {{ e.value = +e.min + 3; e.dispatchEvent(new Event('input', {{bubbles: true}})) }})(document.querySelector('{slider}')); new Promise(r => setTimeout(r, 300))")
         start = page.js(f"+document.querySelector('{slider}').value")
         wheel(page, slider, -100)
@@ -162,9 +162,9 @@ def test_wheel_on_every_slider(page):
 
 
 def test_scrolling_past_a_slider_does_not_move_it(page):
-    page.click("#bs")
+    page.js("HD.settings('sound')")
     got = page.js("""(() => { const f = document.querySelector('#fade'), go = (e, y) => { const w = new WheelEvent('wheel', {deltaY: y, bubbles: true, cancelable: true}); e.dispatchEvent(w); return w.defaultPrevented };
-        return [go(document.querySelector('#set'), 100), go(f, -100), f.value] })()""")
+        return [go(document.querySelector('#set .pg'), 100), go(f, -100), f.value] })()""")
     assert got == [False, False, "0"]
 
 

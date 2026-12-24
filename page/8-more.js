@@ -15,7 +15,8 @@ HD.rule=r=>{const tests=r.when.map(meets),n=+r.limit>0?+r.limit:1/0,p=s=>plays[s
 const rules=()=>HD.store.get('rules',[]),ruleSongs=name=>{const r=rules().find(r=>r.name===name);return r?HD.rule(r):[]};
 /* why a rule finds nothing: often a name that has left the library */
 const noMatch=name=>{const gone=rules().find(r=>r.name===name)?.when.find(w=>named(w.f)&&w.op==='is'&&!groups(w.f).has(toKey(w.f,String(w.v))));return gone?gone.v+' is not in the library now, so no song matches.':'No song matches these rules now.'};
-function editRule(old){const d=$('rule'),box=d.querySelector('.whens'),name=d.querySelector('.name'),all=d.querySelector('.all'),order=d.querySelector('.order'),limit=d.querySelector('.limit');
+/* old: the rule to change. first and called: for a new one, a condition and a name to begin with */
+function editRule(old,first,called){const d=$('rule'),box=d.querySelector('.whens'),name=d.querySelector('.name'),all=d.querySelector('.all'),order=d.querySelector('.order'),limit=d.querySelector('.limit');
   const fields={...Object.fromEntries(Object.keys(FILTERS).filter(k=>known(k)&&named(k)).map(k=>[k,FILTERS[k].name])),...Object.fromEntries([...Object.entries(NUMBERS),...Object.entries(DAYS)].map(([k,x])=>[k,x.name])),fav:'Favourite'};
   const options=(s,o,v)=>{s.replaceChildren();for(const k in o)el('option',o[k],s).value=k;if(v!=null)s.value=v;if(!s.value)s.selectedIndex=0};
   const hidden=old?old.when.filter(w=>!fields[w.f]):[],read=()=>({name:name.value.trim(),all:all.value==='all',when:[...[...box.children].map(r=>r.read()).filter(w=>w.v!==''&&w.v!=null),...hidden],limit:Math.max(0,Math.floor(+limit.value||0)),order:order.value});
@@ -28,8 +29,8 @@ function editRule(old){const d=$('rule'),box=d.querySelector('.whens'),name=d.qu
     const kind=v=>{options(op,OPS(f.value),v?.op);value(v?.v)};kind(w);f.onchange=()=>kind();
     r.read=()=>{const v=slot.querySelector('.v').value.trim(),k=f.value;return{f:k,op:op.value,v:k==='fav'?v==='yes':named(k)||v===''?v:+v}};
     put(el('button',null,r,'ic rm'),'x','Remove this condition').onclick=()=>{r.remove();hits()}};
-  d.querySelector('h2').textContent=old?'Edit rules':'New playlist from rules';box.replaceChildren();name.value=old?.name||'';all.value=old?.all===false?'any':'all';options(order,ORDERS,old?.order);limit.value=+old?.limit>0?old.limit:'';d.querySelector('.kept').textContent=hidden.length?'Also kept, but not shown: '+list(hidden.map(w=>FILTERS[w.f]?.name||w.f))+'.':'';
-  for(const w of old?old.when.filter(w=>fields[w.f]):[{f:'c'}])add(w);hits();d.oninput=d.onchange=hits;d.querySelector('.more').onclick=()=>{add({f:'a'});box.lastChild.querySelector('.f').focus();hits()};d.querySelector('.no').onclick=()=>d.close();
+  d.querySelector('h2').textContent=old?'Edit rules':'New playlist from rules';box.replaceChildren();name.value=old?.name||called||'';all.value=old?.all===false?'any':'all';options(order,ORDERS,old?.order);limit.value=+old?.limit>0?old.limit:'';d.querySelector('.kept').textContent=hidden.length?'Also kept, but not shown: '+list(hidden.map(w=>FILTERS[w.f]?.name||w.f))+'.':'';
+  for(const w of old?old.when.filter(w=>fields[w.f]):[first||{f:'c'}])add(w);hits();d.oninput=d.onchange=hits;d.querySelector('.more').onclick=()=>{add({f:'a'});box.lastChild.querySelector('.f').focus();hits()};d.querySelector('.no').onclick=()=>d.close();
   d.querySelector('form').onsubmit=e=>{e.preventDefault();const r=read();if(!r.name){name.focus();return}
     HD.store.change('rules',rs=>{const i=old?rs.findIndex(x=>x.name===old.name):-1;r.name=free(r.name,rs.filter((_,n)=>n!==i));if(i<0)return[...rs,r];const src=HD.query.source;if(src.kind==='rule'&&src.name===old.name)src.name=r.name;return rs.with(i,r)},[]);
     d.close();HD.setSource({kind:'rule',name:r.name})};

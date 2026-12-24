@@ -74,10 +74,10 @@ def test_smart_list(page):
 def test_menu(page):
     page.js("at(12);1")
     page.tap(".pane[data-k=songs] .tr", button="right")
-    page.js("[...document.querySelectorAll('#menu button')].find(b=>b.textContent==='Bookmark this moment').click()")
+    page.choose("Bookmark this moment")
     assert page.js(SAVED) == [[12, ""]]
     page.tap(".pane[data-k=songs] .tr", 2, button="right")
-    assert "Bookmark this moment" not in page.text("#menu button")
+    assert "Bookmark this moment" not in page.menu()
 
 
 def test_twice_at_one_place(page):

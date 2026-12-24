@@ -35,11 +35,11 @@ def album(page, title="Aasai"):
 
 
 def menu(page):
-    return page.text("#menu button")
+    return page.menu()
 
 
 def choose(page, text):
-    page.js(f"[...document.querySelectorAll('#menu button')].find(b => b.textContent === {json.dumps(text)}).click()")
+    page.choose(text)
 
 
 def playing(page, title):
@@ -105,7 +105,7 @@ def test_right_click(page):
     page.tap(ROW, 2, shift=True)
     page.tap(ROW, 1, button="right")
     got = menu(page)
-    assert got[0] == "Play 3 songs" and {"Play next", "Add to the queue", "Add to a playlist…", "★★★★★", "Clear rating",
+    assert got[0] == "Play 3 songs" and {"Play next", "Add to the queue", "Add to a playlist", "5 stars", "Clear rating",
                                          "Album: Aasai", "Composer: Deva", "Singer: Unnikrishnan"} <= set(got)
     page.key("Escape")
     page.tap(ROW, 1, button="right")
@@ -517,7 +517,7 @@ def test_removing_many_favourites_can_be_undone(page):
     page.tap(ROW, 0)
     page.press("a", ctrl=True)
     page.tap(ROW, 0, button="right")
-    page.js("[...document.querySelectorAll('#menu button')].find(b => b.textContent === 'Remove from favourites').click()")
+    choose(page, "Remove from favourites")
     assert page.js("HD.store.get('fav')") == [] and page.text("#msg")[0].startswith("Removed 2 songs from favourites.")
     page.js("HD.favourite(HD.songs[4])")
     page.click("#msg button")

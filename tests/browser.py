@@ -147,6 +147,18 @@ class Page:
         self.js(f"(() => {{ const e = document.querySelector({json.dumps(selector)}); e.value = {json.dumps(value)};"
                 "for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, {bubbles: true})) })()")
 
+    def menu(self):
+        """What the open menu offers, with what is in its submenus."""
+        return self.js("[...document.querySelectorAll('#menu button')].flatMap(b => [b.getAttribute('aria-label') || b.textContent,"
+                       "...(typeof b.sub === 'function' ? b.sub() : b.sub || []).filter(Boolean).map(i => i.t)])")
+
+    def choose(self, text):
+        """Choose from the open menu or from one of its submenus."""
+        self.js(f"""(() => {{ const want = {json.dumps(text)}, name = b => b.getAttribute('aria-label') || b.textContent,
+            all = [...document.querySelectorAll('#menu button')], b = all.find(b => name(b) === want); if (b) return void b.click();
+            for (const b of all) if (b.sub) {{ b.click(); const x = [...document.querySelectorAll('#submenu button')].find(b => name(b) === want); if (x) return void x.click() }}
+            throw Error('Not in the menu: ' + want + '. There is ' + all.map(name)) }})()""")
+
     def key(self, key, selector=None):
         where = f"document.querySelector({json.dumps(selector)})" if selector else "document.body"
         self.js(f"{where}.dispatchEvent(new KeyboardEvent('keydown', "

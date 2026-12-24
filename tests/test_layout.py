@@ -275,7 +275,8 @@ def contrast(page):
 
 def test_every_colour_can_be_read(page):
     accents = page.js("document.querySelectorAll('#accents button').length")
-    assert accents == 7
+    assert accents == 8
+    page.js("HD.settings('look')")
     for theme in ("light", "dark"):
         page.set("#theme", theme)
         for n in range(accents):
@@ -287,6 +288,14 @@ def test_every_colour_can_be_read(page):
             page.js(f"HD.songs[0].al.h = {hue}; HD.play([HD.songs[0]], 0)")
             low = contrast(page)
             assert low[0] >= 4.5, (theme, hue, low)
+        page.click("#accents button", 7)  # one's own colour
+        for black in (0, 1):
+            page.click("#black button", black)
+            for hue in range(0, 360, 60):
+                page.set("#hue", str(hue))
+                low = contrast(page)
+                assert low[0] >= 4.5, (theme, "own", black, hue, low)
+        page.click("#black button", 0)
 
 
 ACC = "getComputedStyle(document.querySelector('#pp')).backgroundColor"

@@ -35,7 +35,14 @@ no server, no account and nothing to install, and it works without the internet.
 - **Sound tools:** a 10 or 15 band equaliser with presets, skipping silence, and joining songs without a
   gap.
 - **Statistics** of what you listen to and when, a sleep timer, a mini player that stays on top, and full screen.
-- **Keyboard, mouse wheel and right-click** for nearly everything. The keys can be changed. Press `?` for help.
+- **Ctrl+K** finds a song, an album or a person, and does nearly everything Oli can do, from "Stop after this song" to any setting.
+- **Point at things.** A song gets buttons for play and "Play next", and rests its details on a card. The progress bar shows the time there,
+  and the line that is sung if the lyrics have times.
+- **Right-click** works on songs, albums, names, filters, playlists and the player bar. A name can also be left out: everyone but one composer, for example.
+  What the menu of a song holds is yours to choose.
+- **A look of your own:** light, dark or black, your own colour or the colour of the cover, its light along the edges or behind the whole page, density,
+  corners, and the buttons of the player bar.
+- **Keyboard and mouse wheel** for nearly everything. The keys can be changed. Press `?` for help.
 
 ## Start
 
@@ -77,7 +84,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 
 ## Good to know
 
-- Favourites, ratings, playlists, play counts, bookmarks, notes and the times of lyrics are saved in the browser, not in the music folder. Settings > Export
+- Favourites, ratings, playlists, play counts, bookmarks, notes and the times of lyrics are saved in the browser, not in the music folder. Settings > Your data > Export
   makes a copy, and Import reads it on another computer. They follow the audio itself, so renaming, moving or retagging
   a file does not lose them.
 - The folder `_Player` goes along when you copy your music folder to someone, also with `heard.json`, if you have that.

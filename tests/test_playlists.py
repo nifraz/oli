@@ -48,7 +48,7 @@ def queue(page):
 
 
 def choose(page, text):
-    page.js(f"[...document.querySelectorAll('#menu button')].find(b => b.textContent === {json.dumps(text)}).click()")
+    page.choose(text)
 
 
 def names(page):
@@ -65,11 +65,9 @@ def open_list(page, name, button="left"):
 def test_playlist_from_menus(page):
     page.js("answer = 'Rain'; HD.only('al', HD.albums.find(a => a.t === 'Aasai').p)")
     page.tap(ROW, 0, button="right")
-    choose(page, "Add to a playlist…")
     choose(page, "New playlist…")
     page.wait("HD.store.get('lists', []).length === 1")
     page.click(".pane[data-k=songs] .add")
-    choose(page, "Add to a playlist…")
     choose(page, "Rain")
     assert lists(page) == {"Rain": ["Pulveli", "Pulveli", "Meenamma", "Shockadikkudhu"]}
 

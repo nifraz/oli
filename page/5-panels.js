@@ -1,13 +1,39 @@
-/* ---- menus ---- items are {t: text, f: what it does, on: ticked}, or null for a line */
-HD.menu=(x,y,items,from)=>{closeMenu();const m=el('div',null,document.body);m.id='menu';m.from=from;m.setAttribute('role','menu');from?.setAttribute('aria-expanded',true);
-  for(const i of items){if(!i){el('hr',null,m);continue}const b=el('button',null,m);b.setAttribute('role','menuitem');b.tabIndex=-1;if('on'in i)el('span',i.on?'✓':'',b,'k');el('span',i.t,b,'cut').title=i.t;b.onclick=()=>{closeMenu();i.f()}}
+/* ---- menus ---- items are {t: text, f: what it does, on: ticked, i: icon, key: the key that does the same, sub: more items, or a function that gives them}, or null for a line.
+   {head: text} is a title, {strip: [[icon, word, whole name, what it does]]} a row of large buttons, and {stars: songs} a row with their rating and the heart */
+HD.menu=(x,y,items,from)=>{closeMenu();const m=fillMenu('menu',items);m.from=from;from?.setAttribute('aria-expanded',true);
   m.style.left=Math.max(4,Math.min(x,innerWidth-m.offsetWidth-6))+'px';m.style.top=Math.max(4,Math.min(y,innerHeight-m.offsetHeight-6))+'px';m.querySelector('button')?.focus({preventScroll:true})};
-function closeMenu(){const m=$('menu');if(!m)return;m.remove();m.from?.setAttribute('aria-expanded',false);m.from?.focus?.({preventScroll:true})}
+let subSoon;
+function fillMenu(id,items){const m=el('div',null,document.body,'pop');m.id=id;m.setAttribute('role','menu');const done=f=>()=>{closeMenu();f()};
+  const button=(par,label)=>{const b=el('button',null,par);b.setAttribute('role','menuitem');b.tabIndex=-1;if(label)b.setAttribute('aria-label',label);b.onpointerenter=e=>{if(e.pointerType==='touch')return;b.focus({preventScroll:true});clearTimeout(subSoon);const open=$('submenu');
+      if(id==='menu'){if(b.sub){if(open?.from!==b)subSoon=setTimeout(()=>openSub(b),open?200:120)}else if(open)subSoon=setTimeout(closeSub,250)}};return b};
+  for(const i of items){if(!i){if(m.lastChild&&m.lastChild.tagName!=='HR')el('hr',null,m);continue}
+    if(i.head){el('div',i.head,m,'mh m cut').title=i.head;continue}
+    if(i.strip){const r=el('div',null,m,'strip');for(const[n,word,name,f]of i.strip){const b=button(r,name);b.append(ic(n));el('span',word,b);b.onclick=done(f)}continue}
+    if(i.stars){starRow(m,i.stars,button);continue}
+    const b=button(m);if('on'in i)el('span',i.on?'✓':'',b,'k');if(i.i)b.append(ic(i.i));el('span',i.t,b,'cut').title=i.t;if(i.key)b.dataset.key=i.key;
+    if(i.sub){b.sub=i.sub;b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded',false);b.append(ic('right'));b.lastChild.classList.add('far');b.onclick=e=>openSub(b,!e.detail)}else b.onclick=done(i.f)}
+  if(m.lastChild?.tagName==='HR')m.lastChild.remove();m.onpointerleave=()=>{if(!$('submenu'))clearTimeout(subSoon)};return m}
+/* the menu stays open, so that a song can get both stars and the heart */
+function starRow(m,ss,button){const r=el('div',null,m,'starsr'),same=()=>ss.every(s=>(rate[s.i]||0)===(rate[ss[0].i]||0))?rate[ss[0].i]||0:0,all=[];
+  const show=n=>all.forEach((b,k)=>{b.textContent=k<n?'★':'☆';b.classList.toggle('y',k<n)}),paint=()=>{const n=same(),loved=ss.every(s=>fav.has(s.i));show(n);clear.style.visibility=ss.some(s=>rate[s.i])?'':'hidden';h.setAttribute('aria-pressed',loved);h.setAttribute('aria-label',loved?'Remove from favourites':'Add to favourites')};
+  for(let n=1;n<6;n++){const b=button(r,many(n,'star')),enter=b.onpointerenter;b.onpointerenter=e=>{enter(e);show(n)};b.onclick=()=>{HD.rate(ss,same()===n?0:n);paint()};all.push(b)}
+  const clear=button(r,'Clear rating');clear.className='cl';clear.append(ic('x'));clear.onclick=()=>{HD.rate(ss,0);paint();all[0].focus()};const h=button(r,'');h.className='hrt';h.append(ic('heart'));h.onclick=()=>{HD.love(ss,!ss.every(s=>fav.has(s.i)));paint()};
+  r.onpointerleave=()=>show(same());paint()}
+function openSub(b,focus){closeSub();const m=fillMenu('submenu',typeof b.sub==='function'?b.sub():b.sub),r=b.getBoundingClientRect(),w=m.offsetWidth;m.from=b;b.setAttribute('aria-expanded',true);
+  m.style.left=(r.right+w+8<=innerWidth?r.right+3:r.left-w-3>=4?r.left-w-3:Math.max(4,innerWidth-w-6))+'px';m.style.top=Math.max(4,Math.min(r.top-5,innerHeight-m.offsetHeight-6))+'px';m.addEventListener('pointerenter',()=>clearTimeout(subSoon));if(focus)m.querySelector('button')?.focus({preventScroll:true})}
+function closeSub(focus){clearTimeout(subSoon);const m=$('submenu');if(!m)return;m.remove();m.from.setAttribute('aria-expanded',false);if(focus===true)m.from.focus({preventScroll:true})}
+function closeMenu(){const m=$('menu');closeSub();if(!m)return;m.remove();m.from?.setAttribute('aria-expanded',false);m.from?.focus?.({preventScroll:true})}
 /* under a button. A second click on the button closes it */
 const menuUnder=(b,items)=>{if(b.shut){b.shut=false;return}const r=b.getBoundingClientRect(),h=innerHeight-r.bottom;HD.menu(r.left,r.bottom+3,items,b);const m=$('menu');if(m.offsetHeight+8>h&&r.top>h)m.style.top=Math.max(4,r.top-m.offsetHeight-3)+'px'};
-addEventListener('pointerdown',e=>{const m=$('menu');if(m&&!m.contains(e.target)){const b=m.from;closeMenu();if(b?.contains(e.target)){b.shut=true;setTimeout(()=>b.shut=false,500)}}},true);
-addEventListener('keydown',e=>{const m=$('menu');if(e.key==='Escape')$('set').hidden=true;if(!m)return;const all=[...m.querySelectorAll('button')],at=all.indexOf(document.activeElement),go={ArrowDown:at+1,ArrowUp:at<0?-1:at-1,Home:0,End:-1}[e.key];
-  if(go!=null)all.at(go%all.length)?.focus();else if(e.key!=='Escape'&&e.key!=='Tab')return;else closeMenu();e.preventDefault();e.stopPropagation()},true);
+addEventListener('pointerdown',e=>{const m=$('menu');if(m&&!m.contains(e.target)&&!$('submenu')?.contains(e.target)){const b=m.from;closeMenu();if(b?.contains(e.target)){b.shut=true;setTimeout(()=>b.shut=false,500)}}},true);
+/* up and down go from row to row, left and right inside a row, and into a submenu and out of it */
+addEventListener('keydown',e=>{const m=$('menu');if(!m){if(e.key==='Escape'&&!document.querySelector('dialog[open]'))$('set').hidden=true;return}
+  const on=document.activeElement,s=$('submenu'),box=s?.contains(on)?s:m,stops=[...box.children].filter(x=>x.querySelector('button')||x.tagName==='BUTTON'),at=stops.findIndex(x=>x.contains(on)),row=on&&box.contains(on)&&on.parentNode!==box?[...on.parentNode.querySelectorAll('button')].filter(b=>b.style.visibility!=='hidden'):null;
+  const go={ArrowDown:at+1,ArrowUp:at<0?-1:at-1,Home:0,End:-1}[e.key];
+  if(go!=null){const to=stops.at(go%stops.length);(to?.tagName==='BUTTON'?to:to?.querySelector('button'))?.focus()}
+  else if(e.key==='ArrowRight'){if(row)row[(row.indexOf(on)+1)%row.length].focus();else if(on?.sub)openSub(on,true)}
+  else if(e.key==='ArrowLeft'){if(row)row.at(row.indexOf(on)-1).focus();else if(box===s)closeSub(true)}
+  else if(e.key==='Escape'||e.key==='Tab')closeMenu();else return;e.preventDefault();e.stopPropagation()},true);
 
 /* ---- a list that only holds the rows on screen ---- */
 HD.rows=(box,height,draw)=>{const sc=el('div',null,box,'vs'),inner=el('div',null,sc,'vl'),drawn=new Map();let items=[],h=height();

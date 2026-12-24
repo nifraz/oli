@@ -105,7 +105,7 @@ def test_buttons_have_one_size(page):
     page.size(1619, 900)  # in a narrower window the volume button below the others is a little flatter
     play(page, "Hi")
     page.js("HD.ui.show('lists'); HD.ui.show('albums')")
-    got = look(page, """({bar: seen('#bar .ic').map(e => [e.id || e.className, box(e).w, box(e).h]), top: seen('#top button:not(.tab):not(#app)').map(e => [e.id || e.className, box(e).h]),
+    got = look(page, """({bar: seen('#bar .ic').map(e => [e.id || e.className, box(e).w, box(e).h]), top: seen('#top button:not(.tab):not(#app):not(#ck)').map(e => [e.id || e.className, box(e).h]),
         heads: seen('.pane>header .ic').map(e => [e.className, box(e).w, box(e).h, box(e).y - box(e.closest('header')).y])})""")
     assert len(got["bar"]) >= 11 and {tuple(x[1:]) for x in got["bar"]} == {(32, 32)}
     assert {x[1] for x in got["top"]} == {32}
@@ -160,7 +160,11 @@ def test_stars_stay_in_their_column(page):
 
 
 def test_settings_line_up(page):
-    page.click("#bs")
-    got = look(page, "[seen('#set input[type=checkbox]').map(e => [box(e).w, box(e).h, box(e).l]), seen('#set input[type=range], #vol').map(e => [box(e).h, getComputedStyle(e).appearance, e.style.getPropertyValue('--p') !== ''])]")
-    assert len(got[0]) >= 3 and len({tuple(x) for x in got[0]}) == 1
-    assert len(got[1]) == 4 and {tuple(x) for x in got[1]} == {(26, "none", True)}
+    sliders = "seen('#set input[type=range], #vol').map(e => [box(e).h, getComputedStyle(e).appearance, e.style.getPropertyValue('--p') !== ''])"
+    page.js("HD.settings('look')")
+    got = look(page, sliders)
+    assert len(got) == 3 and {tuple(x) for x in got} == {(26, "none", True)}
+    for part, least in (("bar", 8), ("menus", 6), ("sound", 2)):
+        page.js(f"HD.settings('{part}')")
+        got = look(page, "seen('#set input[type=checkbox]').map(e => [box(e).w, box(e).h, box(e).l])")
+        assert len(got) >= least and len({x[2] for x in got}) <= 3 and len({(x[0], x[1]) for x in got}) == 1, part

@@ -241,7 +241,7 @@ def test_draw_is_steady(at_home):
 def test_tiles(at_home):
     page = at_home([album("Only")], home=True)
     page.tap("#home .al", button="right")
-    assert "Play" in page.text("#menu button")[0]
+    assert "Play" in page.menu()[0]
     page.press("Escape")
     page.tap("#home .al", clicks=2)
     assert page.wait("HD.state.queue.length") == 4 and page.js(OPEN) == "Home"

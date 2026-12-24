@@ -26,7 +26,8 @@ const COLUMNS=HD.COLUMNS={al:{name:'Album',of:r=>r.s.al?.t||''},t:{name:'Title',
   n:{name:'Number',right:true,of:r=>HD.query.source.kind==='library'?(r.s.k?r.s.k+'.'+pad(r.s.n||0):r.s.n||''):r.n+1,by:r=>HD.query.source.kind==='library'?(r.s.k||1)*1000+(r.s.n||0):r.n+1},f:{name:'File name',of:r=>r.s.f||''},p:{name:'Folder',of:r=>r.s.al?.p||''}};
 
 /* ---- the query ---- */
-HD.query={source:{kind:'library'},words:'',pick:{},sort:null};
+HD.query={source:{kind:'library'},words:'',pick:{},not:{},sort:null}; // pick and not: {filter: set of values} to keep or to leave out
+const filtered=()=>Object.keys(HD.query.pick).length+Object.keys(HD.query.not).length;
 let ownRows=null,near=null,orders={},seen=null,hits=0,found=0;
 /* call when songs, a list or a saved value has changed */
 function forget(){ownRows=near=seen=null;orders={}}
@@ -42,7 +43,7 @@ const wordsOf=s=>s.x_??=index([s.t,...s.a]);
 function search(){const words=HD.fold(HD.query.words).split(' ').filter(Boolean);if(!words.length){found=0;return}found=++hits;let any=false;
   for(const pre of[' ','']){for(const{s}of rows())if(words.every(w=>wordsOf(s).includes(pre+w))){s.hit_=hits;any=true}if(any)return}}
 /* miss_ says why a song isn't shown: "" it is, "*" for the words or several filters, or the one filter that leaves it out. One look at each song serves the list and every count */
-function sift(){search();const picks=Object.entries(HD.query.pick);for(const{s}of rows()){let miss=found&&s.hit_!==found?'*':'';if(!miss)for(const[k,want]of picks)if(!keysOf(s,k).some(x=>want.has(x))){if(miss){miss='*';break}miss=k}s.miss_=miss}}
+function sift(){search();const picks=Object.entries(HD.query.pick),nots=Object.entries(HD.query.not);for(const{s}of rows()){let miss=found&&s.hit_!==found?'*':'';if(!miss)for(const[k,want]of picks)if(!keysOf(s,k).some(x=>want.has(x))){if(miss){miss='*';break}miss=k}if(miss!=='*')for(const[k,no]of nots)if(keysOf(s,k).some(x=>no.has(x))){if(miss&&miss!==k){miss='*';break}miss=k}s.miss_=miss}}
 const passes=(s,skip)=>s.miss_===''||s.miss_===skip;
 /* a picked value stays in its list, also when no song with it is left */
 const withPicked=(k,all)=>{const here=new Set(all.map(o=>o.key)),out=[...HD.query.pick[k]||[]].filter(key=>!here.has(key)).map(key=>({key,name:nameOf(k,key),n:0})).concat(all);out.all=all.all;return out};
@@ -50,19 +51,21 @@ Object.defineProperty(HD,'view',{get:()=>seen??=(sift(),ordered().filter(r=>r.s.
 /* values of one filter, counted with the other filters applied. "all" is how many songs that is together */
 HD.counts=k=>{HD.view;const m=new Map();let all=0;for(const{s}of rows())if(passes(s,k)&&++all)for(const key of keysOf(s,k))m.set(key,(m.get(key)||0)+1);const g=groups(k),rank=key=>g.get(key)?.rank??1e9;
   const out=[...m].map(([key,n])=>({key,name:nameOf(k,key),n}));out.all=all;return out.sort(FILTERS[k].order?(p,q)=>rank(p.key)-rank(q.key):(p,q)=>q.n-p.n||rank(p.key)-rank(q.key))};
-const requery=()=>{seen=null;$('savesearch').hidden=HD.query.source.kind!=='library'||!HD.fold(HD.query.words)&&!Object.keys(HD.query.pick).length;HD.refresh('filter','songs','albums','lists')};
+const requery=()=>{seen=null;$('savesearch').hidden=HD.query.source.kind!=='library'||!HD.fold(HD.query.words)&&!filtered();HD.refresh('filter','songs','albums','lists')};
 const typed=t=>{HD.query.words=t;if($('q').value!==t)$('q').value=t};
-function setQuery(source,words,pick){const same=HD.query.source.kind===source.kind&&HD.query.source.name===source.name;HD.query.source=source;HD.query.pick=pick;typed(words);if(!same||source.kind!=='library'){sel.clear();forget();HD.query.sort=source.kind==='library'?UI.sort:null}seen=null;need('songs');requery()}
+function setQuery(source,words,pick,not={}){const same=HD.query.source.kind===source.kind&&HD.query.source.name===source.name;HD.query.source=source;HD.query.pick=pick;HD.query.not=not;typed(words);if(!same||source.kind!=='library'){sel.clear();forget();HD.query.sort=source.kind==='library'?UI.sort:null}seen=null;need('songs');requery()}
 HD.setSource=source=>setQuery(source,'',{});
 HD.setWords=t=>{typed(t);seen=null;if(HD.fold(t)&&!HD.ui.shown('songs')&&!HD.ui.shown('albums'))need('songs');requery()};
 /* picking what is picked already lets go of it. With "add", several values can be picked */
-HD.setPick=(k,key,add)=>{const pick=HD.query.pick,now=pick[k];if(key==null)delete pick[k];else if(add&&now){now.has(key)?now.delete(key):now.add(key);if(!now.size)delete pick[k]}else if(now?.size===1&&now.has(key))delete pick[k];else pick[k]=new Set([key]);requery()};
+HD.setPick=(k,key,add)=>{const pick=HD.query.pick,now=pick[k];if(key==null){delete pick[k];delete HD.query.not[k]}else if(HD.query.not[k]?.has(key))return HD.leaveOut(k,key);else if(add&&now){now.has(key)?now.delete(key):now.add(key);if(!now.size)delete pick[k]}else if(now?.size===1&&now.has(key))delete pick[k];else pick[k]=new Set([key]);requery()};
+/* everything but this one. The second time it is back */
+HD.leaveOut=(k,key)=>{const{pick,not}=HD.query,s=not[k]??=new Set();if(s.has(key))s.delete(key);else{s.add(key);pick[k]?.delete(key);if(!pick[k]?.size)delete pick[k]}if(!s.size)delete not[k];need('songs');requery()};
 HD.setOnly=(k,key)=>setQuery({kind:'library'},'',{[k]:new Set([key])});HD.only=(k,name)=>HD.setOnly(k,toKey(k,name));
 /* in a playlist the third click brings its own order back */
 HD.sortBy=k=>{const C=COLUMNS[k],q=HD.query,first=C.down?-1:1;if(q.sort?.[0]!==k)q.sort=[k,first];else if(q.source.kind!=='library'&&q.sort[1]!==first)q.sort=null;else q.sort=[k,-q.sort[1]];if(q.source.kind==='library'){UI.sort=q.sort;saveUI()}requery()};
 /* saved searches keep the words and the filters. The present player reads the same list, so view and sort stay */
-$('savesearch').onclick=async()=>{const{words,pick}=HD.query,q=words.trim(),picked=Object.fromEntries(Object.entries(pick).map(([k,x])=>[k,[...x]])),first=Object.keys(picked).map(k=>nameOf(k,picked[k][0]))[0],name=await askName('Save this search as',q||first);if(!name)return;
-  HD.store.change('smart',ls=>[...ls,{name:free(name,[...ls,...Object.keys(SMART).map(name=>({name}))]),view:'songs',sort:'0',q,...Object.keys(picked).length?{pick:picked}:{}}],[]);HD.say('Saved in the Playlists panel.')};
-HD.openSearch=l=>setQuery({kind:'library'},l.q,Object.fromEntries(Object.entries(l.pick||{}).filter(([k,x])=>FILTERS[k]&&x.length).map(([k,x])=>[k,new Set(x)])));
+$('savesearch').onclick=async()=>{const{words,pick,not}=HD.query,q=words.trim(),plain=o=>Object.fromEntries(Object.entries(o).map(([k,x])=>[k,[...x]])),picked=plain(pick),left=plain(not),first=Object.keys(picked).map(k=>nameOf(k,picked[k][0]))[0],name=await askName('Save this search as',q||first||'All but '+Object.keys(left).map(k=>nameOf(k,left[k][0]))[0]);if(!name)return;
+  HD.store.change('smart',ls=>[...ls,{name:free(name,[...ls,...Object.keys(SMART).map(name=>({name}))]),view:'songs',sort:'0',q,...Object.keys(picked).length?{pick:picked}:{},...Object.keys(left).length?{not:left}:{}}],[]);HD.say('Saved in the Playlists panel.')};
+HD.openSearch=l=>{const sets=o=>Object.fromEntries(Object.entries(o||{}).filter(([k,x])=>FILTERS[k]&&x.length).map(([k,x])=>[k,new Set(x)]));setQuery({kind:'library'},l.q,sets(l.pick),sets(l.not))};
 watchers.push(k=>{const src=HD.query.source;if(k==='lists'&&src.kind==='list'||k==='rules'&&src.kind==='rule'){if(!HD.store.get(k,[]).some(l=>l.name===src.name)){sel.clear();HD.query.source={kind:'library'};HD.query.sort=UI.sort}reread()}else if(k==='lists'||k==='smart'||k==='rules')HD.refresh('lists')});
 $('q').oninput=()=>HD.setWords($('q').value);
