@@ -1,4 +1,4 @@
-/* ---- a year ---- counted by different songs, since MusicBee's log has each file only once */
+/* ---- a year ---- counted by different songs, since of the time before Oli only the last play of each may be known */
 const YEARSONGS=50;
 HD.year=y=>{const from=new Date(y,0,1)/1000,spring=new Date(y,3,1)/1000,to=new Date(y+1,0,1)/1000,all=[];for(const[i,l]of allTimes()){const s=HD.byId.get(i);if(s)for(const t of l)if(t>=from&&t<to)all.push([t,s])}
   all.sort((p,q)=>p[0]-q[0]);const list=[...new Set(all.map(x=>x[1]))],months=Array.from({length:12},()=>new Set()),hours=Array.from({length:24},()=>new Set()),days=new Map(),albums=new Map();
@@ -20,7 +20,7 @@ HD.openYear=y=>{const d=$('year'),box=d.querySelector('.page'),prior=d.querySele
   d.querySelector('h2').textContent='Your '+y;pick.hidden=years.length<2;pick.replaceChildren();for(const x of years)el('option',x,pick).value=x;pick.value=y;pick.onchange=()=>HD.openYear(+pick.value);
   const h=t=>el('h3',t,box),p=(t,c)=>el('p',t,box,c),big=t=>p(t,'big'),button=(t,f)=>el('button',t,box,'btn').onclick=f,play=(ss,i)=>{d.close();HD.play(ss,i)};
   const film=(al,text)=>{const row=el('div',null,box,'goon');HD.cover(al,0,row);const t=el('div',null,row);el('b',al.t,t);el('div',[al.y,list(al.by)].filter(Boolean).join(' · '),t,'m');el('p',text,t);el('button','Play the album',t,'btn').onclick=()=>play(al.s,0)};
-  const note=()=>Object.keys(HEARD).length&&p('MusicBee only remembers when you last played a song, so a song you came back to counts there at the later date.','m');
+  const note=()=>Object.keys(HEARD).length&&p('Of the time before Oli, only the last play of each song is known, so a song you came back to counts at the later date.','m');
   pages.push(()=>{h(y===HD.now().getFullYear()?'So far this year':'In '+y);big(songsOf(Y.songs));p('from '+many(Y.albums,'album')+'. Each heard once, that is '+long(Y.seconds)+' of music.')});
   /* a question about the first of a list. Those with as many songs as the first are right too, so they are never a wrong choice */
   const quiz=(ask,answer,l)=>{if(!l.length)return;const first=l[0],others=l.slice(1,8).filter(x=>x.n<first.n),asks=others.length>=3,choices=asks?HD.draw([first,...HD.draw(others,3,y+ask)],4,y+ask+'order'):[];if(asks)questions++;
@@ -35,7 +35,7 @@ HD.openYear=y=>{const d=$('year'),box=d.querySelector('.page'),prior=d.querySele
   if(Y.back)pages.push(()=>{h('Time to go back?');film(Y.back,'You played it at the start of the year, and not since.')});
   if(Y.most)pages.push(()=>{h('The songs you played the most in Oli');const ol=el('ol',null,box);for(const x of Y.most.slice(0,5)){const li=el('li',null,ol);el('b',x.song.t,li);el('span',' '+many(x.n,'time'),li,'m')}});
   pages.push(()=>{h('That was your '+y);if(questions){big([...answers].filter(([ask,x])=>x.right).length+' of '+questions);p('right in the quiz')}
-    button('Play my year',()=>{setMode('');play(Y.list,0)});if(Y.lost)p(songsOf(Y.lost)+' from MusicBee '+(Y.lost===1?'is':'are')+' not in this library, or could not be matched.','m')});
+    button('Play my year',()=>{setMode('');play(Y.list,0)});if(Y.lost)p(songsOf(Y.lost)+' you played before Oli '+(Y.lost===1?'is':'are')+' not in this library, or could not be matched.','m')});
   for(const l of[Y.composers,Y.singers,Y.decades])if(l[0])l[0].right=true;
   const turn=n=>{const to=at+n;if(to<0||to>=pages.length)return;at=to;box.replaceChildren();box.style.setProperty('--from',n<0?'-24px':'24px');box.scrollTop=d.scrollTop=0;prior.hidden=!at;onward.hidden=at===pages.length-1;d.querySelector('.count').textContent=at+1+' of '+pages.length;pages[at]();
     if(d.open&&(!document.activeElement||document.activeElement===document.body||document.activeElement.hidden))box.focus()};

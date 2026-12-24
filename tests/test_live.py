@@ -50,7 +50,7 @@ def settle(page):
     page.js("new Promise(r => setTimeout(r, 400))")
 
 
-def test_opens_as_sonorant(page):
+def test_first_look(page):
     assert page.js("HD.live.look") == LOOK
     assert page.js("document.querySelector('.pane[data-k=spectrum] select').value") == "live"
     play(page)

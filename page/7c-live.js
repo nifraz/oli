@@ -20,7 +20,7 @@ function LIVE_WORKER(){
     if(!old||['gen','rate'].some(k=>old[k]!==c[k])){step=c.rate/c.speed;spec=DSP.spectrum(c.rate,c.detail,step);map=DSP.map(c.scale,ROWS,c.fmin,Math.min(c.fmax,c.rate/2));range=DSP.range();beat=DSP.features(c.speed);next=since+step;L.fill(0);R.fill(0)}
     if(c.meters&&!meter)meter=DSP.loudness(c.rate);if(!c.meters)meter=null}}
 
-/* what the view looks like at first: the way its author uses Sonorant */
+/* what the view looks like at first */
 const LOOKS={colours:'Turbo',scale:'linear',top:22050,levels:0,curve:'bars',channels:'lr',mirror:true,speed:120,detail:'fast',fall:80,peaks:false,average:false,labels:true,harmonics:true,glow:true,backdrop:false};
 const MINUTES=5,choices={colours:Object.fromEntries(DSP.PALETTES.map(n=>[n,{NostalgiaRed:'Nostalgia Red',Phosphor:'Phosphor Green'}[n]||n])),scale:{linear:'Straight, in Hz',log:'Octaves, in Hz',note:'Notes'},top:{22050:'All, up to 22 kHz',16000:'Up to 16 kHz',8000:'Up to 8 kHz',4000:'Up to 4 kHz',2000:'Up to 2 kHz'},
   levels:{0:'Follow the music',60:'Loudest 60 dB',90:'Loudest 90 dB',120:'Loudest 120 dB'},curve:{bars:'Bars',lamps:'Small lamps',line:'Line'},channels:{lr:'Left and right',ms:'Middle and sides',mix:'Both mixed'},speed:{30:'Very slow',60:'Slow',120:'Normal',240:'Fast'},detail:{fast:'Fast',balanced:'Finer bass, slower'},fall:{30:'Fast',80:'Normal',200:'Slow',500:'Very slow'}};

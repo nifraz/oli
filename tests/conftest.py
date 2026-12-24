@@ -9,12 +9,8 @@ import pytest
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE)]
 import build_player  # noqa: E402
-import history  # noqa: E402
-import info  # noqa: E402
 from browser import _built, _sample, lib, library, open_page, own_library  # noqa: E402,F401
 
-info.PRESETS = lambda: None  # not the presets of this computer
-history.LOG = lambda: None  # nor what was played on it
 build_player.OLD = HERE / "no-old-page"  # the tests are for the page in page/, also where an older one is kept
 
 

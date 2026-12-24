@@ -1,41 +1,39 @@
-"""What the build adds beside the songs: equaliser presets from MusicBee, and film details and lyrics from a catalogue."""
+"""What the build adds beside the songs: your equaliser presets, and film details and lyrics from a catalogue."""
 import contextlib
 import json
-import os
+import math
 import sqlite3
 from datetime import date
 from pathlib import Path
+
+from scan import write
 
 LOUDEST = 15  # dB, either way
 SURE, SURE_LYRICS = .8, .9
 CAST, NOTES = 10, 600  # people, letters
 
 
-def PRESETS():
-    """MusicBee's folder of presets on this computer, from its installer or from the Microsoft Store, or None."""
-    places = []
-    if os.environ.get("APPDATA"):
-        places.append(Path(os.environ["APPDATA"]) / "MusicBee" / "Equaliser")
-    if os.environ.get("LOCALAPPDATA"):
-        places += Path(os.environ["LOCALAPPDATA"], "Packages").glob("*MusicBee*/LocalCache/Roaming/MusicBee/Equaliser")
-    return next((p for p in places if p.is_dir()), None)
-
-
-def presets(folder):
-    """({name: a level in dB for each band}, names of the files that can't be used) from the .sde files in a folder."""
-    good, bad = {}, []
-    for file in sorted(Path(folder).glob("*.sde")):
-        try:
-            pairs = (line.split("=", 1) for line in file.read_text("utf-8-sig").splitlines() if "=" in line)
-            values = {name.strip(): value.strip() for name, value in pairs}
-            bands = int(values["Bands"])
-            if bands not in (10, 15):
-                raise ValueError(bands)
-            levels = [float(values[f"Left{n}"]) for n in range(1, bands + 1)]
-            good[file.stem] = [max(-LOUDEST, min(LOUDEST, level)) for level in levels]
-        except (OSError, ValueError, KeyError):
-            bad.append(file.stem)
+def presets(file):
+    """({name: a level in dB for each of 10 or 15 bands}, what can't be used) from a file such as {"Mine": [3, 2.5, ...]}."""
+    file, good, bad = Path(file), {}, []
+    try:
+        found = json.loads(file.read_text("utf-8-sig"))
+        if not isinstance(found, dict):
+            raise ValueError
+    except (OSError, ValueError):
+        return {}, [file.name]
+    for name, levels in found.items():
+        if isinstance(levels, list) and len(levels) in (10, 15) and all(type(v) in (int, float) and math.isfinite(v) for v in levels):
+            good[name] = [max(-LOUDEST, min(LOUDEST, v)) for v in levels]
+        else:
+            bad.append(name)
     return good, bad
+
+
+def keep_presets(file, levels):
+    """Write them with one line for each, to be read and changed by people."""
+    lines = (f"  {json.dumps(name, ensure_ascii=False)}: {json.dumps(bands)}" for name, bands in levels.items())
+    write(file, "{\n" + ",\n".join(lines) + "\n}\n")
 
 
 def connect(db):

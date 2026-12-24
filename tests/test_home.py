@@ -101,7 +101,7 @@ def test_draw(at_home):
     assert 330 < often < 390
 
 
-def test_musicbee_stays_apart(at_home):
+def test_earlier_plays_stay_apart(at_home):
     page = at_home([album("A")], heard=heard(3, *ids("A", 1)))
     assert page.js("[HD.store.get('plays'),HD.store.get('log'),HD.stats(null).songs]") == [None, None, 0]
 
@@ -110,9 +110,9 @@ def test_details_line(at_home):
     page = at_home([album("A")], heard=heard(3, *ids("A", 1)))
     page.js("HD.about(HD.songs[0]);1")
     text = " ".join(page.text("#det"))
-    assert f"in MusicBee on {page.js(f'new Date({ago(3)}*1000).toLocaleDateString()')}" in text
+    assert f"before Oli on {page.js(f'new Date({ago(3)}*1000).toLocaleDateString()')}" in text
     page.js("HD.about(HD.songs[1]);1")
-    assert "MusicBee" not in " ".join(page.text("#det"))
+    assert "before Oli" not in " ".join(page.text("#det"))
 
 
 # ---- the Home tab

@@ -1,4 +1,4 @@
-/* ---- sound analysis ---- the methods and constants of Sonorant (github.com/nifraz/sonorant), checked against its numbers.
+/* ---- sound analysis ---- checked against the reference numbers in tests/reference.
    It knows nothing of the page, because it also runs in workers: they get this function as text */
 function ANALYSIS(){
   const FLOOR=-140,{PI,abs,min,max,floor,sqrt,log10,sin,cos}=Math,dB=x=>x>1e-12?max(FLOOR,20*log10(x)):FLOOR;
@@ -40,7 +40,7 @@ function ANALYSIS(){
 
   /* ---- loudness ---- ITU-R BS.1770: K-weighting, the last 0.4 s and 3 s, the whole gated, its range, and peaks between samples */
   const weighting=fs=>{if(abs(fs-48000)<.5)return[[1.53512485958697,-2.69169618940638,1.19839281085285,-1.69065929318241,.73248077421585],[1,-2,1,-1.99004745483398,.99007225036621]];
-    /* the filters of the standard, moved to this rate. Sonorant's own way of moving them reads about 0.2 LU too little at 1 kHz */
+    /* the filters of the standard, moved to this rate. */
     const k=Math.tan(PI*1681.974450955533/fs),q=k/.7071752369554196,v=10**(3.999843853973347/20),u=v**.4996667741545416,n=1+q+k*k,j=Math.tan(PI*38.13547087602444/fs),p=j/.5003270373238773,m=1+p+j*j;
     return[[(v+u*q+k*k)/n,2*(k*k-v)/n,(v-u*q+k*k)/n,2*(k*k-1)/n,(1-q+k*k)/n],[1,-2,1,2*(j*j-1)/m,(1-p+j*j)/m]]};
   const PHASES=[0,1,2,3].map(p=>{const h=Array.from({length:8},(_,k)=>{const t=k-3-p/4,x=max(0,min(1,(k+p/4)/7));return(abs(t)<1e-9?1:sin(PI*t)/(PI*t))*(.42-.5*cos(2*PI*x)+.08*cos(4*PI*x))}),s=h.reduce((x,y)=>x+y);return h.map(x=>x/s)});
@@ -118,7 +118,7 @@ function ANALYSIS(){
     Ocean:'0,0,6,12 18,0,34,52 36,0,68,88 54,0,110,118 70,16,156,148 83,88,200,186 93,168,228,222 100,236,252,252',
     Phosphor:'0,0,4,0 20,0,32,8 40,0,72,16 60,16,128,28 76,64,184,48 88,138,226,96 96,204,246,168 100,244,255,232',
     Ember:'0,4,0,0 16,40,4,4 32,88,10,6 48,140,26,8 62,190,52,8 74,226,92,12 84,245,140,28 92,252,190,74 97,254,226,150 100,255,248,230'};
-  const even=v=>{const f=floor(v),d=v-f;return d>.5||d===.5&&f%2?f+1:f}; // halves go to the even number, as in Sonorant
+  const even=v=>{const f=floor(v),d=v-f;return d>.5||d===.5&&f%2?f+1:f}; // halves go to the even number
   const lut=name=>{const s=(STOPS[name]||STOPS.Turbo).split(' ').map(x=>x.split(',').map(Number)),out=new Uint8Array(1024);let k=0;for(let i=0;i<256;i++){const t=i/255;while(k<s.length-2&&t>s[k+1][0]/100)k++;const[p,...a]=s[k],[q,...b]=s[k+1],f=max(0,min(1,(t-p/100)/(q/100-p/100)));for(let j=0;j<3;j++)out[4*i+j]=even(a[j]+(b[j]-a[j])*f);out[4*i+3]=255}return out};
   return{FLOOR,dB,fft,map,spectrum,loudness,features,tempo,range,note,lut,PALETTES:Object.keys(STOPS)}}
 const DSP=HD.dsp=ANALYSIS();

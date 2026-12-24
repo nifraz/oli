@@ -7,10 +7,9 @@ from pathlib import Path
 import pytest
 
 import build_player
-import history
 import scan as scanner
 from build_player import build
-from test_history import NOON, log, record
+from test_history import NOON, plays
 
 quiet = {"progress": lambda *_: None}
 SCRIPT = Path(build_player.__file__)
@@ -101,10 +100,7 @@ def test_outputs_swapped_in(lib, monkeypatch, fail_on):
 
 
 def run(lib, *args):
-    """The command, on a computer without MusicBee."""
-    nowhere = {k: str(lib.parent / "nowhere") for k in ("APPDATA", "LOCALAPPDATA")}
-    return subprocess.run([sys.executable, str(SCRIPT), str(lib), *args], capture_output=True, text=True,
-                          encoding="utf-8", env={**os.environ, **nowhere})
+    return subprocess.run([sys.executable, str(SCRIPT), str(lib), *args], capture_output=True, text=True, encoding="utf-8")
 
 
 def test_command_line(lib):
@@ -135,37 +131,36 @@ def test_music_untouched(lib):
 
 
 @pytest.fixture
-def played(lib, tmp_path, monkeypatch):
-    """The sample library, with a log of two plays, one of them of a song that is not in it."""
-    file = log(tmp_path / "ActivityLog.dat", record(NOON, "Unnikrishnan", "Pulveli", "C:\\Aasai\\1.flac"), record(NOON + 9, "", "Other", "C:\\x.flac"))
-    monkeypatch.setattr(history, "LOG", lambda: file)
-    return file
+def played(lib):
+    """The sample library, with two earlier plays, one of them of a song that is not in it."""
+    return plays(lib / "_Player/heard.json", [NOON, "Unnikrishnan", "Pulveli", "C:\\Aasai\\1.flac"], [NOON + 9, "", "Other", "C:\\x.flac"])
 
 
-def test_heard(lib, played, monkeypatch):
+def test_heard(lib, played):
+    before = played.read_bytes()
     done = build(lib, **quiet)
     pulveli = next(s["i"] for a in data(lib)["albums"] for s in a["s"] if s["t"] == "Pulveli")
     assert data(lib, "info")["heard"] == {pulveli: [NOON]} and data(lib, "info")["lost"] == {"2026": 1}
     assert (done["heard"], done["lost"], done["heard_trouble"]) == (1, 1, "")
-    monkeypatch.setattr(history, "LOG", lambda: None)  # on another computer
-    build(lib, **quiet)
-    assert data(lib, "info")["heard"] == {pulveli: [NOON]}
+    assert played.read_bytes() == before
 
 
-def test_lost_songs_are_counted_once_a_year(lib, tmp_path, monkeypatch):
+def test_lost_songs_are_counted_once_a_year(lib):
     """The same song that is not here, played again and again, is one song. The message at the end counts plays."""
-    file = log(tmp_path / "ActivityLog.dat", *[record(NOON + n * 86400, "Anu", title, f"C:\\{n}.flac") for n, title in enumerate(["Kanne Kalaimane", "Kannae Kalaimaane", "Kanne Kalaimane", "Third"])])
-    monkeypatch.setattr(history, "LOG", lambda: file)
+    plays(lib / "_Player/heard.json", *[(NOON + n * 86400, "Anu", title, f"C:\\{n}.flac") for n, title in enumerate(["Kanne Kalaimane", "Kannae Kalaimaane", "Kanne Kalaimane", "Third"])])
     done = build(lib, **quiet)
     assert data(lib, "info")["lost"] == {"2026": 2} and done["lost"] == 4
 
 
 def test_heard_trouble(lib, played):
+    """A damaged file is left as it is, and the page keeps what it had."""
     build(lib, **quiet)
     before = data(lib, "info")
     played.write_bytes(played.read_bytes()[:-20])
+    damaged = played.read_bytes()
     done = build(lib, **quiet)
-    assert "too early" in done["heard_trouble"] and data(lib, "info") == before
+    assert done["heard_trouble"] and data(lib, "info") == before and played.read_bytes() == damaged
+    assert "earlier plays" in run(lib).stdout
 
 
 def test_nothing_heard(lib):
@@ -174,10 +169,12 @@ def test_nothing_heard(lib):
     assert not (lib / "_Player/heard.json").exists()
 
 
-def test_log_untouched(lib, played):
-    before = (played.stat().st_mtime_ns, played.read_bytes())
-    build(lib, **quiet)
-    assert (played.stat().st_mtime_ns, played.read_bytes()) == before
+def test_stands_alone():
+    """Nothing here needs another player, or speaks of one."""
+    folder = SCRIPT.parent
+    files = [f for f in folder.rglob("*") if f.suffix in (".py", ".js", ".html", ".css", ".md") and not {"old", "backups"} & set(f.parts)]
+    names = "music" + "bee", "sono" + "rant"
+    assert len(files) > 40 and [f.name for f in files if any(n in f.read_text("utf-8").lower() for n in names)] == []
 
 
 def test_preview(lib):

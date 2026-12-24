@@ -1,35 +1,19 @@
-"""When songs were last played in MusicBee: its log, matching it to the library, and keeping what it forgets."""
+"""Songs you played before Oli: reading them, and matching them to the library."""
 import json
-import struct
 import time
-from datetime import datetime, timezone
 
 import pytest
 
 import history
 
 NOON = 1788696000  # 2026-09-06, 12:00 world time
-LOCAL, WORLD = 0, 1
 
 
-def word(text):
-    data, out = text.encode(), b""
-    n = len(data)
-    while n > 127:
-        out += bytes([n & 127 | 128])
-        n >>= 7
-    return out + bytes([n]) + data
-
-
-def record(at, singers, title, path, kind=WORLD, type_=2):
-    ticks = (at + 62135596800) * 10_000_000
-    return bytes([type_]) + struct.pack("<Q", ticks | kind << 62) + word(singers) + word(title) + word(path)
-
-
-def log(path, *records, cut=0, start=b"\1\0\0\0", end=b"\0"):
-    data = start + b"".join(records) + end
-    path.write_bytes(data[:len(data) - cut])
-    return path
+def plays(file, *list_):
+    """The file with earlier plays: when, singers, title, path."""
+    file.parent.mkdir(exist_ok=True)
+    file.write_text(json.dumps({"v": 1, "plays": list_}, ensure_ascii=False), "utf-8")
+    return file
 
 
 def album(folder, title, *songs):
@@ -45,26 +29,18 @@ def found(albums, singers, title, path):
 
 
 def test_read(tmp_path):
-    long = "x" * 200
-    file = log(tmp_path / "a.dat", record(NOON, "Dhee; Siva", "முத்த மழை", "G:\\a.flac"),
-               record(NOON + 5, "", long, "E:\\cd.ape\0" + "10", type_=32))
-    assert history.read_log(file) == [(NOON, "Dhee; Siva", "முத்த மழை", "G:\\a.flac"), (NOON + 5, "", long, "E:\\cd.ape")]
-    assert history.read_log(log(tmp_path / "b.dat")) == []
+    file = plays(tmp_path / "heard.json", [NOON + 5, "", "x" * 200, "E:\\cd.ape"], [NOON, "Dhee; Siva", "முத்த மழை", "G:\\a.flac"])
+    assert history.read(file) == [(NOON, "Dhee; Siva", "முத்த மழை", "G:\\a.flac"), (NOON + 5, "", "x" * 200, "E:\\cd.ape")]
+    assert history.read(plays(tmp_path / "none.json")) == [] == history.read(tmp_path / "not there.json")
 
 
-def test_local_time(tmp_path):
-    here = datetime(2026, 9, 6, 12)
-    as_written = int(here.replace(tzinfo=timezone.utc).timestamp())
-    file = log(tmp_path / "a.dat", record(as_written, "", "a", "a", kind=LOCAL))
-    assert history.read_log(file)[0][0] == int(here.timestamp())
-
-
-@pytest.mark.parametrize("damage", [
-    {"start": b"\x09\0\0\0"}, {"cut": 1}, {"cut": 9}, {"end": b"\0more"}, {"end": b"\7\0"}, {"at": 315532800}])
-def test_damaged(tmp_path, damage):
-    at = damage.pop("at", NOON)
+@pytest.mark.parametrize("junk", ["", "{", "[]", '{"v":1,"plays":[[1,2]]}', '{"v":1,"plays":3}', '{"v":1,"plays":[["x","a","b","c"]]}'])
+def test_damaged(tmp_path, junk):
+    file = tmp_path / "heard.json"
+    file.write_text(junk, "utf-8")
     with pytest.raises(ValueError):
-        history.read_log(log(tmp_path / "a.dat", record(at, "a", "b", "c.flac"), **damage))
+        history.read(file)
+    assert file.read_text("utf-8") == junk  # it is the only copy
 
 
 LIBRARY = [
@@ -113,39 +89,6 @@ def test_all_times_of_a_song():
     assert history.match(plays, LIBRARY, "G:/Music") == ({"hk2": [NOON, NOON + 9]}, [plays[2]])
 
 
-def test_keep(tmp_path):
-    file = tmp_path / "heard.json"
-    first, later = (NOON, "a", "Song", "C:\\a.flac"), (NOON + 99, "a", "Song", "C:\\a.flac")
-    assert history.keep(file, [first]) == [first]
-    assert history.keep(file, [later]) == [first, later]  # the log has only the latest play of a file
-    moved = (NOON + 99, "a", "Song", "G:\\moved.flac")
-    before = file.stat().st_mtime_ns
-    assert history.keep(file, [moved]) == [first, later]
-    assert history.keep(file, []) == [first, later]
-    assert file.stat().st_mtime_ns == before
-    assert json.loads(file.read_text("utf-8"))["v"] == 1
-
-
-@pytest.mark.parametrize("junk", ["", "{", "[]", '{"v":1,"plays":[[1,2]]}', '{"v":1,"plays":3}'])
-def test_keep_damaged(tmp_path, junk):
-    file = tmp_path / "heard.json"
-    file.write_text(junk, "utf-8")
-    play = (NOON, "a", "Song", "C:\\a.flac")
-    assert history.keep(file, [play]) == [play]
-    assert (tmp_path / "heard-damaged.json").read_text("utf-8") == junk
-    assert history.keep(file, []) == [play]
-
-
-def test_finds_the_log(tmp_path, monkeypatch):
-    store = tmp_path / "Local/Packages/50072.MusicBee_x/LocalCache/Roaming/MusicBee"
-    store.mkdir(parents=True)
-    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
-    assert history.find_log() is None
-    file = log(store / "ActivityLog.dat")
-    assert history.find_log() == file
-
-
 def test_version_of_a_song():
     albums = [album("Anbe Sivam", "Anbe Sivam", ("o", "Ela Machi Machi", "Kamal"), ("r", "Ela Machi Machi (Reprise)", "Kamal"))]
     assert found(albums, "Kamal", "Ela Machi Machi (Reprise)", "C:\\Anbe Sivam\\x.flac") == "r"
@@ -162,8 +105,8 @@ def test_song_loose_in_the_top_folder():
 @pytest.mark.parametrize("wrong", [315532800, int(time.time()) + 2 * 86400])
 def test_one_impossible_time(tmp_path, wrong):
     """From a day when the computer's clock was wrong. The other plays are still good."""
-    file = log(tmp_path / "a.dat", record(wrong, "a", "b", "c.flac"), record(NOON, "a", "x", "y.flac"))
-    assert history.read_log(file) == [(NOON, "a", "x", "y.flac")]
+    file = plays(tmp_path / "a.json", [wrong, "a", "b", "c.flac"], [NOON, "a", "x", "y.flac"])
+    assert history.read(file) == [(NOON, "a", "x", "y.flac")]
 
 
 @pytest.mark.parametrize("here,played", [("Paadu Paadu", "Appadipodu"), ("Vaanile", "Vennila"), ("Theme 11", "Theme 1"), ("Minnale", "Manila")])

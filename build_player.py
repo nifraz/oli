@@ -58,22 +58,27 @@ def _page_name(preview):
 
 
 def _heard(file, albums, root):
-    """When songs were played in MusicBee, for info.js, and what went wrong with its log."""
-    plays, trouble = [], ""
+    """When songs were played before Oli, for info.js, and what went wrong with the file. Then they are those of the last build."""
     try:
-        log = history.LOG()
-        plays = history.read_log(log) if log else []
+        plays = history.read(file)
     except (OSError, ValueError) as e:
-        trouble = str(e)
-    songs, lost = history.match(history.keep(file, plays), albums, root.resolve())
+        old = info.last(file.with_name("info.js"))
+        return {k: old[k] for k in ("heard", "lost") if old.get(k)}, 0, str(e)
+    songs, lost = history.match(plays, albums, root.resolve())
     names = {(str(datetime.fromtimestamp(at).year), history.name(who, title)) for at, who, title, _ in lost}  # each song once a year
-    return _full({"heard": songs, "lost": dict(Counter(year for year, _ in names))}), len(lost), trouble
+    return _full({"heard": songs, "lost": dict(Counter(year for year, _ in names))}), len(lost), ""
 
 
 def _about(file, films, heard):
     """What goes into info.js, and the presets that can't be used."""
-    old, folder = info.last(file), info.PRESETS()
-    presets, bad = info.presets(folder) if folder else (old.get("presets", {}), [])
+    old, mine, bad = info.last(file).get("presets", {}), file.with_name("presets.json"), []
+    if not mine.exists() and old:  # an earlier Oli had them only here
+        info.keep_presets(mine, old)
+    presets = {}
+    if mine.exists():
+        presets, bad = info.presets(mine)
+        if bad == [mine.name]:
+            presets = old
     return {"v": 1, "presets": presets, **films, **heard}, bad
 
 
@@ -198,9 +203,9 @@ def main():
     elif done["films"]:
         print(f"Film details for {done['films']:,} songs, and lyrics for {done['extra_lyrics']:,} more songs, from the catalogue.")
     if done["heard_trouble"]:
-        print(f"Could not read MusicBee's play log: {done['heard_trouble']}. The plays of earlier builds are kept.")
-    if done["heard"]:
-        print(f"Linked {done['heard']:,} songs you played in MusicBee. {done['lost']:,} plays could not be linked to a song here.")
+        print(f"Could not read your earlier plays: {done['heard_trouble']}. The page keeps those of the last build.")
+    elif done["heard"]:
+        print(f"Linked {done['heard']:,} songs you played before Oli. {done['lost']:,} plays could not be linked to a song here.")
     if done["bad_presets"]:
         print("These equaliser presets can't be used: " + ", ".join(done["bad_presets"]))
     if done["unreadable"]:

@@ -1,105 +1,28 @@
-"""When songs were last played in MusicBee.
-
-Its log has each file once, with the latest play, so it forgets the one before. What was ever read is kept in a file of
-our own. MusicBee's file is only read.
-"""
+"""Songs you played before Oli, from a file of your own: _Player/heard.json. It is only read."""
 import json
-import os
 import re
-import struct
 import time
 import unicodedata
-from datetime import datetime, timedelta
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 
-from scan import write
-
-ORIGIN = datetime(1, 1, 1)
-UNIX = 62135596800  # seconds from the year 1 to 1970
 OLDEST = 946684800  # the year 2000
 NOT_PLAIN = re.compile("[^A-Za-z0-9]+")
 BRACKETS = re.compile(r"[(\[].*?[)\]]")
 ALIKE = ("zh", "l"), ("th", "t"), ("dh", "d"), ("sh", "s"), ("ck", "k"), ("w", "v")
 
 
-def find_log():
-    """MusicBee's log on this computer, from its installer or from the Microsoft Store, or None."""
-    places = []
-    if os.environ.get("APPDATA"):
-        places.append(Path(os.environ["APPDATA"]) / "MusicBee")
-    if os.environ.get("LOCALAPPDATA"):
-        places += Path(os.environ["LOCALAPPDATA"], "Packages").glob("*MusicBee*/LocalCache/Roaming/MusicBee")
-    return next((p / "ActivityLog.dat" for p in places if (p / "ActivityLog.dat").is_file()), None)
-
-
-LOG = find_log
-
-
-def read_log(file):
-    """[(seconds since 1970, singers, title, path)]. ValueError when any part of it is not as expected."""
-    data, at, plays = Path(file).read_bytes(), 4, []
-
-    def word():
-        nonlocal at
-        size = shift = 0
-        while True:
-            byte = data[at]
-            at += 1
-            size |= (byte & 127) << shift
-            shift += 7
-            if byte < 128:
-                break
-        if at + size > len(data):
-            raise ValueError("it ends too early")
-        at += size
-        return data[at - size:at].decode("utf-8")
-
-    if data[:4] != b"\1\0\0\0":
-        raise ValueError("its format is not known")
+def read(file):
+    """[(seconds since 1970, singers, title, path)], sorted by time. ValueError when the file is damaged."""
+    file = Path(file)
+    if not file.exists():
+        return []
     try:
-        while data[at]:
-            if data[at] not in (2, 32):
-                raise ValueError("its format is not known")
-            when = _seconds(struct.unpack_from("<Q", data, at + 1)[0])
-            at += 9
-            plays.append((when, word(), word(), word().partition("\0")[0]))  # songs of a CD image have a number behind the path
-    except (IndexError, struct.error):
-        raise ValueError("it ends too early") from None
-    if at != len(data) - 1:
-        raise ValueError("there is more after its end")
-    good = [p for p in plays if OLDEST <= p[0] <= time.time() + 86400]  # a clock may have been wrong once
-    if plays and not good:
-        raise ValueError("its times can't be right")
-    return good
-
-
-def _seconds(value):
-    """From .NET: two bits for the kind of time, then ticks of 100 ns since the year 1."""
-    kind, seconds = value >> 62, (value & (1 << 62) - 1) // 10_000_000
-    if kind:
-        return seconds - UNIX
-    try:
-        return int((ORIGIN + timedelta(seconds=seconds)).timestamp())
-    except (OverflowError, OSError, ValueError):  # beyond what a computer can say
-        return 0
-
-
-def keep(file, plays):
-    """All plays ever read, sorted by time. The file changes only when there is a new one."""
-    file, had = Path(file), []
-    if file.exists():
-        try:
-            had = [(int(at), str(who), str(title), str(path)) for at, who, title, path in json.loads(file.read_text("utf-8"))["plays"]]
-        except (ValueError, KeyError, TypeError):
-            os.replace(file, file.with_name(f"{file.stem}-damaged.json"))
-    known = {(p[0], p[2]) for p in had}  # a file may have been moved since
-    new = [p for p in plays if (p[0], p[2]) not in known]
-    if new:
-        had = sorted(had + new)
-        write(file, json.dumps({"v": 1, "plays": had}, ensure_ascii=False, separators=(",", ":")))
-    return had
+        plays = [(int(at), str(who), str(title), str(path)) for at, who, title, path in json.loads(file.read_text("utf-8"))["plays"]]
+    except (ValueError, KeyError, TypeError) as e:
+        raise ValueError(f"heard.json is damaged ({e})") from None
+    return sorted(p for p in plays if OLDEST <= p[0] <= time.time() + 86400)  # a clock may have been wrong once
 
 
 def match(plays, albums, root):

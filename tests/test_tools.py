@@ -3,7 +3,6 @@ import subprocess
 
 import pytest
 
-import info
 from build_player import build
 from test_info import preset
 from test_layout import wheel
@@ -66,8 +65,8 @@ def test_boost_is_made_up_for(tone):
     page.wait("Math.abs(HD.sound.pre.gain.value - 1) < .01")
 
 
-def test_fifteen_bands_are_musicbees(tone):
-    """As its equaliser window shows them, or its presets for headphones sound different here."""
+def test_fifteen_bands(tone):
+    """Presets for headphones are made for these, and would sound different with others."""
     want = [32, 50, 80, 125, 200, 300, 500, 750, 1200, 1900, 3000, 4600, 7000, 11000, 18000]
     assert tone.js("HD.sound.bands.map(b => b.frequency.value)") == want
     tone.js("HD.ui.show('eq')")
@@ -91,12 +90,9 @@ def test_damaged_setting(songs, eq):
 
 
 @pytest.fixture
-def presets(tmp_path, monkeypatch, songs):
-    folder = tmp_path / "Equaliser"
-    preset(folder, "Rock", [5, 4, 1, -1, -4, -1, 2, 5, 6, 7])
-    preset(folder, "Moondrop Chu II", [1.5] * 15)
-    preset(folder, "KZ AS16 Pro", [2, 1.9, 1.7, 1.2, .3, -.8, -2.1, -2.9, -2.9, -1.9, -.9, .3, 1.2, 1.7, 1.8])
-    monkeypatch.setattr(info, "PRESETS", lambda: folder)
+def presets(tmp_path, songs):
+    preset(tmp_path / "lib", **{"Rock": [5, 4, 1, -1, -4, -1, 2, 5, 6, 7], "Moondrop Chu II": [1.5] * 15,
+                                "KZ AS16 Pro": [2, 1.9, 1.7, 1.2, .3, -.8, -2.1, -2.9, -2.9, -1.9, -.9, .3, 1.2, 1.7, 1.8]})
     page = songs({"1 a": [(300, 20)]})
     page.js("HD.ui.show('eq')")
     return page
@@ -105,7 +101,8 @@ def presets(tmp_path, monkeypatch, songs):
 def test_preset_choice(presets):
     page = presets
     groups = page.js(f"[...document.querySelectorAll('{EQ} optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)])")
-    assert groups == [["Your headphones", ["KZ AS16 Pro", "Moondrop Chu II"]], ["From MusicBee", ["Rock"]]]
+    assert groups[0] == ["Your headphones", ["KZ AS16 Pro", "Moondrop Chu II"]] and [g[0] for g in groups] == ["Your headphones", "More"]
+    assert "Rock" in groups[1][1] and "Bass boost" in groups[1][1]  # yours, and those that come with Oli
     page.set(f"{EQ} select", "KZ AS16 Pro")
     assert page.js("[HD.eq.on, HD.eq.name, HD.eq.bands[6]]") == [True, "KZ AS16 Pro", -2.1]
     assert page.js(f"document.querySelectorAll('{EQ} input[type=range]').length") == 15

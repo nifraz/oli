@@ -174,7 +174,7 @@ HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tab
     line(dl,'Sound',['Quality',quality(a.q)],['Length',s.d?fmt(s.d):''],['Tempo',k.Tempo]);
     line(dl,'Volume',['Levelling of the album',s.ra||s.rt?dB(s.ra)+' album':''],['Levelling of the song',s.ra||s.rt?dB(s.rt)+' song':'']);
     line(dl,'Loudness',['Loudness',k.Loudness],['True peak',k['True peak'],{pre:'peak '}]);
-    line(dl,'Played',['Played',p?many(p[0],'time')+', last on '+day(p[1]):'Never'],['In MusicBee',HEARD[s.i]?day(HEARD[s.i].at(-1)):'',{pre:'in MusicBee on '}],['Added',day(s.m),{pre:'added '}]);
+    line(dl,'Played',['Played',p?many(p[0],'time')+', last on '+day(p[1]):'Never'],['Before Oli',HEARD[s.i]?day(HEARD[s.i].at(-1)):'',{pre:'before Oli on '}],['Added',day(s.m),{pre:'added '}]);
     line(dl,'File',['File',s.f],['Folder',a.p,{own:true}]);
     if(f?.n)el('p',f.n,w,'about');if(f&&!s.sure)el('p','The film details are a best guess: only the album name was matched.',w,'m');
     parts={s,w,cover,head:t,who,facts:dl,extra:el('div',null,d,'extra')};fillUp();d.scrollTop=y;if(on>=0)parts.extra.querySelectorAll('button')[on]?.focus({preventScroll:true})}}});

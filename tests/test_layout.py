@@ -392,13 +392,29 @@ def test_about(page):
     page.click("#app")
     assert opened(page) == ["about"]
     text = page.js("document.querySelector('#about').innerText")
-    assert "Nifraz Navahz" in text and page.errors == []
-    assert page.js("[...document.querySelectorAll('#about dd a')].map(a => [a.textContent, a.href, a.target, a.rel])") == [
-        ["nifraz@live.com", "mailto:nifraz@live.com", "", ""], ["github.com/nifraz", "https://github.com/nifraz", "_blank", "noopener noreferrer"]]
+    assert "Nifraz Navahz" in text and "Version 2" in text and page.errors == []
+    assert page.js("[...document.querySelectorAll('#about a')].map(a => [a.textContent, a.href, a.target, a.rel])") == [
+        ["github.com/nifraz/oli", "https://github.com/nifraz/oli", "_blank", "noopener noreferrer"], ["nifraz@live.com", "mailto:nifraz@live.com", "", ""]]
     songs, albums = page.js("[HD.songs.length, HD.albums.length]")
-    assert f"{songs} songs" in text and f"{albums} albums" in text
+    figures = page.js("[...document.querySelectorAll('#about .figures div')].map(d => [d.children[1].textContent, d.children[0].textContent])")
+    assert figures[:2] == [["Songs", str(songs)], ["Albums", str(albums)]] and [f[0] for f in figures[2:]] == ["Hours", "Updated"]
+    assert all(f[1] for f in figures)
     page.js("document.querySelector('#about .tohelp').click()")
     assert opened(page) == ["help"]
+    page.click("#help .toabout")
+    page.js("document.querySelector('#about .tokeys').click()")
+    assert opened(page) == ["keys"]
+
+
+@pytest.mark.parametrize("width,height", [(1366, 700), (360, 640)])
+def test_about_fits(page, width, height):
+    """Nothing is cut off or scrolls sideways, and the figures keep to the lines."""
+    page.size(width, height)
+    page.click("#app")
+    assert page.js("(d => [d.scrollWidth <= d.clientWidth, d.getBoundingClientRect().left >= 0])(document.querySelector('#about'))") == [True, True]
+    assert page.js("[...document.querySelectorAll('#about .figures *, #about dd')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)") == []
+    if width > 1000:
+        assert page.js("(d => d.scrollHeight <= d.clientHeight)(document.querySelector('#about'))")
 
 
 def test_help(page):

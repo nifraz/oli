@@ -236,11 +236,11 @@ def test_words(quiz):
     quiz.js("HD.openYear(2026);1")
     texts = all_pages(quiz)
     assert not any(w in t for t in texts for w in ("plays", "times", "undefined", "NaN", "null"))
-    assert "223 songs from MusicBee are not in this library" in texts[-1]
+    assert "223 songs you played before Oli are not in this library" in texts[-1]
     quiz.js("INFO.lost={2026:1};HD.openYear(2026);1")
-    assert "1 song from MusicBee is not in this library" in all_pages(quiz)[-1]
+    assert "1 song you played before Oli is not in this library" in all_pages(quiz)[-1]
     quiz.js("INFO.lost={};HD.openYear(2026);1")
-    assert "MusicBee" not in all_pages(quiz)[-1]
+    assert "before Oli" not in all_pages(quiz)[-1]
 
 
 def test_most_played_page(page):
@@ -337,7 +337,7 @@ def test_keys_work_after_a_click_on_next(page):
 
 
 def test_what_the_months_rest_on(page, at_home):
-    note = "MusicBee only remembers when you last played a song"
+    note = "Of the time before Oli, only the last play of each song is known"
     page.js("HD.openYear(2026);1")
     assert sum(note in t for t in all_pages(page)) == 2
     other = at_home(LIBRARY)

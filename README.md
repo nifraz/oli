@@ -20,13 +20,12 @@ no server, no account and nothing to install, and it works without the internet.
 - **Playlists that fill themselves** from rules, such as one composer, the 1980s, not played for 90 days, 50 songs.
 - **Mixes** of songs like the one you pick, and an endless queue that goes on with similar songs.
 - **Lyrics** that follow the song, volume levelling, and crossfade.
-- **A live picture of the sound:** a scrolling spectrogram with 13 colour sets, as in
-  [Sonorant](https://github.com/nifraz/sonorant). Point at it for the frequency, the note and the levels, drag back through
+- **A live picture of the sound:** a scrolling spectrogram with 13 colour sets. Point at it for the frequency, the note and the levels, drag back through
   the last five minutes, and double-click to play from there. Or see the whole song at once.
 - **Meters:** a stereo scope, loudness, balance and correlation of what you hear.
 - **The song's waveform** in the progress bar, and its loudness, true peak and tempo in Details. If the file
   has a BPM tag, that is the tempo shown.
-- **Sound tools:** a 10 or 15 band equaliser that reads MusicBee's presets, skipping silence, and joining songs without a
+- **Sound tools:** a 10 or 15 band equaliser with presets, skipping silence, and joining songs without a
   gap.
 - **Statistics** of what you listen to and when, a sleep timer, a mini player that stays on top, and full screen.
 - **Keyboard, mouse wheel and right-click** for nearly everything. The keys can be changed. Press `?` for help.
@@ -46,8 +45,15 @@ If it stops because many songs are missing, check that the drive is connected. I
 
 With `--preview` the new page is `Player-preview.html`, and `Player.html` stays as it is.
 
-If MusicBee is on this computer, its log of when songs were last played is read too. What was read once is kept, since the
-log forgets older plays.
+## Files of your own
+
+Two files in `_Player` are yours. The build reads them, and works without them:
+
+- `presets.json` adds equaliser presets, each with a level in dB for 10 or 15 bands:
+  `{"My headphones": [3, 2.4, 0.9, -0.6, -2.5, -3.5, -4.5, -4.7, -4.5, -4.1]}`
+- `heard.json` holds songs you played before you had Oli, so that Home and your year know them. Each has the time in seconds since
+  1970, the singers, the title and the file: `{"v": 1, "plays": [[1788696000, "Unnikrishnan", "Pulveli", "D:\\Old\\1.flac"]]}`.
+  They are matched to your library by file, by title and film, or by title and singer.
 
 ## Film details, if you have them
 
@@ -67,7 +73,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 - Favourites, ratings, playlists and play counts are saved in the browser, not in the music folder. Settings > Export
   makes a copy, and Import reads it on another computer. They follow the audio itself, so renaming, moving or retagging
   a file does not lose them.
-- The folder `_Player` holds when you last played songs in MusicBee. It goes along when you copy your music folder to someone.
+- The folder `_Player` goes along when you copy your music folder to someone, also with `heard.json`, if you have that.
 - Chrome and Edge do not play ALAC (`.m4a`). Those songs are marked and skipped.
 - The sound tools need to read your music folder. The browser asks once, or drop the folder on the page. Everything else
   works without them, and Firefox does not have them.
@@ -86,10 +92,10 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | `build_player.py` | reads the library and writes the page and its data |
 | `scan.py`, `flactags.py` | list the music safely, read tags |
 | `covers.py` | gathers small covers into sheets, and finds the colour of each |
-| `history.py` | when songs were last played in MusicBee |
-| `info.py` | equaliser presets from MusicBee, and film details and lyrics from an optional database |
+| `history.py` | songs you played before Oli, matched to the library |
+| `info.py` | your equaliser presets, and film details and lyrics from an optional database |
 | `page/` | the page. The build joins `page.html`, `style.css` and the numbered scripts into one file |
-| `page/7a-analysis.js` | the measuring: transforms, loudness by the standard, true peak, tempo. `tests/reference/` holds Sonorant's numbers for it |
+| `page/7a-analysis.js` | the measuring: transforms, loudness by the standard, true peak, tempo. `tests/reference/` holds reference numbers for it |
 | `tests/` | `python tests/run.py` runs everything in Chrome and Edge; add group names such as `songs` to run only those |
 
 The tests need Windows, `pytest`, `websocket-client`, Pillow and `ffmpeg`.

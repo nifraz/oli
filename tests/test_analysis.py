@@ -1,4 +1,4 @@
-"""The sound analysis, against the numbers Sonorant's own tests use (tests/reference)."""
+"""The sound analysis, against reference numbers from another program (tests/reference)."""
 import base64
 import json
 import subprocess
@@ -74,7 +74,7 @@ def test_loudness(page):
         off = c["sample_rate"] != 48000
         for k in ("m", "s", "i", "lra", "tp", "corr", "bal"):
             if want[k] > -100 and (k, c["name"]) != ("corr", "bursts_16k"):
-                # at other rates than 48 kHz, Sonorant's loudness is up to .25 too low: see the next test
+                # at other rates than 48 kHz, the reference loudness is up to .25 too low: see the next test
                 assert got[k] == pytest.approx(want[k] + (.12 if off and k in "msi" else 0), abs=.14 if off else .1), (c["name"], k)
         assert got["overs"] == want["overs"], c["name"]
         if c["name"] != "bursts_16k":
@@ -107,7 +107,7 @@ def test_tempo_and_brightness(page):
         for k, (g, w) in enumerate(zip(got, c["frames"])):
             assert g[0] == pytest.approx(w[0], abs=1e-6) and g[1] == pytest.approx(w[2], abs=1e-6), (c["name"], k)
             assert g[3] == pytest.approx(w[4], abs=1e-6), (c["name"], k)
-            if k >= 6.5 * 60:  # Sonorant has another way to find the tempo, which says something sooner
+            if k >= 6.5 * 60:  # the reference has another way to find the tempo, which says something sooner
                 assert g[2] == pytest.approx(w[3], abs=1), (c["name"], k)
 
 

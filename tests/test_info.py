@@ -13,10 +13,12 @@ from build_player import build
 quiet = {"progress": lambda *_: None}
 
 
-def preset(folder, name, values, bands=None, **change):
-    lines = ["[Equalizer]", "LeftPreamp=0.0"] + [f"{side}{n}={v}" for n, v in enumerate(values, 1) for side in ("Left", "Right")]
-    folder.mkdir(exist_ok=True)
-    (folder / f"{name}.sde").write_text("\n".join([*lines, f"Bands={bands or len(values)}"]), "utf-8")
+def preset(root, **levels):
+    """The file with presets, in the folder of the player."""
+    file = root / "_Player/presets.json"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(json.dumps(levels), "utf-8")
+    return file
 
 
 def data(root):
@@ -26,29 +28,38 @@ def data(root):
 
 
 def test_presets(tmp_path):
-    folder = tmp_path / "Equaliser"
     fifteen, ten = [round(2 - n * .3, 1) for n in range(15)], [5.9, 4.8, 1.5, -1.8, -4.6, -1.1, 2.6, 5.5, 6.6, 7]
-    preset(folder, "KZ AS16 Pro", fifteen)
-    preset(folder, "Rock", ten)
-    preset(folder, "Cut short", ten[:7], bands=10)
-    preset(folder, "Words", [1] * 9 + ["loud"])
-    preset(folder, "Seven", [1] * 7)
-    preset(folder, "Too loud", [40, -40] * 5)
-    (folder / "Noise.sde").write_bytes(bytes(range(256)))
-    good, bad = info.presets(folder)
+    file = preset(tmp_path, **{"KZ AS16 Pro": fifteen, "Rock": ten, "Words": [1] * 9 + ["loud"], "Seven": [1] * 7, "Too loud": [40, -40] * 5,
+                               "Yes": [True] * 10, "Nothing": None, "Endless": [float("inf")] * 10})
+    good, bad = info.presets(file)
     assert good == {"KZ AS16 Pro": fifteen, "Rock": ten, "Too loud": [15, -15] * 5}
-    assert sorted(bad) == ["Cut short", "Noise", "Seven", "Words"]
+    assert sorted(bad) == ["Endless", "Nothing", "Seven", "Words", "Yes"]
+    for junk in ("", "[]", "{"):
+        file.write_text(junk, "utf-8")
+        assert info.presets(file) == ({}, ["presets.json"])
 
 
-def test_presets_are_in_the_page_data(lib, tmp_path, monkeypatch):
-    monkeypatch.setattr(info, "PRESETS", lambda: tmp_path / "Equaliser")
-    preset(tmp_path / "Equaliser", "Rock", [1] * 10)
-    preset(tmp_path / "Equaliser", "Bad", [1] * 3)
+def test_presets_are_in_the_page_data(lib):
+    file = preset(lib, Rock=[1] * 10, Bad=[1] * 3)
     done = build(lib, **quiet)
     assert data(lib)["presets"] == {"Rock": [1] * 10} and done["bad_presets"] == ["Bad"]
-    monkeypatch.setattr(info, "PRESETS", lambda: None)  # on another computer the presets of the last build stay
+    preset(lib, Mine=[2] * 15)
     build(lib, **quiet)
-    assert data(lib)["presets"] == {"Rock": [1] * 10}
+    assert data(lib)["presets"] == {"Mine": [2] * 15}
+    file.write_text("{", "utf-8")  # a slip of the pen: the page keeps what it had, and the file stays
+    assert build(lib, **quiet)["bad_presets"] == ["presets.json"]
+    assert data(lib)["presets"] == {"Mine": [2] * 15} and file.read_text("utf-8") == "{"
+
+
+def test_presets_of_an_earlier_build_become_a_file(lib):
+    """They were only in the page's data before, one line each here so that they can be changed by hand."""
+    build(lib, **quiet)
+    file = lib / "_Player/presets.json"
+    assert not file.exists()
+    (lib / "_Player/info.js").write_text('window.INFO={"v":1,"presets":{"Moondrop":[1,2,3,4,5,6,7,8,9,10],"KZ":[0.5,0,0,0,0,0,0,0,0,0]}};', "utf-8")
+    build(lib, **quiet)
+    both = {"Moondrop": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], "KZ": [.5] + [0] * 9}
+    assert json.loads(file.read_text("utf-8")) == both == data(lib)["presets"] and len(file.read_text("utf-8").splitlines()) == 4
 
 
 @pytest.mark.parametrize("junk", ["", "window.INFO={", "window.INFO=[];"])

@@ -1,4 +1,4 @@
-/* ---- when songs were played ---- here, and in MusicBee as far as its log says */
+/* ---- when songs were played ---- here, and before Oli as far as that is known */
 HD.now=()=>new Date();
 const HEARD=window.INFO?.heard||{};let known_=null;watchers.push(k=>{if(k==='plays'||k==='log')known_=null});
 /* id -> times in seconds, first to last. Two notes within 10 minutes are one play */
