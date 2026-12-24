@@ -36,7 +36,7 @@ function editRule(old){const d=$('rule'),box=d.querySelector('.whens'),name=d.qu
   d.showModal();d.scrollTop=0;if(!old)name.focus()}
 
 /* ---- songs like another one ---- */
-const LEFTOUT=/dialogue|theme|\bbgm\b|karaoke/i,sharedKeys=(p,q,k)=>{const other=new Set(keysOf(q,k));return keysOf(p,k).filter(x=>x!=='chorus'&&other.has(x)).length};
+const LEFTOUT=/dialogue|theme|\bbgm\b|karaoke|instrumental|original score/i,sharedKeys=(p,q,k)=>{const other=keysOf(q,k);let n=0;for(const x of keysOf(p,k))if(x!=='chorus'&&other.includes(x))n++;return n};
 HD.likeness=(p,q)=>{const years=p.al.y&&q.al.y?Math.abs(p.al.y.slice(0,4)-q.al.y.slice(0,4)):99;
   return 3*Math.min(2,sharedKeys(p,q,'a'))+(sharedKeys(p,q,'c')?3:0)+(sharedKeys(p,q,'l')?1:0)+(years<=3?2:years<=8?1:0)+(rate[q.i]||0)/2+(sharedKeys(p,q,'lang')?1:-3)};
 /* some of the best, so that no two mixes are the same. A title comes only once: many songs are on several albums */

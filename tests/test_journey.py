@@ -72,9 +72,11 @@ def test_another_way(page):
 def test_leaves_out_what_is_no_song(at_home):
     a = album("Film", "2000", songs=8)
     a["s"][1]["t"], a["s"][2]["d"], a["s"][3]["t"] = "Love Theme", 60, "Film 1"
-    page = at_home([a, album("Aside", "2000", folder="_Duplicates/Aside"), album("Hindi", "2000", folder="Other/Hindi/X")])
+    a["s"][5]["t"] = "Film 6 (Instrumental)"
+    page = at_home([a, album("Aside", "2000", folder="_Duplicates/Aside"), album("Hindi", "2000", folder="Other/Hindi/X"),
+                    album("Film (Original Score)", "2000")])
     way = page.js(f"HD.journey({FIND.format('Tamil/Film#1')},{FIND.format('Tamil/Film#8')},20).map(x=>x.s.i)")
-    assert way[0] == "Tamil/Film#1" and way[-1] == "Tamil/Film#8" and set(way) == {f"Tamil/Film#{n}" for n in (1, 5, 6, 7, 8)}
+    assert way[0] == "Tamil/Film#1" and way[-1] == "Tamil/Film#8" and set(way) == {f"Tamil/Film#{n}" for n in (1, 5, 7, 8)}
 
 
 def test_without_a_year(at_home):
