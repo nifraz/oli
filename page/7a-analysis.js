@@ -73,10 +73,6 @@ function ANALYSIS(){
 
   /* ---- beat, tempo and brightness ---- from how the spectrum changes, so many times a second */
   const features=rate=>{const recent=new Float64Array(max(3,Math.round(1.5*rate))),line=new Float64Array(max(4,Math.round(512/60*rate)));let prev=null,rn=0,rh=0,head=0,count=0,sinceHit=1,sinceTempo=0;
-    const tempo=()=>{const len=line.length,n=count;if(n<floor(len/2))return 0;const x=new Float64Array(n);let mean=0;for(let i=0;i<n;i++)mean+=x[i]=line[(head+len-n+i)%len];mean/=n;for(let i=0;i<n;i++)x[i]-=mean;
-      const from=floor(rate*60/200),to=min(floor(rate*60/60),n-1);if(from<2||from>=to)return 0;const c=new Float64Array(to+2);let best=0,lag=0,all=0;
-      for(let k=from;k<=to;k++){let s=0;for(let i=0;i<n-k;i++)s+=x[i]*x[i+k];s/=n-k;c[k]=s;all+=abs(s);if(s>best){best=s;lag=k}}
-      if(!lag||best<all/(to-from+1)*2)return 0;const half=Math.ceil(lag/2);let q=0;for(let k=max(half-1,from);k<=min(half+1,to);k++)if(!q||c[k]>=c[q])q=k;if(q&&q<lag&&c[q]>=.8*best)lag=q;return 60*rate/lag};
     const F={flux:0,hit:false,pulse:0,bpm:0,centroid:.5,update(db,dt=1/rate){F.hit=false;const n=db.length;if(n<8)return;if(prev?.length!==n){prev=Float64Array.from(db);return}
         let rise=0,weight=0,energy=0;for(let i=0;i<n;i++){const v=db[i],d=v-prev[i];if(d>0)rise+=d;prev[i]=v;if(v>FLOOR){const a=Math.exp(v*.11512925464970229);energy+=a;weight+=a*i}}F.flux=rise/n;
         if(energy>1e-12)F.centroid+=(weight/energy/(n-1)-F.centroid)*(1-Math.exp(-dt/.45));
@@ -84,7 +80,19 @@ function ANALYSIS(){
         sinceHit+=dt;let mean=0,far=0;for(let i=0;i<rn;i++)mean+=recent[i];if(rn)mean/=rn;for(let i=0;i<rn;i++)far+=(recent[i]-mean)**2;
         if(rn>=floor(recent.length/3)&&F.flux>max(.05,mean+1.6*(rn>1?sqrt(far/(rn-1)):0))&&sinceHit>=.06){F.hit=true;sinceHit=0}
         recent[rh]=F.flux;rh=(rh+1)%recent.length;if(rn<recent.length)rn++;
-        F.pulse=F.hit?1:F.pulse*Math.exp(-dt/.2);sinceTempo+=dt;if(sinceTempo>=.5){sinceTempo=0;F.bpm=tempo()}}};return F};
+        F.pulse=F.hit?1:F.pulse*Math.exp(-dt/.2);sinceTempo+=dt;if(sinceTempo>=.5){sinceTempo=0;F.bpm=tempo(count<line.length?line.slice(0,count):[...line.slice(head),...line.slice(0,head)],rate)}}};return F};
+
+  /* ---- the tempo ---- of a song, or of the last seconds, from the flux "rate" times a second. A rhythm often repeats best after one and a half beats, so one repeat
+     says little. After a real beat the sound repeats at half a beat too, and at two, three and four beats. How much each of them counts, and how
+     usual a tempo is, was learned from 169 songs whose tempo was known. Twice or half the tempo can fit as well, so this stays a good guess */
+  const tempo=(flux,rate)=>{const n=Math.round(12*rate),far=4*rate+8,sums=new Float64Array(far+2);let pieces=0;
+    for(let o=0;o===0||o+n<=flux.length;o+=n>>1){const x=flux.slice(o,o+n),N=x.length;if(N<n/2)break;let mean=0;for(const v of x)mean+=v/N;for(let i=0;i<N;i++)x[i]-=mean;
+      const cor=k=>{let s=0;for(let i=k;i<N;i++)s+=x[i]*x[i-k];return s/(N-k)},all=cor(0);if(all<25/rate/rate)continue;pieces++;for(let k=0;k<sums.length&&k<N;k++)sums[k]+=cor(k)/all}
+    if(!pieces)return 0;const at=k=>{const i=Math.floor(k);return(sums[i]+(sums[i+1]-sums[i])*(k-i))/pieces};let best=-1/0,beat=0,sure=0;
+    for(let t=60;t<=200;t*=1.01){const b=60*rate/t,l=Math.log2(t/120),fit=at(b/2)+2*at(b)+1.9*at(2*b)+1.7*at(3*b)+1.7*at(4*b),s=fit+1.1*l-3*l*l;if(s>best){best=s;beat=b;sure=fit/8.3}}
+    if(sure<.06)return 0;
+    /* four beats on, the place of the peak is known four times as well */
+    const from=Math.round(4*beat*.98);let g=from;for(let k=from;k<=4*beat*1.02;k++)if(sums[k]>sums[g])g=k;const p=sums[g-1],q=sums[g+1],d=p-2*sums[g]+q;return 60*rate*4/(g+(d<0?Math.max(-1,Math.min(1,(p-q)/2/d)):0))};
 
   /* ---- the levels worth showing ---- follows the quiet and loud ends of the music, slowly */
   const range=(low=.25)=>{const n=new Float32Array(152);let ready=false;const at=(all,p)=>{let s=0;for(let i=0;i<152;i++)if((s+=n[i])>=all*p)return i-140;return 12},to=(v,step)=>max(-step,min(step,v));
@@ -112,7 +120,7 @@ function ANALYSIS(){
     Ember:'0,4,0,0 16,40,4,4 32,88,10,6 48,140,26,8 62,190,52,8 74,226,92,12 84,245,140,28 92,252,190,74 97,254,226,150 100,255,248,230'};
   const even=v=>{const f=floor(v),d=v-f;return d>.5||d===.5&&f%2?f+1:f}; // halves go to the even number, as in Sonorant
   const lut=name=>{const s=(STOPS[name]||STOPS.Turbo).split(' ').map(x=>x.split(',').map(Number)),out=new Uint8Array(1024);let k=0;for(let i=0;i<256;i++){const t=i/255;while(k<s.length-2&&t>s[k+1][0]/100)k++;const[p,...a]=s[k],[q,...b]=s[k+1],f=max(0,min(1,(t-p/100)/(q/100-p/100)));for(let j=0;j<3;j++)out[4*i+j]=even(a[j]+(b[j]-a[j])*f);out[4*i+3]=255}return out};
-  return{FLOOR,dB,fft,map,spectrum,loudness,features,range,note,lut,PALETTES:Object.keys(STOPS)}}
+  return{FLOOR,dB,fft,map,spectrum,loudness,features,tempo,range,note,lut,PALETTES:Object.keys(STOPS)}}
 const DSP=HD.dsp=ANALYSIS();
 /* a worker that has the analysis as DSP, and runs body */
 const makeWorker=body=>{const u=URL.createObjectURL(new Blob(['const DSP=('+ANALYSIS+')();('+body+')()'],{type:'text/javascript'})),w=new Worker(u);w.done=()=>{w.terminate();URL.revokeObjectURL(u)};return w};
