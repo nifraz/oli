@@ -40,6 +40,11 @@ retagging music, then reload the page. If Oli itself is somewhere inside your mu
 If it stops because many songs are missing, check that the drive is connected. If you removed them on purpose, add
 `--accept-removals`.
 
+With `--preview` the new page is `Player-preview.html`, and `Player.html` stays as it is.
+
+If MusicBee is on this computer, its log of when songs were last played is read too. What was read once is kept, since the
+log forgets older plays.
+
 ## Film details, if you have them
 
 With an SQLite database at `db/tamil-music.db` in the music folder, songs also get their film's director, cast, producer
@@ -49,7 +54,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 |---|---|
 | `tagged_file` | `audio_md5` (from the FLAC file), `track_id`, `album_id`, `confidence` (0 to 1) |
 | `track`, `album` | `id`, `album_id`; `id`, `film_id`, `title`, `year`, `notes` |
-| `film` | `id`, `title`, `year` |
+| `film` | `id`, `title`, `year`, and if there is one, `release_date` (YYYY-MM-DD) |
 | `film_credit`, `person` | `film_id`, `person_id`, `role` (`director`, `actor`, `producer`), `ord`; `id`, `display_name` |
 | `lyric` | `id`, `track_id`, `script`, `body`, `confidence` |
 
@@ -58,6 +63,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 - Favourites, ratings, playlists and play counts are saved in the browser, not in the music folder. Settings > Export
   makes a copy, and Import reads it on another computer. They follow the audio itself, so renaming, moving or retagging
   a file does not lose them.
+- The folder `_Player` holds when you last played songs in MusicBee. It goes along when you copy your music folder to someone.
 - Chrome and Edge do not play ALAC (`.m4a`). Those songs are marked and skipped.
 - The sound tools need to read your music folder. The browser asks once, or drop the folder on the page. Everything else
   works without them, and Firefox does not have them.
@@ -76,6 +82,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | `build_player.py` | reads the library and writes the page and its data |
 | `scan.py`, `flactags.py` | list the music safely, read tags |
 | `covers.py` | gathers small covers into sheets, and finds the colour of each |
+| `history.py` | when songs were last played in MusicBee |
 | `info.py` | equaliser presets from MusicBee, and film details and lyrics from an optional database |
 | `page/` | the page. The build joins `page.html`, `style.css` and the numbered scripts into one file |
 | `page/7a-analysis.js` | the measuring: transforms, loudness by the standard, true peak, tempo. `tests/reference/` holds Sonorant's numbers for it |

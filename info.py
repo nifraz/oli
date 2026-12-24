@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 import sqlite3
+from datetime import date
 from pathlib import Path
 
 LOUDEST = 15  # dB, either way
@@ -52,7 +53,7 @@ def connect(db):
 
 
 def films(db, ids):
-    """{"songs": {id: [key, 1 if unsure]}, "films": {key: title, year, directors, cast, producers and notes}}"""
+    """{"songs": {id: [key, 1 if unsure]}, "films": {key: title, year, release date, directors, cast, producers and notes}}"""
     credits, albums, songs, found = {}, {}, {}, {}
     with connect(db) as c:
         for film, role, name in c.execute("SELECT c.film_id, c.role, p.display_name FROM film_credit c JOIN person p ON p.id = c.person_id "
@@ -60,10 +61,12 @@ def films(db, ids):
             names = credits.setdefault((film, role), [])
             if name and name not in names:
                 names.append(name)
-        for album, film, title, year, notes in c.execute("SELECT a.id, a.film_id, coalesce(f.title, a.title), coalesce(f.year, a.year), a.notes "
-                                                         "FROM album a LEFT JOIN film f ON f.id = a.film_id"):
+        dated = any(column[1] == "release_date" for column in c.execute("PRAGMA table_info(film)"))
+        for album, film, title, year, notes, day in c.execute(
+                f"SELECT a.id, a.film_id, coalesce(f.title, a.title), coalesce(f.year, a.year), a.notes, {'f.release_date' if dated else 'NULL'} "
+                "FROM album a LEFT JOIN film f ON f.id = a.film_id"):
             about = {"d": credits.get((film, "director")), "k": credits.get((film, "actor"), [])[:CAST],
-                     "p": credits.get((film, "producer")), "n": _cut((notes or "").strip())}
+                     "p": credits.get((film, "producer")), "n": _cut((notes or "").strip()), "r": _day(day, year)}
             about = {k: v for k, v in about.items() if v}
             if about:
                 albums[album] = {"t": title, "y": year, **about}
@@ -83,6 +86,14 @@ def extra_lyrics(db, ids):
                          "WHERE f.confidence >= ? AND l.confidence >= ? AND trim(l.body) <> '' AND f.audio_md5 <> '' "
                          "ORDER BY l.confidence, l.script = 'latn', l.id DESC", (SURE_LYRICS, SURE_LYRICS))
         return {md5[:16]: body for md5, body in rows if md5[:16] in ids}
+
+
+def _day(text, year):
+    """An exact release date that fits the year of the film, or None."""
+    try:
+        return text if text and len(text) == 10 and date.fromisoformat(text).year == (year or date.fromisoformat(text).year) else None
+    except ValueError:
+        return None
 
 
 def _cut(text):

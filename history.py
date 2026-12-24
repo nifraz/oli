@@ -102,8 +102,8 @@ def match(plays, albums, root):
         for song in album["s"]:
             files.setdefault(f"{album['p']}/{song['f']}".lower(), song["i"])
             if not album["p"].startswith("_"):
-                titles.setdefault(loose(song["t"]), []).append(
-                    (song["i"], loose(album.get("t", "")), {_plain(a) for a in song.get("a", ())}, _plain(song["t"])))
+                titles.setdefault(loose(song.get("t", "")), []).append(
+                    (song["i"], loose(album.get("t", "")), {_plain(a) for a in song.get("a", ())}, _plain(song.get("t", ""))))
     for at, who, title, path in sorted(plays):
         place = path.replace("\\", "/").lower()
         song = files.get(place[len(top):]) if place.startswith(top) else None

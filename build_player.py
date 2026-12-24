@@ -12,6 +12,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
+import history
 import info
 from covers import lights, sheets
 from scan import ScanStopped, scan, write
@@ -20,7 +21,8 @@ HERE = Path(__file__).resolve().parent
 OLD = HERE / "old" / "template.html"  # an earlier page. While it is there, it stays Player.html
 
 
-def build(root, accept_removals=False, progress=print):
+def build(root, accept_removals=False, progress=print, preview=False):
+    """With `preview`, the page goes beside the present one instead of in its place."""
     root = Path(root)
     out = root / "_Player"
     if root.is_dir():
@@ -37,23 +39,42 @@ def build(root, accept_removals=False, progress=print):
     bad_covers = _small_covers(root, albums, out)
     library = {"v": 1, "built": datetime.now().isoformat(timespec="seconds"), "albums": albums}
     write(out / "lyrics.js", f"window.LYRICS={_script({**extra, **lyrics})};\n")
-    about, bad_presets = _about(out / "info.js", films)
+    heard, heard_trouble = _heard(out / "heard.json", albums, root)
+    about, bad_presets = _about(out / "info.js", films, heard)
     write(out / "info.js", f"window.INFO={_script(about)};\n")
     write(out / "library.js", f"window.LIBRARY={_script(library)};\n")
-    if OLD.exists():
+    if OLD.exists() and not preview:
         write(root / "Player.html", OLD.read_text("utf-8"))
-    write(root / ("Player-preview.html" if OLD.exists() else "Player.html"), page_text())
+    write(root / _page_name(preview), page_text())
     return {"songs": len(records), "albums": len(albums), "no_cover": sum("c" not in a for a in albums),
             "bad_covers": bad_covers, "bad_presets": bad_presets,
             "films": len(films.get("songs", ())), "extra_lyrics": len(extra), "catalogue": trouble,
+            "heard": len(heard.get("heard", ())), "lost": sum(heard.get("lost", {}).values()), "heard_trouble": heard_trouble,
             "unreadable": [r["path"] for r in records if not r["ok"]]}
 
 
-def _about(file, films):
+def _page_name(preview):
+    return "Player-preview.html" if preview or OLD.exists() else "Player.html"
+
+
+def _heard(file, albums, root):
+    """When songs were played in MusicBee, for info.js, and what went wrong with its log."""
+    plays, trouble = [], ""
+    try:
+        log = history.LOG()
+        plays = history.read_log(log) if log else []
+    except (OSError, ValueError) as e:
+        trouble = str(e)
+    songs, lost = history.match(history.keep(file, plays), albums, root.resolve())
+    years = Counter(str(datetime.fromtimestamp(at).year) for at in lost)
+    return _full({"heard": songs, "lost": dict(years)}), trouble
+
+
+def _about(file, films, heard):
     """What goes into info.js, and the presets that can't be used."""
     old, folder = info.last(file), info.PRESETS()
     presets, bad = info.presets(folder) if folder else (old.get("presets", {}), [])
-    return {"v": 1, "presets": presets, **films}, bad
+    return {"v": 1, "presets": presets, **films, **heard}, bad
 
 
 def _catalogue(db, out, ids, lyrics):
@@ -152,12 +173,13 @@ def main():
     parser = argparse.ArgumentParser(description="Build the browser player.")
     parser.add_argument("folder", type=Path, nargs="?", default=music_folder(), help="your music (default: the folder this is in, once built)")
     parser.add_argument("--accept-removals", action="store_true", help="many songs were removed on purpose")
+    parser.add_argument("--preview", action="store_true", help="write Player-preview.html and leave Player.html alone")
     args = parser.parse_args()
     if not args.folder:
         parser.error('say where your music is, such as: python build_player.py "D:\\Music"')
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     try:
-        done = build(args.folder, args.accept_removals)
+        done = build(args.folder, args.accept_removals, preview=args.preview)
     except ScanStopped as e:
         print(f"Stopped, and kept the old player data. {e}")
         return 2
@@ -175,12 +197,16 @@ def main():
               ("The film details are those of the last build." if done["films"] else "So there are no film details."))
     elif done["films"]:
         print(f"Film details for {done['films']:,} songs, and lyrics for {done['extra_lyrics']:,} more songs, from the catalogue.")
+    if done["heard_trouble"]:
+        print(f"Could not read MusicBee's play log: {done['heard_trouble']}. The plays of earlier builds are kept.")
+    if done["heard"]:
+        print(f"Linked {done['heard']:,} songs you played in MusicBee. {done['lost']:,} plays could not be linked to a song here.")
     if done["bad_presets"]:
         print("These equaliser presets can't be used: " + ", ".join(done["bad_presets"]))
     if done["unreadable"]:
         print(f"{len(done['unreadable'])} files have no readable tags and are listed by file name:")
         print("\n".join(f"  {path}" for path in done["unreadable"]))
-    print(f"Open {args.folder / ('Player-preview.html' if OLD.exists() else 'Player.html')}")
+    print(f"Open {args.folder / _page_name(args.preview)}")
     return 0
 
 
