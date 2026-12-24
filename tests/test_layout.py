@@ -392,7 +392,9 @@ def test_about(page):
     page.click("#app")
     assert opened(page) == ["about"]
     text = page.js("document.querySelector('#about').innerText")
-    assert "NifraZ" in text and "@" not in text
+    assert "Nifraz Navahz" in text and page.errors == []
+    assert page.js("[...document.querySelectorAll('#about dd a')].map(a => [a.textContent, a.href, a.target, a.rel])") == [
+        ["nifraz@live.com", "mailto:nifraz@live.com", "", ""], ["github.com/nifraz", "https://github.com/nifraz", "_blank", "noopener noreferrer"]]
     songs, albums = page.js("[HD.songs.length, HD.albums.length]")
     assert f"{songs} songs" in text and f"{albums} albums" in text
     page.js("document.querySelector('#about .tohelp').click()")
