@@ -95,15 +95,17 @@ HD.panel('stats','Statistics',(body,tools)=>{const span=el('select',null,tools,'
   span.value=setting('span','30');if(!span.value)span.value='30';const paint=()=>{const log=HD.store.get('log',[]),every=span.value==='all',st=HD.stats(every?null:+span.value),open=box.querySelector('details')?.open,y=box.scrollTop;box.replaceChildren();draw(log,every,st);if(open&&box.querySelector('details'))box.querySelector('details').open=true;box.scrollTop=y},draw=(log,every,st)=>{
     if(!log.length&&!Object.keys(plays).length)return el('div','Your listening shows up here as you play songs.',box,'none');if(!st.plays)return el('div','Nothing was played in this time.',box,'none');
     const tiles=el('dl',null,box,'tiles');for(const[t,v]of[['Listened',long(st.seconds)],['Songs played',count(st.plays)],['Different songs',count(st.songs)]]){const d=el('div',null,tiles);el('dt',t,d,'m');el('dd',v,d)}
-    if(st.seconds)hoursChart(box,st.hours);
+    if(st.seconds)columns(box,'Time of day',st.hours,{name:hours,said:s=>s<60?many(Math.round(s),'second'):long(s),head:['Hour','Listened'],ends:DAYTIME});
     const lists=el('div',null,box,'tops');for(const[k,t]of[['s','Songs'],['al','Albums'],['a','Singers'],['c','Composers']]){const l=st.top[k];if(!l.length)continue;const d=el('section',null,lists,'top');el('h3',t,d);const ol=el('ol',null,d);
       l.forEach((x,i)=>{const li=el('li',null,ol),b=el('button',x.name,li,'cut');b.title=k==='s'?'Play from here':'Show the songs';b.onclick=()=>k==='s'?HD.play(l.map(x=>HD.byId.get(x.key)),i):k==='al'?HD.only('al',x.key):HD.setOnly(k,x.key);el('span',many(x.n,'time'),li,'m num')})}
     const counted=Object.values(plays).reduce((n,p)=>n+p[0],0);if(every&&counted>log.length)el('p',log.length?'Times and hours are recorded since '+day(log[0][0])+'. Earlier plays count only in these lists.':'Times and hours are recorded from the next song on. Earlier plays count only in these lists.',box,'m')};
   span.onchange=()=>{setSetting('span',span.value);paint()};watchers.push(k=>(k==='log'||k==='plays')&&HD.refresh('stats'));return{paint}});
-/* one column for each hour of the day */
-function hoursChart(par,hours){const most=Math.max(...hours),at=hours.indexOf(most),hour=n=>new Date(2020,0,1,n).toLocaleTimeString([],{hour:'numeric'}),f=el('figure',null,par,'hours'),said=s=>s<60?many(Math.round(s),'second'):long(s);
-  el('figcaption','Time of day',f);const plot=el('div',null,f,'plot'),tip=el('div','',f,'tip');plot.setAttribute('role','img');plot.setAttribute('aria-label','Most listening is from '+hour(at)+' to '+hour(at+1)+': '+said(most)+'. The table has every hour.');
-  hours.forEach((s,n)=>{const c=el('div',null,plot,'hour'),b=el('i',null,c);b.style.height=s?'max(2px,'+s/most*100+'%)':0;c.onpointerenter=()=>point(n);c.onpointerleave=()=>point(at)});
-  const point=n=>{tip.textContent=hour(n)+' to '+hour(n+1)+': '+said(hours[n]);const p=f.getBoundingClientRect(),q=plot.children[n].getBoundingClientRect(),x=q.left+q.width/2-p.left;tip.style.left=Math.max(0,Math.min(p.width-tip.offsetWidth,x-tip.offsetWidth/2))+'px'};point(at);
-  const ends=el('div',null,f,'m ends');for(const n of[0,6,12,18])el('span',hour(n),ends);
-  const d=el('details',null,f);el('summary','As a table',d,'m');const t=el('table',null,d),row=(tag,...x)=>{const r=el('tr',null,t);for(const v of x)el(tag,v,r)};row('th','Hour','Listened');hours.forEach((s,n)=>s&&row('td',hour(n)+' to '+hour(n+1),said(s)))}
+/* a column for each value. Only the highest one shows its value until the pointer is on another; the table has them all */
+const hour=n=>new Date(2020,0,1,n).toLocaleTimeString([],{hour:'numeric'}),hours=n=>hour(n)+' to '+hour(n+1);
+function columns(par,title,values,{name,said,head,ends}){const most=Math.max(...values),at=values.indexOf(most),f=el('figure',null,par,'hours');
+  el('figcaption',title,f);const plot=el('div',null,f,'plot'),tip=el('div','',f,'tip');plot.style.gridTemplateColumns='repeat('+values.length+',1fr)';plot.setAttribute('role','img');plot.setAttribute('aria-label',title+'. The most: '+name(at)+', '+said(most)+'. The table has the rest.');
+  values.forEach((s,n)=>{const c=el('div',null,plot,'hour'),b=el('i',null,c);b.style.height=s?'max(2px,'+s/most*100+'%)':0;c.onpointerenter=()=>point(n);c.onpointerleave=()=>point(at)});
+  const point=n=>{tip.textContent=name(n)+': '+said(values[n]);const p=f.getBoundingClientRect(),q=plot.children[n].getBoundingClientRect(),x=q.left+q.width/2-p.left;tip.style.left=Math.max(0,Math.min(p.width-tip.offsetWidth,x-tip.offsetWidth/2))+'px'};point(at);
+  const under=el('div',null,f,'m ends');under.style.gridTemplateColumns='repeat('+ends.length+',1fr)';for(const t of ends)el('span',t,under);
+  const d=el('details',null,f);el('summary','As a table',d,'m');const t=el('table',null,d),row=(tag,...x)=>{const r=el('tr',null,t);for(const v of x)el(tag,v,r)};row('th',...head);values.forEach((s,n)=>s&&row('td',name(n),said(s)))}
+const DAYTIME=[0,6,12,18].map(hour);

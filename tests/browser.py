@@ -87,7 +87,7 @@ class Browser:
 
 
 class Page:
-    def __init__(self, browser, context, html, width, height, home):
+    def __init__(self, browser, context, html, width, height, home=False):
         self.browser, self.context, self.html, self.errors = browser, context, html, []
         target = browser.send("Target.createTarget", url="about:blank", browserContextId=context)["targetId"]
         self.session = browser.send("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
