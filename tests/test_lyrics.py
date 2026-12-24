@@ -131,6 +131,25 @@ def test_another_song_while_timing(page):
     assert page.js(SAVED)["at"][1:3] == [4.85, 8.85] and page.text("#lyr .timing") == [] and page.text(LINES)[0] == "Line 1"
 
 
+def test_timing_ends_when_the_lyrics_are_out_of_sight(page):
+    """Otherwise the space bar would go on tapping lines that nobody sees."""
+    play(page, 2)
+    page.click(CLOCK)
+    tap(page, 5, 9)
+    page.js("HD.ui.hide('lyrics');1")
+    assert page.js(SAVED)["at"][1:3] == [4.85, 8.85]
+    page.key(" ")
+    assert page.js("HD.audio.paused") is True
+
+
+def test_messages_outlive_the_panel_they_were_in(page):
+    """In full screen a message is shown inside the panel. The panel can be made anew after that."""
+    page.js("""HD.ui.show('spectrum');Object.defineProperty(document,'fullscreenElement',{configurable:true,get:()=>document.querySelector('.pane[data-k=spectrum]')});HD.say('One');delete document.fullscreenElement;1""")
+    assert page.text(".pane #msg") == ["One"]
+    page.js("HD.importData(HD.exportData(),'replace');HD.say('Two');1")
+    assert page.text("body > #msg") == ["Two"] and page.errors == []
+
+
 def test_keys_are_the_players_again(page):
     play(page, 2)
     page.click(CLOCK)

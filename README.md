@@ -19,13 +19,20 @@ no server, no account and nothing to install, and it works without the internet.
 - **Playlists, a queue you can reorder, saved searches,** and export to `.m3u8`.
 - **Playlists that fill themselves** from rules, such as one composer, the 1980s, not played for 90 days, 50 songs.
 - **Mixes** of songs like the one you pick, and an endless queue that goes on with similar songs.
-- **Lyrics** that follow the song, volume levelling, and crossfade.
+- **Journeys:** choose two songs, and Oli finds a way from one to the other in which each song fits the one before it.
+- **Five DJs,** each with one idea, who line up songs and say why each one is there.
+- **Queues that come back.** Start another list, and the queue you were in is set aside with its song and second.
+- **Bookmarks and notes** at a moment of a song, shown on the progress bar, or for the whole song.
+- **Lyrics** that follow the song. Tamil can be shown in English letters, or both. Tap along once to give each line its time,
+  or read an `.lrc` file, and *Sing along* shows the words big on the whole screen.
+- **Volume levelling** and crossfade.
 - **A live picture of the sound:** a scrolling spectrogram with 13 colour sets, as in
   [Sonorant](https://github.com/nifraz/sonorant). Point at it for the frequency, the note and the levels, drag back through
   the last five minutes, and double-click to play from there. Or see the whole song at once.
+- **Visuals:** six moving pictures made from the music, such as Tunnel and Kaleidoscope. They look best on the full screen.
 - **Meters:** a stereo scope, loudness, balance and correlation of what you hear.
-- **The song's waveform** in the progress bar, and its loudness, true peak and tempo in Details. If the file
-  has a BPM tag, that is the tempo shown.
+- **The song's waveform** in the progress bar, coloured by its sound: red is bass, yellow is the middle with the voice, blue
+  is high. Its loudness, true peak and tempo are in Details. If the file has a BPM tag, that is the tempo shown.
 - **Sound tools:** a 10 or 15 band equaliser that reads MusicBee's presets, skipping silence, and joining songs without a
   gap.
 - **Statistics** of what you listen to and when, a sleep timer, a mini player that stays on top, and full screen.
@@ -64,7 +71,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 
 ## Good to know
 
-- Favourites, ratings, playlists and play counts are saved in the browser, not in the music folder. Settings > Export
+- Favourites, ratings, playlists, play counts, bookmarks, notes and the times of lyrics are saved in the browser, not in the music folder. Settings > Export
   makes a copy, and Import reads it on another computer. They follow the audio itself, so renaming, moving or retagging
   a file does not lose them.
 - The folder `_Player` holds when you last played songs in MusicBee. It goes along when you copy your music folder to someone.
@@ -73,6 +80,8 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
   works without them, and Firefox does not have them.
 - *Join songs without a gap* is off at first. It needs the sound tools, works for FLAC songs, and gives way to crossfade.
   A song that can't be joined plays the ordinary way, with a gap of about 30 ms.
+- Queues that were set aside stay in this browser and are not in Export. *New playlist* keeps songs for good.
+- Tamil in English letters is worked out from the spelling. It reads as people write it, but not always letter for letter.
 - Volume levelling uses ReplayGain tags. It only turns songs down, never up.
 - The waveform and the figures come from listening through the song once in the background, some seconds after it starts.
   They are kept in the browser. Songs over 12 minutes, or very big ones, keep the plain bar.

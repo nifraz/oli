@@ -18,7 +18,7 @@ const enc=p=>p.split('/').map(encodeURIComponent).join('/'),within=(a,file)=>a.p
 HD.fold=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim();
 /* "A. R. Rahman" is found as "a r rahman" and as "ar rahman" */
 const index=parts=>{const x=HD.fold(parts.filter(Boolean).join(' ')),j=x.replace(/(?<=^| )(\p{L}) (?=\p{L}(?: |$))/gu,'$1');return' '+(j===x?x:x+' '+j)};
-let msgTimer;HD.say=(t,undo,label='Undo')=>{const m=$('msg'),top=[...document.querySelectorAll('dialog[open]')].at(-1)||document.fullscreenElement||document.body;if(m.parentNode!==top)top.append(m);m.textContent=t;m.hidden=false;if(undo)el('button',label,m).onclick=()=>{m.hidden=true;undo()};clearTimeout(msgTimer);msgTimer=setTimeout(()=>m.hidden=true,undo?9000:4000)};
+let msgTimer;const message=$('msg');HD.say=(t,undo,label='Undo')=>{const m=message,top=[...document.querySelectorAll('dialog[open]')].at(-1)||document.fullscreenElement||document.body;if(m.parentNode!==top)top.append(m);m.textContent=t;m.hidden=false;if(undo)el('button',label,m).onclick=()=>{m.hidden=true;undo()};clearTimeout(msgTimer);msgTimer=setTimeout(()=>m.hidden=true,undo?9000:4000)};
 /* a small question. Gives the text typed, or the button chosen, or null */
 const dialog=(title,value,buttons)=>new Promise(done=>{const d=$('dlg'),input=d.querySelector('input'),row=d.querySelector('.row');d.querySelector('h2').textContent=title;input.hidden=value==null;input.value=value??'';row.replaceChildren();d.returnValue='';
   buttons.forEach((b,i)=>{const e=el('button',b,row,i?'':'go');e.value=b});const no=el('button','Cancel',row);no.type='button';no.onclick=()=>d.close('');
