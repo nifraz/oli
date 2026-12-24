@@ -1,0 +1,46 @@
+"""Made-up libraries with a history, for the tests of Home and of the year."""
+import json
+from datetime import datetime, timedelta
+
+import pytest
+
+from browser import made_up
+
+NOW = datetime(2026, 12, 24, 6)
+
+
+def ago(days, hours=0):
+    return int((NOW - timedelta(days=days, hours=hours)).timestamp())
+
+
+def album(title, year="2000", songs=4, by="Deva", folder=None):
+    folder = folder or f"Tamil/{title}"
+    return {"p": folder, "t": title, "y": year, "by": [by],
+            "s": [{"i": f"{folder}#{n}", "f": f"{n}.flac", "t": f"{title} {n}", "a": ["Singer"], "c": [by], "n": n, "d": 200} for n in range(1, songs + 1)]}
+
+
+def ids(title, *numbers):
+    return [f"Tamil/{title}#{n}" for n in numbers]
+
+
+@pytest.fixture
+def at_home(open_page, tmp_path):
+    """at_home(albums, heard={}, films=[(album, date[, 1 if unsure])], fav, rate, lost) opens the page on 24 December 2026."""
+    def start(albums, heard=None, films=(), fav=(), rate=None, now=NOW, lost=None):
+        html = made_up(tmp_path / f"lib{len(list(tmp_path.iterdir()))}", albums)
+        info = {"heard": heard or {}, "lost": lost or {}, "films": {}, "songs": {}}
+        for n, (title, date, *unsure) in enumerate(films):
+            info["films"][str(n)] = {"t": title, "y": int(date[:4]), "r": date}
+            for a in albums:
+                if a["t"] == title:
+                    info["songs"].update({s["i"]: [str(n), *unsure] for s in a["s"]})
+        (html.parent / "_Player/info.js").write_text("window.INFO=" + json.dumps(info), "utf-8")
+        page = open_page(html)
+        page.js(f"HD.store.change('fav',()=>{json.dumps(list(fav))});HD.store.change('rate',()=>({json.dumps(rate or {})}));1")
+        clock(page, now)
+        return page
+    return start
+
+
+def clock(page, now):
+    page.js(f"HD.now=()=>new Date({now.year},{now.month - 1},{now.day},{now.hour},{now.minute});1")

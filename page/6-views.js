@@ -114,7 +114,7 @@ HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tab
     el('button',a.t+(a.y?' ('+a.y+')':''),t,'nm').onclick=()=>HD.only('al',a.p);const r=el('div',null,t,'marks');stars(s,r);heart(s,r);
     const dl=el('dl',null,w),row=(n,v,k)=>{if(!v?.length)return;const c=(k?list(v):v).length>22?'wide':null;el('dt',n,dl,c);if(k)people(v,k,el('dd',null,dl,c));else el('dd',v,dl,c)},p=plays[s.i];
     row('Singers',s.a,'a');row('Music',s.c,'c');row('Lyrics',s.l,'l');const f=s.film;if(f){if(!s.sure||HD.fold(f.t||'')!==HD.fold(a.t))row('Film',(f.t||'')+(f.y?' ('+f.y+')':''));row('Director',f.d,'dir');row('Cast',f.k,'act');row('Producer',list(f.p||[]))}row('Genre',s.g,'g');row('Sound',[quality(a.q),s.d?fmt(s.d):''].filter(Boolean).join(' · '));row('Levelling',s.ra||s.rt?(s.ra||0)+' dB album, '+(s.rt||0)+' dB song':'');for(const[n,v]of whole.rows(s))row(n,v);row('Label',a.o?[a.o]:[],'lab');
-    row('Played',p?many(p[0],'time')+', last on '+day(p[1]):'Never');row('Added',day(s.m));row('Folder',a.p);row('File',s.f);if(f?.n)el('p',f.n,w,'about');if(f&&!s.sure)el('p','The film details are a best guess: only the album name was matched.',w,'m')}}});
+    row('Played',p?many(p[0],'time')+', last on '+day(p[1]):'Never');if(HEARD[s.i])row('In MusicBee','Last on '+day(HEARD[s.i].at(-1)));row('Added',day(s.m));row('Folder',a.p);row('File',s.f);if(f?.n)el('p',f.n,w,'about');if(f&&!s.sure)el('p','The film details are a best guess: only the album name was matched.',w,'m')}}});
 const big=a=>{const c=HD.cover({t:a.t});c.classList.add('big');return c};
 HD.on('song',HD.about);watchers.push(k=>{if(k==='plays')HD.refresh('details')});
 
