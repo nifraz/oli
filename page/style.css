@@ -21,9 +21,10 @@ input[type=checkbox]{flex:none;width:15px;height:15px}
 ::-webkit-scrollbar{width:11px;height:11px}::-webkit-scrollbar-thumb{background:var(--ln);border:3px solid var(--pane);border-radius:8px}::-webkit-scrollbar-thumb:hover{background:var(--mu)}
 .cov{flex:none;background-color:var(--hi);background-repeat:no-repeat;border-radius:4px;display:grid;place-items:center;color:var(--mu);font-weight:600;overflow:hidden}.cov img{width:100%;height:100%;object-fit:cover;display:block;min-width:0;min-height:0}
 /* the song that plays: bars on its cover, and the light of the cover on the player bar */
-.now .cov{position:relative}.now .cov::after{content:"";position:absolute;inset:0;--b:linear-gradient(#fff,#fff);background:var(--b) 24% 84%/12% 30%,var(--b) 50% 84%/12% 62%,var(--b) 76% 84%/12% 44%,#0009;background-repeat:no-repeat;animation:bars 1.1s ease-in-out infinite alternate paused}.sounding .now .cov::after{animation-play-state:running}
-@keyframes bars{0%{background-size:12% 22%,12% 66%,12% 38%,auto}35%{background-size:12% 60%,12% 30%,12% 68%,auto}70%{background-size:12% 34%,12% 58%,12% 24%,auto}100%{background-size:12% 68%,12% 40%,12% 56%,auto}}
-@media(prefers-reduced-motion:reduce){.now .cov::after{animation:none}}
+.now .cov{position:relative}.bars{position:absolute;inset:0;background:#0009}.bars i{position:absolute;bottom:16%;left:21%;width:12%;height:68%;background:#fff;transform-origin:bottom;transform:scaleY(.4);animation:bars 1.1s ease-in-out infinite alternate paused}.bars i:nth-child(2){left:44%;animation-delay:-.4s}.bars i:nth-child(3){left:67%;animation-delay:-.8s}.sounding .bars i{animation-play-state:running}
+/* only moved and stretched, which the graphics chip does. Changing a size or a background here kept a third of a processor core busy */
+@keyframes bars{0%{transform:scaleY(.3)}35%{transform:scaleY(.9)}70%{transform:scaleY(.45)}100%{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){.bars i{animation:none}}
 .lit #bar{background:radial-gradient(46% 190% at 12% 100%,oklch(.62 .13 var(--h)/.24),transparent)}
 #accents .any{background:conic-gradient(#d95b43,#efb93f,#82cc7e,#56c4d2,#a0b0ff,#f492c0,#d95b43)}
 /* top */

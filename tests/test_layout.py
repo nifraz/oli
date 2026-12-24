@@ -306,7 +306,7 @@ def test_the_cover_gives_the_page_its_light(page):
 
 
 def test_bars_move_with_the_sound(page):
-    bars = "getComputedStyle(document.querySelector('.pane[data-k=songs] .tr.now .cov'), '::after')"
+    bars = "getComputedStyle(document.querySelector('.pane[data-k=songs] .tr.now .bars i'))"
     page.js(f"HD.play({AASAI}, 0); HD.audio.loop = true; HD.refresh()")
     page.wait("HD.audio.currentTime > 0")
     assert page.js(f"[{bars}.animationName, {bars}.animationPlayState]") == ["bars", "running"]

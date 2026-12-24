@@ -63,6 +63,8 @@ function choose(){groupCache={};const all=setting('hidden',false);HD.albums=ever
   let n=0;for(const a of [...HD.albums].sort((p,q)=>compare(p.t,q.t)||compare(p.p,q.p)))for(const s of a.s)s.r_=n++;forget()}
 /* a small cover, from the sheets the build makes. Without them the image itself, and without that the initial */
 HD.cover=(a,px,par)=>{const box=el('div',null,par,'cov');box.setAttribute('aria-hidden','true');if(px)box.style.width=box.style.height=px+'px';
-  const initial=()=>box.textContent=(a?.t.match(/[\p{L}\p{N}]/u)||['♪'])[0].toUpperCase();
+  const initial=()=>{const b=box.querySelector('.bars');box.textContent=(a?.t.match(/[\p{L}\p{N}]/u)||['♪'])[0].toUpperCase();if(b)box.append(b)};
   if(a?.v){const n=a.v-1,s=box.style;s.backgroundImage='url("_Player/covers/'+Math.floor(n/64)+'.webp?'+encodeURIComponent(LIB.built)+'")';s.backgroundSize='800%';s.backgroundPosition=n%8/7*100+'% '+Math.floor(n%64/8)/7*100+'%'}
   else if(a?.c&&!a.noCover){const g=el('img',null,box);g.alt='';g.loading='lazy';g.decoding='async';g.onerror=()=>{a.noCover=true;initial()};g.src=enc(within(a,a.c))}else initial();return box};
+/* the moving bars on the cover of the song that plays */
+const beats=(row,on)=>{const c=row.querySelector('.cov'),b=c?.querySelector('.bars');if(!on)b?.remove();else if(c&&!b){const d=el('span',null,c,'bars');for(let i=0;i<3;i++)el('i',null,d)}};
