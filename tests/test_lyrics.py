@@ -1,0 +1,238 @@
+"""Lyrics: Tamil in English letters, times tapped while the song plays, and singing along."""
+import json
+
+import pytest
+
+from homes import album, at_home, pretend  # noqa: F401
+
+TAMIL = "ஆண்:\nபட்டுப் பூச்சி போல…\nஎத்தனையோ வண்ணம் மின்னும்\n\nபெண்:\nசின்ன சின்ன ஆசை"
+PLAIN = "Male:\nFirst line\nSecond line\n\nFemale:\nThird line\nFourth line"
+TIMED = "\n".join(f"[00:{10 * n:02d}.50]Line {n}" for n in range(1, 6))
+LINES = "#lyr .line"
+
+
+@pytest.fixture
+def page(at_home):
+    a = album("Film", songs=5)
+    texts = [TAMIL, PLAIN, TIMED, None, "\n".join(f"Row {n}" for n in range(200))]
+    for s, text in zip(a["s"], texts):
+        s["ly"] = 1 if text else 0
+    p = at_home([a])
+    (p.html.parent / "_Player/lyrics.js").write_text("window.LYRICS=" + json.dumps({s["i"]: t for s, t in zip(a["s"], texts) if t}), "utf-8")
+    prepare(p)
+    return p
+
+
+def prepare(page):
+    pretend(page)
+    page.js("""for(const a of HD.players){let t=0,on=false;Object.defineProperties(a,{currentTime:{get:()=>t,set:v=>{t=v}},duration:{get:()=>200},readyState:{get:()=>4},paused:{get:()=>!on}});
+        a.play=()=>{on=true;a.onplay();return Promise.resolve()};a.pause=()=>{if(on){on=false;a.onpause()}}}
+        window.at=t=>{HD.audio.currentTime=t;HD.audio.ontimeupdate()};HD.ui.show('lyrics');1""")
+
+
+def play(page, n):
+    page.js(f"HD.play(HD.songs,{n - 1});1")
+    page.wait("window.LYRICS")
+
+
+# ---- letters
+
+@pytest.mark.parametrize("tamil, latin", [
+    ("பட்டுப் பட்டு பூச்சி போல", "pattu pattu poochi pola"), ("எத்தனையோ வண்ணம்", "ethanaiyo vannam"), ("வந்தேனே", "vandhenae"), ("எங்கிருந்தோ", "engirundho"),
+    ("மின்சாரம்", "minsaaram"), ("நெஞ்சம்", "nenjam"), ("காற்று", "kaatru"), ("அன்றாடம்", "andraadam"), ("அம்பு", "ambu"), ("வாழ்க்கை", "vaazhkkai"),
+    ("மழை", "mazhai"), ("ஜன்னல்", "jannal"), ("ஸ்ரீராம்", "sreeraam"), ("ஃபேன்", "fen"), ("லக்ஷ்மி", "lakshmi"), ("ஔவை", "auvai"),
+    ("Hello காதல், 24!", "Hello kaadhal, 24!"), ("", ""), ("no tamil", "no tamil"), ("௧ ௨", "1 2"), ("காதல் हम", "kaadhal हम")])
+def test_letters(page, tamil, latin):
+    assert page.js(f"HD.latin({tamil!r})") == latin
+
+
+def test_choose_the_letters(page):
+    play(page, 1)
+    page.wait("document.querySelector('#lyr').textContent.includes('பூச்சி')")
+    choice = ".pane[data-k=lyrics] select"
+    assert page.text(choice + " option") == ["Tamil", "English letters", "Both"]
+    page.set(choice, "latin")
+    assert page.js("document.querySelector('#lyr').innerText.trim()") == "Male:\nPattu poochi pola…\nEthanaiyo vannam minnum\n\nFemale:\nSinna sinna aasai"
+    page.set(choice, "both")
+    assert page.text("#lyr .own") == [x for x in TAMIL.split("\n") if x] and "Pattu poochi pola…" in page.text("#lyr .latin")
+    page.reload()
+    prepare(page)
+    play(page, 1)
+    page.wait("document.querySelectorAll('#lyr .latin').length")
+    play(page, 2)
+    assert page.js(f"document.querySelector('{choice}').hidden") and page.js("document.querySelector('#lyr').innerText.trim()") == PLAIN
+
+
+# ---- times
+
+CLOCK = ".pane[data-k=lyrics] .clock"
+SAVED = "HD.store.get('timed',{})['Tamil/Film#2']"
+
+
+def tap(page, *times, key=" "):
+    for t in times:
+        page.js(f"at({t});1")
+        page.key(key)
+
+
+def test_time_the_lines(page):
+    play(page, 2)
+    page.js("at(50);1")
+    page.click(CLOCK)
+    assert page.js("HD.audio.currentTime") == 0 and page.text("#lyr .next") == ["First line"]
+    tap(page, 5, 9)
+    assert page.text("#lyr .next") == ["Third line"] and page.js(SAVED) is None
+    tap(page, 14.2, 20, key="Enter")
+    assert page.js(SAVED)["at"] == [None, 4.85, 8.85, None, None, 14.05, 19.85] and page.text("#lyr .next") == []
+    page.js("at(15);1")
+    assert page.text("#lyr .line.on") == ["Third line"]
+    page.js("[...document.querySelectorAll('#lyr .line')].find(e=>e.textContent==='Second line').click()")
+    assert page.js("HD.audio.currentTime") == 8.85
+
+
+def test_one_back(page):
+    play(page, 2)
+    page.click(CLOCK)
+    tap(page, 5, 9)
+    page.key("Backspace")
+    assert page.text("#lyr .next") == ["Second line"] and 2 <= page.js("HD.audio.currentTime") < 9
+    tap(page, 10, 14, 20)
+    assert page.js(SAVED)["at"][1:3] == [4.85, 9.85]
+
+
+def test_buttons_do_the_same(page):
+    play(page, 2)
+    page.click(CLOCK)
+    assert page.text("#lyr .timing button") == ["Now", "One back", "Done", "Cancel"]
+    page.js("at(5);1")
+    page.click("#lyr .timing button")
+    page.click("#lyr .timing button", 2)
+    assert page.js(SAVED)["at"] == [None, 4.85, None, None, None, None, None] and page.text("#lyr .timing") == []
+
+
+def test_cancel_keeps_the_old_times(page):
+    play(page, 2)
+    page.click(CLOCK)
+    tap(page, 5, 9, 14, 20)
+    had = page.js(SAVED)
+    page.click(CLOCK)
+    assert page.text("#menu button") == ["Time the lines again", "Save as .lrc", "Remove the times"]
+    page.click("#menu button")
+    tap(page, 1)
+    page.key("Escape")
+    assert page.js(SAVED) == had and page.text("#lyr .timing") == []
+
+
+def test_another_song_while_timing(page):
+    play(page, 2)
+    page.click(CLOCK)
+    tap(page, 5, 9)
+    page.js("HD.step(1,true);1")
+    assert page.js(SAVED)["at"][1:3] == [4.85, 8.85] and page.text("#lyr .timing") == [] and page.text(LINES)[0] == "Line 1"
+
+
+def test_keys_are_the_players_again(page):
+    play(page, 2)
+    page.click(CLOCK)
+    page.key("Escape")
+    page.key(" ")
+    assert page.js("HD.audio.paused") is True
+
+
+def test_remove_and_undo(page):
+    play(page, 2)
+    page.click(CLOCK)
+    tap(page, 5, 9, 14, 20)
+    page.click(CLOCK)
+    page.click("#menu button", 2)
+    assert page.js(SAVED) is None and page.text("#lyr .on") == []
+    page.click("#msg button")
+    assert page.js(SAVED)["at"][1] == 4.85
+
+
+def test_changed_lyrics(page):
+    play(page, 2)
+    page.click(CLOCK)
+    tap(page, 5, 9, 14, 20)
+    page.js("LYRICS['Tamil/Film#2']+=' new';HD.play(HD.songs,2);HD.play(HD.songs,1);at(15);1")
+    assert page.text("#lyr .on") == [] and page.js(SAVED) is not None
+
+
+def test_times_in_the_file(page):
+    play(page, 3)
+    page.js("at(31);1")
+    assert page.text("#lyr .on") == ["Line 3"]
+    page.click(CLOCK)
+    tap(page, 1, 2, 3, 4, 5)
+    page.js("at(3.5);1")
+    assert page.text("#lyr .on") == ["Line 3"]
+
+
+def test_lrc(page):
+    play(page, 2)
+    page.click(CLOCK)
+    tap(page, 5, 69, 74, 80)
+    page.js("window.saved=[];HD.save=(...x)=>saved.push(x);1")
+    page.click(CLOCK)
+    page.click("#menu button", 1)
+    name, text = page.js("saved[0]")
+    assert name == "Singer - Film 2.lrc"
+    assert text.splitlines() == ["[ti:Film 2]", "[ar:Singer]", "[al:Film]", "[00:04.85]First line", "[01:08.85]Second line", "[01:13.85]Third line", "[01:19.85]Fourth line"]
+
+
+def test_export_and_import(page):
+    mine, theirs = {"n": 3, "at": [1, None, 2]}, {"n": 3, "at": [5]}
+    page.js(f"HD.store.change('timed',()=>({json.dumps({'a': mine})}));1")
+    data = page.js("HD.exportData()")
+    assert data["timed"] == {"a": mine}
+    page.js(f"HD.importData({json.dumps({**data, 'timed': {'a': theirs, 'b': theirs}})},'merge');1")
+    assert page.js("HD.store.get('timed')") == {"a": mine, "b": theirs}
+    page.js(f"HD.importData({json.dumps({k: v for k, v in data.items() if k != 'timed'})},'replace');1")
+    assert page.js("HD.store.get('timed')") == {"a": mine, "b": theirs}
+    for bad in ({"a": 1}, {"a": {"n": 1, "at": ["x"]}}, []):
+        assert "damaged" in page.js(f"HD.importData({json.dumps({**data, 'timed': bad})},'merge')")
+
+
+# ---- singing along
+
+def test_sing_along(page):
+    play(page, 3)
+    page.key("k")
+    assert page.js("document.querySelector('#sing').open") and page.text("#sing h2") == ["Film 3"]
+    page.js("at(21);1")
+    page.wait("document.querySelector('#sing .line.on')?.textContent==='Line 2'")
+    page.key(" ", "#sing")
+    assert page.js("HD.audio.paused") is True
+    page.key("ArrowRight", "#sing")
+    page.wait("document.querySelector('#sing .line.on')?.textContent==='Line 3'")
+    page.key("k", "#sing")
+    assert page.js("document.querySelector('#sing').open") is False and page.errors == []
+
+
+def test_sing_along_follows_the_songs(page):
+    play(page, 1)
+    page.click(".pane[data-k=lyrics] .sing")
+    page.set("#sing select", "latin")
+    assert "Ethanaiyo vannam minnum" in page.text("#sing .line") and page.js("document.querySelector('.pane[data-k=lyrics] select').value") == "latin"
+    page.key("n", "#sing")
+    assert page.text("#sing h2") == ["Film 2"] and page.js("document.querySelector('#sing select').hidden")
+    page.js("HD.step(1);HD.step(1);1")
+    assert "This song has no lyrics." in page.text("#sing .words")[0]
+
+
+def test_rolls_without_times(page):
+    play(page, 5)
+    page.key("k")
+    top = "document.querySelector('#sing .words').scrollTop"
+    page.js("at(100);1")
+    page.wait(f"{top}>1000")
+    whole = page.js("(w=>w.scrollHeight-w.clientHeight)(document.querySelector('#sing .words'))")
+    page.wait(f"Math.abs({top}-{whole / 2})<{whole * .06}")
+    page.js("document.querySelector('#sing .words').dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true}));document.querySelector('#sing .words').scrollTop=0;at(110);1")
+    page.js("new Promise(r=>setTimeout(r,300))")
+    assert page.js(top) < 200
+
+
+def test_nothing_plays(page):
+    page.key("k")
+    assert page.js("document.querySelector('#sing').open") is False and page.js("said.at(-1)") == "Play a song first."

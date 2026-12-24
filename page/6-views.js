@@ -149,13 +149,14 @@ function panel(){HD.refresh('queue','lyrics')}
 function mark(){songList?.marks();queueList?.L.each((r,e)=>r.classList.toggle('bad',bad.has(e.s.i)))}
 
 /* ---- lyrics ---- a big file, so it is loaded the first time it is asked for */
-let lines=[],lit=null,asked=false,lyricsOf=null,lyricsBox=null;
-HD.panel('lyrics','Lyrics',body=>{const b=lyricsBox=el('div',null,body);b.id='lyr';b.tabIndex=0;lyricsOf=null;
-  const paint=()=>{if(cur&&cur===lyricsOf)return paintLine();lyricsOf=null;b.replaceChildren();b.scrollTop=0;lines=[];lit=null;const tell=t=>{el('p',t,b,'m')};
+let lines=[],lit=null,lyricsOf=null,lyricsBox=null,lyricsAll=[];
+HD.panel('lyrics','Lyrics',(body,tools)=>{const pick=letterChoice(tools),clock=action(tools,'right clock','clock','Time the lines',()=>clockMenu(clock));action(tools,'sing','mic','Sing along (K)',()=>HD.sing());pick.classList.add('letters');
+  const b=lyricsBox=el('div',null,body);b.id='lyr';b.tabIndex=0;lyricsOf=null;
+  const paint=()=>{pick.paint();clock.hidden=!cur?.ly||!window.LYRICS?.[cur.i]||!!timing;if(cur&&cur===lyricsOf)return paintLine();lyricsOf=null;b.replaceChildren();b.scrollTop=0;lines=lyricsAll=[];lit=null;const tell=t=>{el('p',t,b,'m')};
     if(!cur)return tell('Play a song to see its lyrics.');if(!cur.ly)return tell('This song has no lyrics.');
-    if(!window.LYRICS){if(!asked){asked=true;const s=el('script');s.src='_Player/lyrics.js';s.onload=s.onerror=()=>{window.LYRICS??={};HD.refresh('lyrics')};document.head.append(s)}return tell('Loading lyrics…')}
-    const t=window.LYRICS[cur.i];if(!t)return tell('The lyrics are missing. Run build_player.py again.');lyricsOf=cur;
-    const stamp=/^\s*((?:\[\d+:\d+(?:[.:]\d+)?\]\s*)+)(.*)$/,timed=t.split(/\r?\n/).flatMap(x=>{const m=stamp.exec(x);return m?[...m[1].matchAll(/(\d+):(\d+(?:[.:]\d+)?)/g)].map(y=>({at:y[1]*60+ +y[2].replace(':','.'),t:m[2].trim()})):[]}).sort((p,q)=>p.at-q.at);
-    if(timed.length>2){lines=timed;for(const x of lines)x.e=el('div',x.t||'♪',b,'line');paintLine()}else b.append(t);if(cur.ly===2)tell('From the catalogue')};
+    if(!window.LYRICS){withLyrics(()=>HD.refresh('lyrics'));return tell('Loading lyrics…')}
+    const t=window.LYRICS[cur.i];if(!t)return tell('The lyrics are missing. Run build_player.py again.');lyricsOf=cur;const l=linesOf(cur);if(timing)timingBar(b);
+    if(timing||l.some(x=>x.at!=null)){lyricsAll=l;for(const x of l){x.e=words(el('div',null,b,'line'+(sung(x)||!x.t.trim()?'':' head')),x.t||(x.at!=null?'♪':'\u00a0'));if(x.at!=null&&!timing)x.e.onclick=()=>A[live].currentTime=x.at}if(timing)paintNext();else{lines=inTime(l);paintLine()}}
+    else if(TAMIL.test(t)&&letters()==='both')for(const x of l)x.t.trim()?words(el('div',null,b,'pair'),x.t):el('br',null,b);else b.append(TAMIL.test(t)&&letters()==='latin'?spelled(t):t);if(cur.ly===2)tell('From the catalogue')};
   return{paint}});
 function paintLine(){if(!lines.length||!HD.ui.shown('lyrics'))return;const now=A[live].currentTime+.05,x=lines.findLast(x=>x.at<=now)||null;if(x===lit)return;lit?.e.classList.remove('on');lit=x;if(x){x.e.classList.add('on');lyricsBox.scrollTo({top:x.e.offsetTop-lyricsBox.clientHeight/2,behavior:'smooth'})}}

@@ -355,7 +355,7 @@ def test_lyrics_file_missing(own_library, open_page):
 
 # ---- saved data ----
 
-KEPT = "['fav', 'plays', 'lists', 'smart', 'rate', 'rules', 'presets', 'log'].map(k => HD.store.get(k))"
+KEPT = "['fav', 'plays', 'lists', 'smart', 'rate', 'rules', 'presets', 'log', 'timed'].map(k => HD.store.get(k))"
 OLD = {"fav": ["zzz"], "plays": {"a": [3, 100]}, "lists": [{"name": "Rain", "songs": [{"id": "q", "t": "Gone", "a": []}]}],
        "smart": [{"name": "S", "view": "a", "sort": "0", "q": "deva"}]}
 RULE = {"name": "R", "all": True, "when": [{"f": "c", "op": "is", "v": "Deva"}], "limit": 0, "order": "album"}
