@@ -57,8 +57,8 @@ HD.on('tools',()=>HD.refresh('eq','spectrum'));
 
 /* ---- spectrum ---- the live view, or bars or the waveform. It draws only while its panel is on screen and something plays */
 const TURBO=()=>{const l=DSP.lut('Turbo');return Array.from({length:256},(_,i)=>'rgb('+l.slice(4*i,4*i+3)+')')};
-HD.panel('spectrum','Spectrum',(body,tools)=>{const note=toolsNote(body),COLOURS=TURBO(),turbo=v=>COLOURS[Math.max(0,Math.min(255,Math.round(v*255)))],text=(t,title,f)=>{const b=el('button',t,tools,'m lv');b.title=title;b.onclick=f;return b};
-  const hold=text('Hold','Keep the average of now as a line, to compare with',()=>view.hold()),freeze=text('Freeze','Stop the picture. The music goes on',()=>view.freeze()),kind=el('select',null,tools),gear=put(el('button',null,tools,'ic lv'),'gear','Settings of the live view'),big=put(el('button',null,tools,'ic lv'),'full','Only the picture, full screen');
+HD.panel('spectrum','Spectrum',(body,tools)=>{const note=toolsNote(body),COLOURS=TURBO(),turbo=v=>COLOURS[Math.max(0,Math.min(255,Math.round(v*255)))];
+  const kind=el('select',null,tools),hold=action(tools,'lv','hold','Hold: keep the average of now as a line, to compare with',()=>view.hold()),freeze=action(tools,'lv','freeze','Freeze: stop the picture. The music goes on',()=>view.freeze()),gear=action(tools,'lv','gear','Settings of the live view'),big=action(tools,'lv','full','Only the picture, full screen');
   const c=el('canvas',null,body),x=c.getContext('2d',{alpha:false,willReadFrequently:true});kind.setAttribute('aria-label','Display');for(const[k,n]of[['live','Live'],['whole','Whole song'],['bars','Bars'],['wave','Waveform']])el('option',n,kind).value=k;
   gear.onclick=()=>liveSheet(gear);big.onclick=()=>HD.picture();view.marks=()=>{hold.setAttribute('aria-pressed',!!view.held);freeze.setAttribute('aria-pressed',view.frozen)};view.marks();view.build(body.parentNode,body,k=>{kind.value=k;run()});whole.build(body);
   kind.value=setting('viz','live');if(!kind.value)kind.value='live';kind.onchange=()=>{setSetting('viz',kind.value);c.width=0;run()};let going=0,peaks=[],still=0;const D=new Float32Array(4096),T=new Float32Array(8192);
