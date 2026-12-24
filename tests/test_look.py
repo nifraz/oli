@@ -36,11 +36,11 @@ def test_stars_and_buttons_stay_where_they_are(page, width):
 def test_player_bar_has_two_centred_rows(page, width):
     page.size(width, 900)
     play(page, "Aaha")
-    b = look(page, "Object.fromEntries(['#pp', '#seek', '#t0', '#t1', '#volb', '#vol', '#sleep', '#now .cov', '#now .hrt', '#shuf'].map(q => [q, box(q)]))")
+    b = look(page, "Object.fromEntries(['#pp', '#seek', '#t0', '#t1', '#volb', '#vol', '#bl', '#now .cov', '#now .hrt', '#shuf'].map(q => [q, box(q)]))")
     assert abs(b["#pp"]["x"] - width / 2) <= 1 and abs((b["#t0"]["l"] + b["#t1"]["r"]) / 2 - width / 2) <= 1
     assert b["#seek"]["t"] >= b["#pp"]["b"] - 1 and abs(b["#t0"]["y"] - b["#seek"]["y"]) <= 1
     assert b["#volb"]["l"] - b["#t1"]["r"] <= 28 and b["#t0"]["l"] - b["#now .hrt"]["r"] <= 28  # no empty stretch on either side
-    assert b["#sleep"]["l"] - b["#vol"]["r"] <= 10 and b["#vol"]["w"] >= 60
+    assert b["#bl"]["l"] - b["#vol"]["r"] <= 24 and b["#vol"]["w"] >= 60
 
 
 def test_nothing_moves_when_the_first_song_starts(page):

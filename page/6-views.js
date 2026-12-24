@@ -166,7 +166,7 @@ HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tab
   return{paint(){const s=shownSong,same=parts&&s?.al&&parts.s.al===s.al,y=same?d.scrollTop:0,on=same&&parts.extra.contains(document.activeElement)?[...parts.extra.querySelectorAll('button')].indexOf(document.activeElement):-1;if(!same)open=false;parts=null;d.replaceChildren();if(!s){nothing(d).say('details','Click a song to see its details.');return}const w=el('div',null,d,'w'),a=s.al;let cover=null;
     if(a?.c&&!a.noCover){const g=cover=el('img',null,w,'big');g.alt='Cover of '+a.t;g.decoding='async';g.onerror=()=>{a.noCover=true;const c=big(a);g.replaceWith(c);if(parts?.cover===g)parts.cover=c};g.src=enc(within(a,a.c))}else if(a)w.append(cover=big(a));
     const t=el('div',null,w,'head');el('h3',s.t,t);if(s.gone){people(s.a,'a',t);el('p','This song is no longer in the library.',t,'m');return}
-    const r=el('div',null,t,'marks');el('button',a.t+(a.y?' ('+a.y+')':''),r,'nm').onclick=()=>HD.only('al',a.p);const m=el('span',null,r);stars(s,m);heart(s,m);
+    const r=el('div',null,t,'marks');el('button',a.t+(a.y?' ('+a.y+')':''),r,'nm').onclick=()=>HD.only('al',a.p);const m=el('span',null,r);stars(s,m);heart(s,m);noteButton(s,m);
     const who=el('dl',null,t,'who'),dl=el('dl',null,w,'facts'),f=s.film,p=plays[s.i],k=Object.fromEntries(whole.rows(s)),names=(n,v,kind)=>line(dl,n,[n,v,{kind}]);
     names('Singers',s.a,'a');names('Music',s.c,'c');names('Lyrics',s.l,'l');if(f){names('Director',f.d,'dir');names('Cast',f.k,'act')}
     const film=f&&(!s.sure||HD.fold(f.t||'')!==HD.fold(a.t))?(f.t||'')+(f.y?' ('+f.y+')':''):'';
@@ -180,7 +180,8 @@ HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tab
     if(f?.n)el('p',f.n,w,'about');if(f&&!s.sure)el('p','The film details are a best guess: only the album name was matched.',w,'m');
     parts={s,w,cover,head:t,who,facts:dl,extra:el('div',null,d,'extra')};fillUp();d.scrollTop=y;if(on>=0)parts.extra.querySelectorAll('button')[on]?.focus({preventScroll:true})}}});
 const big=a=>{const c=HD.cover({t:a.t});c.classList.add('big');return c};
-HD.on('song',HD.about);watchers.push(k=>{if(k==='plays')HD.refresh('details')});
+/* skipping through songs draws only the last of them */
+let aboutSoon;HD.on('song',()=>{cancelAnimationFrame(aboutSoon);aboutSoon=requestAnimationFrame(()=>HD.about(cur))});watchers.push(k=>{if(k==='plays')HD.refresh('details')});
 
 /* ---- playlists ---- */
 const songsIn=o=>o.kind==='smart'?SMART[o.name]():o.kind==='rule'?ruleSongs(o.name):HD.store.get('lists',[]).find(l=>l.name===o.name)?.songs.map(back)||[];

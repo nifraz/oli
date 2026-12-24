@@ -166,3 +166,18 @@ def test_scrolling_past_a_slider_does_not_move_it(page):
     got = page.js("""(() => { const f = document.querySelector('#fade'), go = (e, y) => { const w = new WheelEvent('wheel', {deltaY: y, bubbles: true, cancelable: true}); e.dispatchEvent(w); return w.defaultPrevented };
         return [go(document.querySelector('#set'), 100), go(f, -100), f.value] })()""")
     assert got == [False, False, "0"]
+
+
+def test_skipping_draws_once(page):
+    about(page)
+    page.js("window.drawn = 0; new MutationObserver(l => drawn += l.some(m => [...m.addedNodes].some(e => e.classList?.contains('w')))).observe(document.querySelector('#det'), {childList: true}); HD.play(HD.songs, 0)")
+    page.js("new Promise(r => setTimeout(r, 300))")
+    page.js("drawn = 0; for (let n = 0; n < 5; n++) HD.step(1, true)")
+    page.wait("document.querySelector('#det h3').textContent === HD.songs[5].t")
+    assert page.js("drawn") == 1
+
+
+def test_note_button_takes_no_line(page):
+    about(page)
+    assert look(page, "Math.abs(box('#det .note_').y - box('#det .hrt').y) <= 1 && box('#det .note_').l >= box('#det .hrt').r")
+    assert page.js("document.querySelectorAll('#det .mks').length") == 0

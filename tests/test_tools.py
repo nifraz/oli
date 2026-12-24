@@ -123,6 +123,7 @@ def test_own_preset(presets):
     page.set(f"{EQ} select", "KZ AS16 Pro")
     page.reload()
     page.js("HD.ui.show('eq')")
+    page.wait(f"[...document.querySelectorAll('{EQ} option')].some(o => o.value === 'own:Evening')")  # the sound tools come on by themselves
     page.set(f"{EQ} select", "own:Evening")
     assert page.js("[HD.eq.name, HD.eq.bands[9]]") == ["Evening", 7]
     assert page.js("HD.exportData().presets") == [{"name": "Evening", "bands": [5, 4, 1, -1, -4, -1, 2, 5, 6, 7]}]
