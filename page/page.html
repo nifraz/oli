@@ -11,7 +11,7 @@
 <main id="ws"></main>
 <div id="remind" hidden><span>Your favourites and playlists exist only in this browser. Save a copy?</span><button class="btn" id="remindyes">Export</button><button class="btn" id="remindno">Not now</button></div>
 <footer id="bar"><div id="now"></div>
-<div id="mid"><div id="btns"><button class="ic" id="shuf"></button><button class="ic" id="prev"></button><button id="pp"></button><button class="ic" id="next"></button><button class="ic" id="rep"></button></div><div id="pos"><span class="time" id="t0">0:00</span><span id="line"><canvas id="wave" aria-hidden="true"></canvas><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position"></span><span class="time" id="t1">0:00</span></div></div>
+<div id="mid"><div id="btns"><button class="ic" id="shuf"></button><button class="ic" id="prev"></button><button id="pp"></button><button class="ic" id="next"></button><button class="ic" id="rep"></button></div><div id="pos"><span class="time" id="t0">0:00</span><span id="line"><canvas id="wave" aria-hidden="true"></canvas><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position"><span id="ticks"></span></span><span class="time" id="t1">0:00</span></div></div>
 <div id="end"><button class="ic" id="volb"></button><input type="range" id="vol" min="0" max="100" value="100" aria-label="Volume"><button class="ic" id="sleep"></button><button class="ic" id="mini" aria-pressed="false"></button><button class="ic" id="full" aria-pressed="false"></button><button class="ic" id="bl"></button><button class="ic" id="bq"></button></div></footer>
 <div id="set" role="group" aria-label="Settings" hidden>
 <div>Accent colour<div id="accents"></div></div>
@@ -54,6 +54,8 @@
 <div class="found" role="status"></div><p class="m hint">Choose where it starts and where it ends. Each song on the way fits the one before it.</p><ol class="steps"></ol><footer><button class="btn go">Play</button><button class="btn other">Another way</button><button class="btn keep">Keep as playlist</button></footer></dialog>
 <dialog id="djs" class="sheet" aria-labelledby="djst"><header><h2 id="djst">Pick a DJ</h2><button class="ic shut"></button></header>
 <p class="m">A DJ lines up songs with one idea, and says why. Skip three in a row and it tries something else.</p><div class="picks"></div></dialog>
+<dialog id="queues" class="sheet" aria-labelledby="queuest"><header><h2 id="queuest">Queues</h2><button class="ic shut"></button></header>
+<div class="list"></div><p class="m none">When you start another list, the queue you leave is set aside here, with its song and second. The last ten stay, and those you give a name.</p></dialog>
 <dialog id="sing" aria-label="Sing along"><header><div><h2></h2><span class="by"></span></div><div class="tools_"></div><button class="ic big_"></button><button class="ic shut"></button></header><div class="words" tabindex="-1"></div></dialog>
 <dialog id="rule" class="sheet" aria-labelledby="rulet"><header><h2 id="rulet"></h2><button class="ic shut"></button></header>
 <form><label>Name<input type="text" class="name" maxlength="100"></label>

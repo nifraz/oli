@@ -28,7 +28,7 @@ function fillUp(count=5){const was=dj,titles=queue.slice(-100).map(e=>titleOf(e.
   if(es.length<count){HD.say(was.name+' has no more songs, and went home.');sendHome()}if(es.length){base.push(...es);queue.push(...es)}changed()}
 const callIn=(key,memory={})=>dj={key,...DJS[key],memory,skips:0};
 /* from this song, or the one that plays, or one you like */
-HD.dj=(key,song=cur)=>{if(!song?.al||song.gone)song=goodStart();if(!song)return HD.say('There are no songs for a DJ here.');HD.setRepeat('');lineUp([{s:song,why:''}]);callIn(key);fillUp()};
+HD.dj=(key,song=cur)=>{if(!song?.al||song.gone)song=goodStart();if(!song)return HD.say('There are no songs for a DJ here.');lineUp([{s:song,why:''}],true);callIn(key);fillUp()};
 HD.surprise=()=>{const keys=Object.keys(DJS),key=keys[Math.floor(Math.random()*keys.length)];HD.dj(key,goodStart());if(dj)HD.say(dj.name+' starts with '+cur.t+'.')};
 /* three songs in a row that you skip: the ones lined up go, and it starts over from something else */
 function skipped(auto){if(!dj)return;if(auto||counted){dj.skips=0;return}if(++dj.skips<3)return;const had=queue.slice(Math.max(0,pos-2),pos+1).map(e=>e.s).filter(s=>s.al),now=queue[pos],mine=e=>e.why&&queue.indexOf(e)>pos,out=new Set(queue.filter(mine));queue=queue.filter(e=>!out.has(e));base=base.filter(e=>!out.has(e));

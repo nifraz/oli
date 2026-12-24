@@ -1,7 +1,7 @@
 const inOrder=(p,q)=>(p.al.y||9999)-(q.al.y||9999)||compare(p.al.t,q.al.t)||p.al.s.indexOf(p)-q.al.s.indexOf(q);
 const newest=(p,q)=>(q.m||0)-(p.m||0)||inOrder(p,q),played=()=>{const p=plays;return{p,list:HD.songs.filter(s=>p[s.i])}};
 const SMART={'Favourites':()=>HD.songs.filter(s=>fav.has(s.i)).sort(inOrder),'Recently added':()=>[...HD.songs].sort(newest).slice(0,100),'Recently played':()=>{const{p,list}=played();return list.sort((a,b)=>p[b.i][1]-p[a.i][1]).slice(0,100)},
-  'Most played':()=>{const{p,list}=played();return list.sort((a,b)=>p[b.i][0]-p[a.i][0]||p[b.i][1]-p[a.i][1]).slice(0,25)},'Never played':()=>HD.songs.filter(s=>!plays[s.i]).sort(inOrder)};
+  'Most played':()=>{const{p,list}=played();return list.sort((a,b)=>p[b.i][0]-p[a.i][0]||p[b.i][1]-p[a.i][1]).slice(0,25)},'Never played':()=>HD.songs.filter(s=>!plays[s.i]).sort(inOrder),'With bookmarks or notes':()=>HD.songs.filter(s=>marks[s.i]).sort(inOrder)};
 
 /* ---- filters ---- of(song) gives the values of a song. Without "plain", spellings such as "S.P." and "S. P." count as one */
 const dirs=a=>a.dirs_??=a.p?a.p.split('/').map((_,i,all)=>all.slice(0,i+1).join('/')):[''];

@@ -20,7 +20,7 @@ HD.journey=(from,to,count=20,seed='')=>{const a=yearOf(from)||yearOf(to),b=yearO
   out.push({s:to,why:link(last,to)});return out};
 
 /* plays these from the first one. That one goes on without a break if it is what plays now */
-function lineUp(es){sendHome();setMode('');if(es[0].s===cur&&!broken(A[live])){const e=queue[pos];e.why='';base=[e,...es.slice(1)];queue=[...base];pos=0;changed();if(!sounding())HD.toggle()}else{base=es;queue=[...es];failed=0;way=1;load(0,true)}}
+function lineUp(es,once){setAside();sendHome();setMode('');if(once)HD.setRepeat('');if(es[0].s===cur&&!broken(A[live])){const e=queue[pos];e.why='';base=[e,...es.slice(1)];queue=[...base];pos=0;changed();if(!sounding())HD.toggle()}else{base=es;queue=[...es];failed=0;way=1;load(0,true)}}
 /* a reason speaks of the song before it, so it goes when that is another song */
 const because=(e,before)=>({...e,after:before?.i}),whyOf=i=>{const e=queue[i];return e?.why&&(e.after===undefined||queue[i-1]?.s.i===e.after)?e.why:''};HD.reasons=()=>queue.map((_,i)=>whyOf(i));
 
@@ -38,5 +38,5 @@ HD.openJourney=start=>{const d=$('journey'),q=c=>d.querySelector(c),[fromBox,to,
   to.value='';found.replaceChildren();paintFrom();walk();
   to.oninput=()=>{goal=null;walk();look(to,s=>{if(s===from)return HD.say('A journey needs another song to go to.');goal=s;to.value=s.t;found.replaceChildren();walk();q('.go').focus()})};many_.onchange=walk;
   q('.other').onclick=()=>{turn=Math.random();walk()};q('.keep').onclick=()=>{const name=free(from.t+' to '+goal.t,HD.store.get('lists',[]));HD.addToList(name,way.map(x=>x.s));HD.say('Made the playlist '+name+'.')};
-  q('.go').onclick=()=>{HD.setRepeat('');lineUp(way.map((x,i)=>because(x,way[i-1]?.s)));d.close();HD.say('A journey from '+from.t+' to '+goal.t+'.')};
+  q('.go').onclick=()=>{lineUp(way.map((x,i)=>because(x,way[i-1]?.s)),true);d.close();HD.say('A journey from '+from.t+' to '+goal.t+'.')};
   d.showModal();d.scrollTop=0;(from?to:fromBox.querySelector('input')).focus()};
