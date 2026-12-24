@@ -107,7 +107,8 @@ class Page:
         self.send("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
 
     def goto(self, html):
-        self.js("window.__old = 1")
+        # Edge now and then loses what was saved in the last moment before a page goes, also in an empty page (2 of 46 times)
+        self.js("window.__old = 1; new Promise(r => setTimeout(r, 100))")
         self.send("Page.navigate", url=Path(html).as_uri())
         self.wait("!window.__old && document.readyState === 'complete'")
 

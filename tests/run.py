@@ -1,6 +1,6 @@
-"""Run the tests in Chrome and Edge, a few groups at a time.
+"""Run the tests in Chrome, a few groups at a time. The groups where Edge can differ run in Edge too.
 
-    python tests/run.py [--browser chrome] [-k words] [group ...]
+    python tests/run.py [--browser chrome|edge|both] [-k words] [group ...]
 
 A group is the middle of a file name, test_<group>.py. Without groups, all of them run.
 """
@@ -15,15 +15,23 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 NO_PAGE = {"tags", "scan", "history"}  # these never open a browser, so once is enough
+EDGE = {"sound", "sound_basics", "tools", "join", "live", "meters", "whole", "visuals", "saving"}  # sound, graphics and saving
 parser = argparse.ArgumentParser()
 parser.add_argument("groups", nargs="*")
-parser.add_argument("--browser", choices=["chrome", "edge"], help="only this one")
+parser.add_argument("--browser", choices=["chrome", "edge", "both"], help="this one for all groups")
 parser.add_argument("-k", default="")
 parser.add_argument("--jobs", type=int, default=2, help="how many at once")
 args = parser.parse_args()
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a failure may hold any character
-browsers = [args.browser] if args.browser else ["chrome", "edge"]
 groups = args.groups or sorted(f.stem[5:] for f in HERE.glob("test_*.py"))
+
+
+def browsers(group):
+    if group in NO_PAGE:
+        return ["chrome"]
+    if args.browser in ("chrome", "edge"):
+        return [args.browser]
+    return ["chrome", "edge"] if args.browser == "both" or group in EDGE else ["chrome"]
 
 
 def run(job):
@@ -39,6 +47,6 @@ def run(job):
 
 
 with ThreadPoolExecutor(args.jobs) as pool:
-    ok = list(pool.map(run, [(g, b) for g in groups for b in (browsers[:1] if g in NO_PAGE else browsers)]))
+    ok = list(pool.map(run, [(g, b) for g in groups for b in browsers(g)]))
 print("ALL PASSED" if all(ok) else f"{ok.count(False)} RUNS FAILED")
 sys.exit(not all(ok))

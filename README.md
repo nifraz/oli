@@ -105,7 +105,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | `info.py` | your equaliser presets, and film details and lyrics from an optional database |
 | `page/` | the page. The build joins `page.html`, `style.css` and the numbered scripts into one file |
 | `page/7a-analysis.js` | the measuring: transforms, loudness by the standard, true peak, tempo. `tests/reference/` holds reference numbers for it |
-| `tests/` | `python tests/run.py` runs everything in Chrome and Edge; add group names such as `songs` to run only those |
+| `tests/` | `python tests/run.py` runs everything in Chrome, and the sound, graphics and saving groups in Edge too (`--browser both` for all); add group names such as `songs` to run only those |
 
 The tests need Windows, `pytest`, `websocket-client`, Pillow and `ffmpeg`.
 
