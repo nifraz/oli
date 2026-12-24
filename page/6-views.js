@@ -5,17 +5,34 @@ const count=n=>n.toLocaleString('en'),rowH=()=>setting('row',28);
 
 /* ---- filter ---- */
 const openedFolders=new Set();
-HD.panel('filter','Filter',(body,tools)=>{let parts=[];const add=action(tools,'right addfilter','plus','Add another filter list');
+HD.panel('filter','Filter',(body,tools)=>{let parts=[];const words={},add=action(tools,'right addfilter','plus','Add another filter list');
   add.onclick=()=>menuUnder(add,Object.keys(FILTERS).filter(k=>known(k)&&!UI.facets.includes(k)).map(k=>({t:FILTERS[k].name,f:()=>change(()=>UI.facets.push(k))})));
   const change=f=>{f();saveUI();build();requery()};
   const line=(k,o)=>{const now=HD.query.pick[k],on=o.key==null?!now:now?.has(o.key),r=el('div',null,null,'fr'+(on?' on':'')+(o.key==null?' all':''));
     if(k==='folder'&&o.key!=null){r.style.paddingLeft=6+o.depth*14+'px';if(o.kids){const open=openedFolders.has(o.key);put(el('button',null,r,'ic tog'),open?'down':'right',(open?'Close ':'Open ')+o.name).onclick=e=>{e.stopPropagation();open?openedFolders.delete(o.key):openedFolders.add(o.key);paint()}}else el('span',null,r,'nil')}
+    if(o.key!=null&&o.of)r.style.setProperty('--n',+(o.n/o.of).toFixed(4));
     const b=el('button',o.name,r,'cut');b.setAttribute('aria-pressed',!!on);b.title=o.name+(o.key==null?'':'\nCtrl+click to choose several');el('span',count(o.n),r,'m num');r.onclick=e=>HD.setPick(k,o.key,e.ctrlKey);if(k==='folder'&&o.key!=null)r.oncontextmenu=e=>{e.preventDefault();const q=r.getBoundingClientRect();HD.menu(e.clientX||q.left+20,e.clientY||q.bottom,folderItems(o.key).slice(1),b)};return r};
-  const build=()=>{body.replaceChildren();parts=UI.facets.map((k,i)=>{const d=el('div',null,body,'sec'),bar=el('div',null,d),s=el('select',null,bar);s.setAttribute('aria-label','Filter by');for(const x in FILTERS)if(known(x)&&(x===k||!UI.facets.includes(x)))el('option',FILTERS[x].name,s).value=x;s.value=k;
-      s.onchange=()=>change(()=>{delete HD.query.pick[k];UI.facets[i]=s.value});if(UI.facets.length>1)put(el('button',null,bar,'ic rm'),'x','Remove this list').onclick=()=>change(()=>{delete HD.query.pick[k];UI.facets.splice(i,1)});
-      return{k,L:HD.rows(d,rowH,o=>line(k,o))}})};
+  const build=()=>{body.replaceChildren();parts=[];UI.facets.forEach((k,i)=>{const d=el('div',null,null,'sec'),what=FILTERS[k].name.toLowerCase(),bar=el('div',null,d),s=el('select',null,bar);s.setAttribute('aria-label','Filter by');for(const x in FILTERS)if(known(x)&&(x===k||!UI.facets.includes(x)))el('option',FILTERS[x].name,s).value=x;s.value=k;
+      s.onchange=()=>change(()=>{delete HD.query.pick[k];UI.facets[i]=s.value});
+      const p={k,d,get w(){return tall(k)},set w(v){UI.tall[k]=v}},input=el('input',null,bar),search=on=>{input.hidden=!on;s.hidden=on;look.setAttribute('aria-pressed',on);if(on)input.focus();else{input.value=words[k]='';fillList(p);look.focus({preventScroll:true})}};input.type='text';input.placeholder='Find: '+what;input.setAttribute('aria-label',input.placeholder);
+      if(k!=='folder'){const o=el('button',null,bar,'ic order');const own=k==='rate'?'Highest first':FILTERS[k].order?'Newest first':'A to Z';p.look=()=>{const most=(UI.by[k]==='other')===!!FILTERS[k].order;put(o,most?'most':'az',most?'Most songs first. Click for: '+own:own+'. Click for: Most songs first')};o.onclick=()=>{UI.by[k]=UI.by[k]==='other'?null:'other';saveUI();p.look();fillList(p)};p.look()}
+      const look=put(el('button',null,bar,'ic find'),'find','Find in this list');look.onclick=()=>search(input.hidden);
+      input.oninput=()=>{words[k]=input.value;fillList(p);p.L.sc.scrollTop=0};input.onkeydown=e=>{if(e.key==='Escape')search(false);else if(e.key==='Enter'){const o=p.shown[0];if(o&&HD.fold(input.value))HD.setPick(k,o.key)}else return;e.preventDefault();e.stopPropagation()};
+      if(UI.facets.length>1)put(el('button',null,bar,'ic rm'),'x','Remove this list').onclick=()=>change(()=>{delete HD.query.pick[k];UI.facets.splice(i,1)});
+      input.value=words[k]||'';input.hidden=!input.value;s.hidden=!input.hidden;look.setAttribute('aria-pressed',s.hidden);
+      p.L=HD.rows(d,rowH,o=>line(k,o));p.none=el('p','No '+what+' matches.',d,'none');const up=parts.at(-1);if(up)body.append(gap('y',up,p,'w',up.d,d,measure));body.append(d);d.style.flexGrow=p.w;parts.push(p)})};
+  /* each list may grow until it shows all it has. A new list starts as tall as the others are on average */
+  const tall=k=>UI.tall[k]>0?UI.tall[k]:mean(UI.facets.filter(x=>UI.tall[x]>0).map(x=>({w:UI.tall[x]})),'w');
+  const measure=()=>{const now=parts.map(p=>p.d.offsetHeight);parts.forEach((p,i)=>{p.w=now[i];p.d.style.flexGrow=now[i]})};
+  const names=new Map(),named=(o,want)=>{let x=names.get(o.name);if(!x)names.set(o.name,x=index([o.name]));return want.every(w=>x.includes(w))};
   const tree=all=>{const has=new Set(all.map(o=>o.key.split('/').slice(0,-1).join('/')));return all.flatMap(o=>{const up=o.key.split('/').slice(0,-1);if(!up.every((_,i)=>openedFolders.has(up.slice(0,i+1).join('/'))))return[];return[{...o,depth:up.length,kids:o.key!==''&&has.has(o.key)}]})};
-  const paint=()=>{for(const{k,L}of parts){const all=HD.counts(k),n=all.all;L.set(n||all.length?[{key:null,name:'All',n},...k==='folder'?tree(all):all]:[],true)}};
+  const fillList=p=>{const{k,L}=p,all=withPicked(k,HD.counts(k)),g=groups(k),most=Math.max(1,...all.map(o=>o.n)),want=HD.fold(words[k]||'').split(' ').filter(Boolean);for(const o of all)o.of=most;
+    let list=all;if(UI.by[k]==='other'&&k!=='folder'){const rank=o=>g.get(o.key)?.rank??1e9;list=[...all].sort(FILTERS[k].order?(p,q)=>q.n-p.n||rank(p)-rank(q):(p,q)=>rank(p)-rank(q))}
+    if(want.length){list=all.filter(o=>named(o,want.map(w=>' '+w)));if(!list.length)list=all.filter(o=>named(o,want));list=list.map(o=>({...o,depth:0}))}else if(k==='folder')list=tree(list);
+    p.shown=list;p.none.hidden=!want.length||!!list.length;L.sc.hidden=!p.none.hidden;L.set(want.length?list:g.size||all.length?[{key:null,name:'All',n:all.all},...list]:[],true);
+    /* as many rows as it has without other filters, so that picking something moves nothing */
+    const n=k==='folder'?tree([...g.keys()].map(key=>({key}))).length:g.size;p.d.style.maxHeight=Math.max(3,n+1)*rowH()+40+'px'};
+  const paint=()=>{for(const p of parts)fillList(p)};
   UI.facets=UI.facets.filter(known);UI.facets.length||(UI.facets=['c','dec']);build();return{paint}});
 
 /* rows moved with the mouse, inside one list. drop(from, to) is called when a row is let go somewhere else */
@@ -46,24 +63,28 @@ const sel=new Set();let anchor=-1,at=-1,songList=null; // sel holds places in th
 HD.selected=()=>HD.view.filter(r=>sel.has(r.n));
 const playRows=i=>{const v=HD.view,s=v[i]?.s,ss=v.map(r=>r.s);if(!s)return;s===cur&&!sounding()&&!s.gone&&resumes(ss)?HD.toggle():HD.play(ss,i)};
 function playChosen(){const v=HD.view,i=v.findIndex(r=>sel.has(r.n)&&!r.s.gone);if(v.length)HD.play(v.map(r=>r.s),i<0?v.findIndex(r=>!r.s.gone):i)}
+/* columns that take what they need, in letters. The others share the rest */
+const SNUG={y:3.2,d:3.3,r:4.6,h:1.9,pl:4,n:5,ad:6.2,last:7};
 const cols=()=>{const few=narrow.matches?UI.cols.filter(c=>['t','a','d','r'].includes(c[0])):[];return few.length?few:UI.cols};
 const goodCols=()=>{const had=new Set();UI.cols=UI.cols.filter(([k])=>COLUMNS[k]&&!had.has(k)&&had.add(k));if(!UI.cols.length)UI.cols=[['t',25],['a',24]];if(!COLUMNS[UI.sort[0]])UI.sort=['al',1]};goodCols();
-HD.panel('songs','Songs',(body,tools)=>{goodCols();const info=el('span','',tools,'m cut info'),act=(n,label,c,f)=>{const b=action(tools,c,n,label,()=>f(b,present()))};
+HD.panel('songs','Songs',(body,tools)=>{goodCols();const info=el('span','',tools,'m cut info'),off=[],act=(n,label,c,f)=>{const b=action(tools,c,n,label,()=>f(b,present()));off.push(b)};
   act('play','Play these songs','play',(b,ss)=>{setMode('');if(ss.length)HD.play(ss,0)});act('shuf','Shuffle these songs','shuffle',(b,ss)=>{setMode('songs');if(ss.length)HD.play(ss,Math.floor(Math.random()*ss.length))});act('plus','Add these songs','add',(b,ss)=>ss.length&&HD.addMenu(b,ss));
   el('span',null,tools,'split');const cb=action(tools,'columns','cols','Choose the columns'),chips=el('div',null,body),hd=el('div',null,body,'hd');chips.id='chips';
-  const grid=()=>cols().map(c=>'minmax(28px,'+c[1]+'fr)').join(' '),known=k=>(k!=='dir'&&k!=='act')||hasFilms;
+  const grid=()=>cols().map(c=>SNUG[c[0]]?'minmax(0,'+(c[2]>0?c[2]:SNUG[c[0]])+'em)':'minmax(28px,'+c[1]+'fr)').join(' '),known=k=>(k!=='dir'&&k!=='act')||hasFilms;
   const redo=()=>{saveUI();head();L.redraw()},toggles=()=>Object.keys(COLUMNS).filter(known).map(k=>({t:COLUMNS[k].name,on:UI.cols.some(c=>c[0]===k),f:()=>{const i=UI.cols.findIndex(c=>c[0]===k);if(i<0)UI.cols.push([k,10]);else if(UI.cols.length>1)UI.cols.splice(i,1);else HD.say('The last column has to stay.');redo()}}));
   cb.onclick=()=>menuUnder(cb,toggles());
-  const moveCol=(i,to)=>{if(to<0||to>=UI.cols.length||to===i)return;UI.cols.splice(to,0,...UI.cols.splice(i,1));redo()},wider=(i,by)=>{UI.cols[i][1]*=by;redo()};
-  const head=()=>{const sort=HD.query.sort;hd.replaceChildren();hd.style.gridTemplateColumns=grid();cols().forEach((c,i)=>{const d=el('div',null,hd),by=sort?.[0]===c[0],b=el('button',COLUMNS[c[0]].name+(by?sort[1]>0?' ▴':' ▾':''),d,'cut'+(by?' by':''));b.title='Click to sort, drag to move, right-click for more';
+  const moveCol=(i,to)=>{if(to<0||to>=UI.cols.length||to===i)return;UI.cols.splice(to,0,...UI.cols.splice(i,1));redo()},wider=(i,by)=>{const c=UI.cols[i];if(SNUG[c[0]])c[2]=(c[2]>0?c[2]:SNUG[c[0]])*by;else c[1]*=by;redo()};
+  const head=()=>{const sort=HD.query.sort;hd.replaceChildren();hd.style.gridTemplateColumns=grid();cols().forEach((c,i)=>{const C=COLUMNS[c[0]],d=el('div',null,hd),by=sort?.[0]===c[0],b=el('button',null,d,'cut'+(by?' by':'')+(C.right?' r':'')),arrow=by?sort[1]>0?' ▴':' ▾':'';if(c[0]==='h'){b.append(ic('heart'));el('span',C.name,b,'sr');b.setAttribute('aria-label',C.name);b.classList.add('icon')}else b.textContent=C.name+arrow;b.title=(c[0]==='h'?C.name+'. ':'')+'Click to sort, drag to move, right-click for more';
       let dragged=false;b.onclick=e=>{if(!dragged)HD.sortBy(c[0]);dragged=false;if(!e.detail)hd.children[i]?.querySelector('button').focus()};
       b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();const r=b.getBoundingClientRect(),n=UI.cols.indexOf(c);HD.menu(e.clientX||r.left,e.clientY||r.bottom,[{t:'Move left',f:()=>moveCol(n,n-1)},{t:'Move right',f:()=>moveCol(n,n+1)},{t:'Wider',f:()=>wider(n,1.3)},{t:'Narrower',f:()=>wider(n,1/1.3)},null,...toggles()],b)};
       if(narrow.matches)return;
       b.onpointerdown=e=>{if(e.button)return;dragged=false;const x=e.clientX;let to=-1;b.setPointerCapture(e.pointerId);const clear=()=>{for(const o of hd.children)o.classList.remove('over','after')};
         b.onpointermove=v=>{if(!dragged&&Math.abs(v.clientX-x)<6)return;dragged=true;clear();const k=[...hd.children].findLastIndex(o=>o.getBoundingClientRect().left<=v.clientX),o=hd.children[Math.max(0,k)],r=o.getBoundingClientRect(),after=v.clientX>r.left+r.width/2;to=Math.max(0,k)+(after?1:0);o.classList.add(after?'after':'over')};
         b.onpointerup=b.onpointercancel=v=>{b.onpointermove=b.onpointerup=b.onpointercancel=null;clear();if(dragged){setTimeout(()=>dragged=false);if(v.type==='pointerup'&&to>=0)moveCol(i,to>i?to-1:to)}}};
-      if(i<cols().length-1){const g=el('i',null,d);g.onpointerdown=e=>{if(e.button)return;e.preventDefault();e.stopPropagation();g.setPointerCapture(e.pointerId);const n=UI.cols[i+1],a=c[1],z=n[1],px=d.offsetWidth+d.nextSibling.offsetWidth,o=e.clientX;
-        g.onpointermove=v=>{const w=Math.max(.08*(a+z),Math.min(.92*(a+z),a+(v.clientX-o)/px*(a+z)));c[1]=w;n[1]=a+z-w;const t=hd.style.gridTemplateColumns=grid();L.each(r=>r.style.gridTemplateColumns=t)};g.onpointerup=g.onpointercancel=()=>{g.onpointermove=null;saveUI()}}}})};
+      if(i<cols().length-1){const g=el('i',null,d);g.onpointerdown=e=>{if(e.button)return;e.preventDefault();e.stopPropagation();g.setPointerCapture(e.pointerId);const n=UI.cols[i+1],o=e.clientX,em=parseFloat(getComputedStyle(hd).fontSize),wide=[...hd.children].map(x=>x.getBoundingClientRect().width),px=wide[i]+wide[i+1];
+        /* shares become the widths on screen, so that only these two columns change */
+        const flex=UI.cols.map((c,j)=>[c,wide[j]]).filter(([c])=>!SNUG[c[0]]),k=flex.reduce((s,[c])=>s+c[1],0)/flex.reduce((s,[,w])=>s+w,0);for(const[c,w]of flex)c[1]=w*k;const give=(c,w)=>SNUG[c[0]]?c[2]=w/em:c[1]=w*k;
+        g.onpointermove=v=>{const w=Math.max(.08*px,Math.min(.92*px,wide[i]+v.clientX-o));give(c,w);give(n,px-w);const t=hd.style.gridTemplateColumns=grid();L.each(r=>r.style.gridTemplateColumns=t)};g.onpointerup=g.onpointercancel=()=>{g.onpointermove=null;saveUI()}}}})};
   const paintRow=(e,r,i)=>{e.classList.toggle('sel',sel.has(r.n));e.setAttribute('aria-selected',sel.has(r.n));e.classList.toggle('now',r.s===cur);e.classList.toggle('bad',bad.has(r.s.i))};
   const L=HD.rows(body,rowH,(r,i)=>{const s=r.s,e=el('div',null,null,'tr'+(i%2?' odd':'')+(s.gone?' gone':''));e.style.gridTemplateColumns=grid();e.setAttribute('role','option');e.at=i;
     for(const[k]of cols()){const d=el('div',null,e);d.dataset.c=k;if(k==='r'||k==='h'){if(!s.gone)k==='r'?stars(s,d):heart(s,d);continue}const v=String(COLUMNS[k].of(r));if(k==='al'){d.className='ta';HD.cover(s.al,Math.min(34,rowH()-4),d);el('span',v,d,'cut').title=v}else{d.textContent=v;d.className='cut'+(COLUMNS[k].right?' r num':'');d.title=k==='t'&&s.gone?v+' (no longer in the library)':v}}
@@ -75,10 +96,10 @@ HD.panel('songs','Songs',(body,tools)=>{goodCols();const info=el('span','',tools
   L.sc.onkeydown=e=>{const n=HD.view.length,page=Math.max(1,Math.floor(L.sc.clientHeight/rowH())-1),to={ArrowDown:at+1,ArrowUp:at-1,PageDown:at+page,PageUp:at-page,Home:0,End:n-1}[e.key];if(!n||e.metaKey)return;
     if(e.altKey){if(!moveRow(e.key))return}else if(to!=null)pick(Math.max(0,Math.min(n-1,to)),e.shiftKey);else if(e.key==='Enter')playRows(at);else if(e.key.toLowerCase()==='a'&&e.ctrlKey){for(const r of HD.view)sel.add(r.n);marks()}
     else if(/^[0-5]$/.test(e.key)&&!e.ctrlKey&&sel.size)HD.rate(HD.selected().map(r=>r.s).filter(s=>!s.gone),+e.key);else if(e.key==='Delete'&&sel.size)dropRows(HD.selected());else if(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey){const r=(L.row(at)||L.sc).getBoundingClientRect();rowMenu(r.left+60,r.top+20)}else return;e.preventDefault();e.stopPropagation()};
-  const none=el('div',null,body,'none');let was;
+  const none=nothing(body);let was;
   const paint=()=>{const v=HD.view,q=HD.query,key=JSON.stringify([q.source,q.words,q.sort,Object.entries(q.pick).map(([k,x])=>[k,...x])]),same=key===was;was=key;
     if(!same){const here=new Set(v.map(r=>r.n));for(const n of sel)if(!here.has(n))sel.delete(n);anchor=at=v.findIndex(r=>sel.has(r.n))}
-    head();none.hidden=!!v.length;L.sc.hidden=!v.length;none.textContent=emptyText();L.set(v,same);info.textContent=many(v.length,'song')+' · '+long(sum(v.map(r=>r.s)));
+    head();hd.hidden=L.sc.hidden=!v.length;v.length?none.say():none.say(...emptyState());L.set(v,same);const some=v.some(r=>!r.s.gone);for(const b of off)b.disabled=!some;info.textContent=v.length?many(v.length,'song')+' · '+long(sum(v.map(r=>r.s))):'No songs';
     chips.replaceChildren();sourceChip(chips);for(const k in q.pick)for(const key of q.pick[k]){const b=el('button',FILTERS[k].name+': '+nameOf(k,key),chips,'chip');b.append(ic('x'));b.title='Remove this filter';b.onclick=()=>HD.setPick(k,key,true)}};
   songList={L,marks};return{paint}});
 /* what a playlist adds to the Songs panel */
@@ -89,7 +110,15 @@ function moveRow(key){const d={ArrowUp:-1,ArrowDown:1}[key];if(!d||!inList())ret
 function dropRows(rs){if(!inList()||!rs.length)return;const{name}=HD.query.source,old=HD.store.get('lists',[]).find(l=>l.name===name).songs;sel.clear();HD.removeFromList(name,rs.map(r=>r.n));HD.say('Removed '+what(rs.map(r=>r.s))+' from '+name+'.',()=>editList(name,l=>({...l,songs:old})))}
 const listItems=rs=>!inList()?[]:[...rs.length===1?[{t:'Move up',f:()=>moveRow('ArrowUp')},{t:'Move down',f:()=>moveRow('ArrowDown')}]:[],{t:'Remove from this playlist',f:()=>dropRows(rs)}];
 function sourceChip(par){const{kind,name}=HD.query.source;if(kind==='library')return;const b=el('button',({smart:'Smart list: ',rule:'Rules: '}[kind]||'Playlist: ')+name,par,'chip src');b.append(ic('x'));b.title='Back to all songs';b.onclick=()=>HD.setSource({kind:'library'})}
-const emptyText=()=>rows().length||HD.query.source.kind==='library'?'Nothing matches. Remove a filter or try fewer words.':HD.query.source.kind==='rule'?noMatch(HD.query.source.name):inList()?'This playlist is empty. Right-click songs to add them.':HD.query.source.name==='Favourites'?'Press the heart on a song to keep it here.':'Songs appear here after you play them.';
+/* icon, text and buttons for the Songs and Albums panels when nothing is left */
+const allSongs=['Show all songs',()=>HD.setSource({kind:'library'})];
+function emptyState(){const q=HD.query,{kind,name}=q.source,words=HD.fold(q.words)&&q.words.trim(),picks=Object.keys(q.pick).length;
+  if(rows().length){const t=words?'Nothing matches “'+words+'”'+(picks?' with these filters.':'.'):picks>1?'No song here matches all of these filters.':'No song here matches this filter.';
+    return['find',t,...words?[['Clear the search',()=>HD.setWords('')]]:[],...picks?[['Clear the filters',()=>{q.pick={};requery()}]]:[]]}
+  if(kind==='library')return['note','There are no songs here. Run build_player.py to read your music folder.'];
+  if(kind==='rule')return['rules',noMatch(name),['Edit the rules',()=>editRule(rules().find(r=>r.name===name))],allSongs];
+  if(kind==='list')return['note','This playlist is empty. Right-click songs to add them.',allSongs];
+  return{Favourites:['heart','Press the heart on a song to keep it here.',allSongs],'Never played':['note','You have played every song.',allSongs]}[name]||['note','Songs appear here after you play them.',allSongs]}
 
 /* ---- albums ---- */
 const byName=(p,q)=>compare(p.t,q.t)||compare(p.p,q.p),ALBUMSORTS={'A to Z':byName,'Newest first':(p,q)=>(q.y||0)-(p.y||0)||byName(p,q),'Oldest first':(p,q)=>(p.y||9999)-(q.y||9999)||byName(p,q),'Recently added':(p,q)=>(q.m||0)-(p.m||0)||byName(p,q)};
@@ -101,14 +130,14 @@ HD.panel('albums','Albums',(body,tools)=>{const info=el('span','',tools,'m info'
   L.sc.onkeydown=e=>{const i=document.activeElement?.at,to=i==null||e.altKey||e.ctrlKey?null:{ArrowLeft:i-1,ArrowRight:i+1,ArrowUp:i-across,ArrowDown:i+across}[e.key];if(to==null)return;e.preventDefault();e.stopPropagation();if(all[to])focus(to)};
   const flow=()=>{const W=L.sc.clientWidth-20;if(W<50)return;across=Math.max(1,Math.floor((W+12)/(+size.value+12)));w=(W-12*(across-1))/across;const rs=[];for(let i=0;i<all.length;i+=across)rs.push(Array.from({length:Math.min(across,all.length-i)},(_,k)=>i+k));L.set(rs,true)};
   new ResizeObserver(flow).observe(body);size.oninput=()=>{UI.tile=+size.value;saveUI();flow()};
-  const none=el('div',"No albums match. Remove a filter or try fewer words.",body,'none');
-  const paint=()=>{HD.view;const found=new Set();for(const{s}of rows())if(s.al&&passes(s,'al'))found.add(s.al);const by=groupCache['albums'+UI.albums]??=new Map([...HD.albums].sort(ALBUMSORTS[UI.albums]).map((a,i)=>[a,i]));all=[...found].sort((p,q)=>by.get(p)-by.get(q));info.textContent=many(all.length,'album');none.hidden=!!all.length;L.sc.hidden=!all.length;all.length?flow():L.set([])};
+  const none=nothing(body);
+  const paint=()=>{HD.view;const found=new Set();for(const{s}of rows())if(s.al&&passes(s,'al'))found.add(s.al);const by=groupCache['albums'+UI.albums]??=new Map([...HD.albums].sort(ALBUMSORTS[UI.albums]).map((a,i)=>[a,i]));all=[...found].sort((p,q)=>by.get(p)-by.get(q));info.textContent=all.length?many(all.length,'album'):'No albums';all.length?none.say():none.say(...emptyState());L.sc.hidden=!all.length;all.length?flow():L.set([])};
   return{paint}});
 
 /* ---- details ---- */
 let shownSong=null;HD.about=s=>{shownSong=s;HD.refresh('details')};
 HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tabIndex=0;
-  return{paint(){const s=shownSong;d.replaceChildren();if(!s){el('p','Click a song to see its details.',d,'m');return}const w=el('div',null,d,'w'),a=s.al;
+  return{paint(){const s=shownSong;d.replaceChildren();if(!s){nothing(d).say('details','Click a song to see its details.');return}const w=el('div',null,d,'w'),a=s.al;
     if(a?.c&&!a.noCover){const g=el('img',null,w,'big');g.alt='Cover of '+a.t;g.decoding='async';g.onerror=()=>{a.noCover=true;g.replaceWith(big(a))};g.src=enc(within(a,a.c))}else if(a)w.append(big(a));
     const t=el('div',null,w,'head');el('h3',s.t,t);if(s.gone){people(s.a,'a',t);el('p','This song is no longer in the library.',t,'m');return}
     el('button',a.t+(a.y?' ('+a.y+')':''),t,'nm').onclick=()=>HD.only('al',a.p);const r=el('div',null,t,'marks');stars(s,r);heart(s,r);
@@ -126,9 +155,9 @@ HD.panel('lists','Playlists',(body,tools)=>{action(tools,'right rules','rules','
   const open=o=>o.kind==='search'?HD.openSearch(o.l):HD.setSource({kind:o.kind,name:o.name});
   const menu=(o,x,y,b)=>{const ss=o.kind==='search'?null:songsIn(o).filter(s=>!s.gone),play=ss?.length?[{t:'Play',f:()=>HD.play(ss,0)},{t:'Play next',f:()=>HD.playNext(ss)},{t:'Add to the queue',f:()=>HD.addToQueue(ss)}]:[];
     HD.menu(x,y,[{t:'Open',f:()=>open(o)},...play,...o.kind==='list'?[null,{t:'Rename…',f:()=>renameList(o.name)},{t:'Export as .m3u8',f:()=>HD.save(o.name.replace(/[\\/:*?"<>|]/g,'_')+'.m3u8',HD.m3u8(o.name))},{t:'Delete',f:()=>deleteFrom('lists',o.name)}]:o.kind==='rule'?[null,{t:'Edit rules…',f:()=>editRule(rules().find(r=>r.name===o.name))},{t:'Delete',f:()=>deleteFrom('rules',o.name)}]:o.kind==='search'?[null,{t:'Delete',f:()=>deleteFrom('smart',o.name)}]:[]],b)};
-  const L=HD.rows(body,rowH,o=>{if(!o.kind)return el('div',o.name,null,'lh'+(o.note?' note':''));const src=HD.query.source,r=el('div',null,null,'li'+(src.kind===o.kind&&src.name===o.name?' on':'')),b=el('button',o.name,r,'cut');b.title=o.kind==='search'?'Saved search':o.name;if(o.n!=null)el('span',count(o.n),r,'m num');
+  const L=HD.rows(body,rowH,o=>{if(!o.kind)return el('div',o.name,null,'lh');if(o.kind==='new'){const r=el('div',null,null,'li m');r.append(ic('plus'));el('button',o.name,r,'cut');r.onclick=()=>newList([]);return r}const src=HD.query.source,r=el('div',null,null,'li'+(src.kind===o.kind&&src.name===o.name?' on':'')),b=el('button',o.name,r,'cut');b.title=o.kind==='search'?'Saved search':o.name;if(o.n!=null)el('span',count(o.n),r,'m num');
     r.onclick=e=>{open(o);if(e.detail===2){const ss=present();if(ss.length)HD.play(ss,0)}};r.oncontextmenu=e=>{e.preventDefault();const q=r.getBoundingClientRect();menu(o,e.clientX||q.left+20,e.clientY||q.bottom,b)};return r});
-  return{paint(){const ls=HD.store.get('lists',[]),ss=HD.store.get('smart',[]);L.set([{name:'Smart lists'},...Object.keys(SMART).map(name=>({kind:'smart',name})),{name:'Playlists'},...ls.length?ls.map(l=>({kind:'list',name:l.name,n:l.songs.length})):[{name:'None yet. Press +, or right-click a song.',note:true}],...rules().length?[{name:'From rules'},...rules().map(r=>({kind:'rule',name:r.name}))]:[],...ss.length?[{name:'Saved searches'},...ss.map(l=>({kind:'search',name:l.name,l}))]:[]],true)}}});
+  return{paint(){const ls=HD.store.get('lists',[]),ss=HD.store.get('smart',[]);L.set([{name:'Smart lists'},...Object.keys(SMART).map(name=>({kind:'smart',name})),{name:'Playlists'},...ls.length?ls.map(l=>({kind:'list',name:l.name,n:l.songs.length})):[{kind:'new',name:'New playlist…'}],...rules().length?[{name:'From rules'},...rules().map(r=>({kind:'rule',name:r.name}))]:[],...ss.length?[{name:'Saved searches'},...ss.map(l=>({kind:'search',name:l.name,l}))]:[]],true)}}});
 
 /* ---- the queue ---- */
 let qat=-1,queueList=null;
@@ -139,8 +168,8 @@ HD.panel('queue','Playing',(body,tools,title)=>{const more=action(tools,'right e
     r.onpointerdown=v=>{if(v.target.closest('button'))return;pick(i,true);dragRow(v,L.sc,L,i,moveQ)};r.ondblclick=v=>v.target.closest('button')||go(i);r.oncontextmenu=v=>{v.preventDefault();menu(i,v.clientX,v.clientY)};return r});
   L.sc.tabIndex=0;L.sc.setAttribute('aria-label','Queue');
   L.sc.onkeydown=e=>{const d={ArrowUp:-1,ArrowDown:1}[e.key];if(!queue.length||e.ctrlKey||e.metaKey)return;if(d)e.altKey?moveQ(qat,qat+d):pick(qat+d);else if(e.key==='Enter'&&queue[qat])go(qat);else if(e.key==='Delete'&&qat>=0)drop(qat);else if((e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)&&queue[qat]){const r=(L.row(qat)||L.sc).getBoundingClientRect();menu(qat,r.left+60,r.top+20)}else return;e.preventDefault();e.stopPropagation()};
-  const none=el('div','Double-click a song to play it. The rest of that list lines up here.',body,'none');
-  const paint=()=>{more.setAttribute('aria-pressed',endless);title.textContent=queue.length?'Playing '+count(pos+1)+' of '+count(queue.length):'Playing';none.hidden=!!queue.length;c.hidden=queue.length<2;L.sc.hidden=!queue.length;if(qat>=queue.length)qat=queue.length-1;L.set([...queue],true);if(pos!==was&&pos>=0)L.show(pos,true);was=pos};
+  const none=nothing(body);
+  const paint=()=>{more.setAttribute('aria-pressed',endless);title.textContent=queue.length?'Playing '+count(pos+1)+' of '+count(queue.length):'Playing';queue.length?none.say():none.say('queue','Nothing is playing. Double-click a song, and the rest of its list lines up here.',...HD.songs.length?[['Shuffle all songs',()=>{setMode('songs');HD.play(HD.songs,Math.floor(Math.random()*HD.songs.length))}]]:[]);c.hidden=queue.length<2;L.sc.hidden=!queue.length;if(qat>=queue.length)qat=queue.length-1;L.set([...queue],true);if(pos!==was&&pos>=0)L.show(pos,true);was=pos};
   queueList={L,paint};return{paint}});
 function panel(){HD.refresh('queue','lyrics')}
 function mark(){songList?.marks();queueList?.L.each((r,e)=>r.classList.toggle('bad',bad.has(e.s.i)))}
@@ -149,7 +178,7 @@ function mark(){songList?.marks();queueList?.L.each((r,e)=>r.classList.toggle('b
 let lines=[],lit=null,asked=false,lyricsOf=null,lyricsBox=null;
 HD.panel('lyrics','Lyrics',body=>{const b=lyricsBox=el('div',null,body);b.id='lyr';b.tabIndex=0;lyricsOf=null;
   const paint=()=>{if(cur&&cur===lyricsOf)return paintLine();lyricsOf=null;b.replaceChildren();b.scrollTop=0;lines=[];lit=null;const tell=t=>{el('p',t,b,'m')};
-    if(!cur)return tell('Play a song to see its lyrics.');if(!cur.ly)return tell('This song has no lyrics.');
+    const empty=t=>{nothing(b).say('mic',t)};if(!cur)return empty('Play a song to see its lyrics.');if(!cur.ly)return empty('This song has no lyrics.');
     if(!window.LYRICS){if(!asked){asked=true;const s=el('script');s.src='_Player/lyrics.js';s.onload=s.onerror=()=>{window.LYRICS??={};HD.refresh('lyrics')};document.head.append(s)}return tell('Loading lyrics…')}
     const t=window.LYRICS[cur.i];if(!t)return tell('The lyrics are missing. Run build_player.py again.');lyricsOf=cur;
     const stamp=/^\s*((?:\[\d+:\d+(?:[.:]\d+)?\]\s*)+)(.*)$/,timed=t.split(/\r?\n/).flatMap(x=>{const m=stamp.exec(x);return m?[...m[1].matchAll(/(\d+):(\d+(?:[.:]\d+)?)/g)].map(y=>({at:y[1]*60+ +y[2].replace(':','.'),t:m[2].trim()})):[]}).sort((p,q)=>p.at-q.at);

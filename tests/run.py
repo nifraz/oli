@@ -21,6 +21,7 @@ parser.add_argument("--browser", choices=["chrome", "edge"], help="only this one
 parser.add_argument("-k", default="")
 parser.add_argument("--jobs", type=int, default=2, help="how many at once")
 args = parser.parse_args()
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # a failure may hold any character
 browsers = [args.browser] if args.browser else ["chrome", "edge"]
 groups = args.groups or sorted(f.stem[5:] for f in HERE.glob("test_*.py"))
 

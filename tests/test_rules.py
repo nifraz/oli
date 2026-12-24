@@ -136,9 +136,9 @@ def test_unfinished_conditions_are_left_out(page):
 def test_rule_with_nothing_to_match(page):
     save(page, {"name": "Gone", "when": [{"f": "c", "op": "is", "v": "<b>M. S. Viswanathan</b>"}]}, {"name": "None", "when": [{"f": "plays", "op": "atleast", "v": 9}]})
     page.js("HD.setSource({kind:'rule',name:'Gone'})")
-    assert page.text(".pane[data-k=songs] .none") == ["<b>M. S. Viswanathan</b> is not in the library now, so no song matches."]
+    assert page.text(".pane[data-k=songs] .none p") == ["<b>M. S. Viswanathan</b> is not in the library now, so no song matches."]
     page.js("HD.setSource({kind:'rule',name:'None'})")
-    assert page.text(".pane[data-k=songs] .none") == ["No song matches these rules now."]
+    assert page.text(".pane[data-k=songs] .none p") == ["No song matches these rules now."]
 
 
 def test_a_rule_works_like_other_lists(page):

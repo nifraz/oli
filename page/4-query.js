@@ -44,6 +44,8 @@ function search(){const words=HD.fold(HD.query.words).split(' ').filter(Boolean)
 /* miss_ says why a song isn't shown: "" it is, "*" for the words or several filters, or the one filter that leaves it out. One look at each song serves the list and every count */
 function sift(){search();const picks=Object.entries(HD.query.pick);for(const{s}of rows()){let miss=found&&s.hit_!==found?'*':'';if(!miss)for(const[k,want]of picks)if(!keysOf(s,k).some(x=>want.has(x))){if(miss){miss='*';break}miss=k}s.miss_=miss}}
 const passes=(s,skip)=>s.miss_===''||s.miss_===skip;
+/* a picked value stays in its list, also when no song with it is left */
+const withPicked=(k,all)=>{const here=new Set(all.map(o=>o.key)),out=[...HD.query.pick[k]||[]].filter(key=>!here.has(key)).map(key=>({key,name:nameOf(k,key),n:0})).concat(all);out.all=all.all;return out};
 Object.defineProperty(HD,'view',{get:()=>seen??=(sift(),ordered().filter(r=>r.s.miss_===''))});
 /* values of one filter, counted with the other filters applied. "all" is how many songs that is together */
 HD.counts=k=>{HD.view;const m=new Map();let all=0;for(const{s}of rows())if(passes(s,k)&&++all)for(const key of keysOf(s,k))m.set(key,(m.get(key)||0)+1);const g=groups(k),rank=key=>g.get(key)?.rank??1e9;

@@ -139,7 +139,7 @@ def test_playlist_names(page):
 def test_empty_playlist_says_what_to_do(page):
     page.js("HD.addToList('Rain', [])")
     show(page, "Rain")
-    assert page.text(".pane[data-k=songs] .none") == ["This playlist is empty. Right-click songs to add them."]
+    assert page.text(".pane[data-k=songs] .none p") == ["This playlist is empty. Right-click songs to add them."]
 
 
 def test_same_song_twice(page):
@@ -219,7 +219,7 @@ def test_smart_lists(page):
     ids = [song(page, t) for t in ("Pulveli", "Meenamma", "Snehithane")]
     page.js(f"HD.store.change('plays', () => ({{ {ids[0]!r}: [5, {now - 50}], {ids[1]!r}: [9, {now - 90}], {ids[2]!r}: [1, {now}] }}))")
     page.js("HD.favourite(HD.songs.find(s => s.t === 'Pachai Nirame')); HD.ui.show('lists')")
-    assert names(page) == ["Favourites", "Recently added", "Recently played", "Most played", "Never played"]
+    assert names(page) == ["Favourites", "Recently added", "Recently played", "Most played", "Never played", "New playlist…"]
     want = {"Favourites": ["Pachai Nirame"], "Most played": ["Meenamma", "Pulveli", "Snehithane"], "Recently played": ["Snehithane", "Pulveli", "Meenamma"]}
     for name, titles in want.items():
         open_list(page, name)
@@ -232,7 +232,7 @@ def test_smart_lists(page):
 
 def test_favourites_list_follows_the_hearts(page):
     show(page, "Favourites", "smart")
-    assert page.text(".pane[data-k=songs] .none") == ["Press the heart on a song to keep it here."]
+    assert page.text(".pane[data-k=songs] .none p") == ["Press the heart on a song to keep it here."]
     page.js("HD.favourite(HD.songs[0])")
     assert len(cells(page)) == 1
 

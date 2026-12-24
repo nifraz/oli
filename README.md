@@ -10,7 +10,7 @@ no server, no account and nothing to install, and it works without the internet.
 
 - **Panels you arrange yourself.** Drag them, stack them, resize them, and keep several arrangements as tabs.
 - **Fast on a big library.** 14,000 songs open in about two seconds, and search and filters answer as you type.
-- **Filters that combine:** composer, singer, lyricist, decade, language, genre, quality, label, rating and folder.
+- **Filters that combine:** composer, singer, lyricist, decade, language, genre, quality, label, rating and folder. Each list can be searched, sorted by name or by number of songs, and made taller or shorter.
   Different spellings of one name, such as "S.P." and "S. P.", count as one.
 - **A song table** with the columns you choose, star ratings, favourites, and play counts.
 - **Playlists, a queue you can reorder, saved searches,** and export to `.m3u8`.

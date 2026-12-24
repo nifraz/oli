@@ -102,7 +102,7 @@ def test_search(page):
         got = titles(page)
         assert (got if isinstance(want, list) else len(got)) == want, words
         if not got:
-            assert page.text(".pane[data-k=songs] .none:not([hidden])") == ["Nothing matches. Remove a filter or try fewer words."]
+            assert page.text(".pane[data-k=songs] .none:not([hidden]) p") == [f"Nothing matches “{words}”."]
 
 
 def test_search_songs(page):

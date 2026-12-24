@@ -399,7 +399,7 @@ def test_search_albums(page):
     for words, want in [("a r rahman", ["Alai Payuthey"]), ("subrahman", ["Aasai"]), ("chithra", ["A #1; 100% (x)", "Aasai"]), ("sargam deva", [])]:
         page.set("#q", words)
         assert page.text(".al .t") == want, words
-    assert page.text(".pane[data-k=albums] .none:not([hidden])") == ["No albums match. Remove a filter or try fewer words."]
+    assert page.text(".pane[data-k=albums] .none:not([hidden]) p") == ["Nothing matches “sargam deva”."]
 
 
 def test_selection_belongs_to_one_list(page):

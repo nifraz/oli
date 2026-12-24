@@ -37,7 +37,7 @@ function chain(){snd.pre.disconnect();for(const b of snd.bands)b.disconnect();co
 HD.setEq=change=>{if(change.bands&&!levels(change.bands))return;const n=eq.bands.length;eq={...eq,...change};eq.bands=limited(eq.bands);HD.store.put('eq',eq);if(snd.on)eq.bands.length===n?gains():chain()};
 
 const HEADPHONES=/\b(kz|moondrop|sony|skullcandy|sennheiser|akg|audio-technica|beyerdynamic|bose|jbl|shure|hifiman|airpods|buds|iem|(head|ear)phones?)\b/i;
-const toolsNote=body=>{const d=el('div',null,body,'none');el('p','This needs access to your music folder. The page only reads it. After the browser restarts, it asks again the first time you press play.',d);el('button','Turn on the sound tools',d,'btn go').onclick=snd.ask;return d};
+const toolsNote=body=>{const d=el('div',null,body,'none');d.append(ic('vol'));el('p','This needs access to your music folder. The page only reads it. After the browser restarts, it asks again the first time you press play.',d);el('button','Turn on the sound tools',d,'btn go').onclick=snd.ask;return d};
 HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('button','',tools,'btn right'),box=el('div',null,body);box.id='eq';
   const row=el('div',null,box,'row'),pick=el('select',null,row);pick.setAttribute('aria-label','Preset');const save=el('button','Save as…',row,'btn save'),del=el('button','Delete',row,'btn del'),info=el('div','',box,'m s'),bands=el('div',null,box);bands.id='bands';
   const own=()=>HD.store.get('presets',[]),theirs=window.INFO?.presets||{};

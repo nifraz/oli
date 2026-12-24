@@ -98,10 +98,10 @@ def test_old_plays(page):
 
 def test_empty(page):
     page.js("HD.ui.show('stats')")
-    assert page.text(f"{PANEL} .none") == ["Your listening shows up here as you play songs."]
+    assert page.text(f"{PANEL} .none p") == ["Your listening shows up here as you play songs."]
     keep(page, [[local(page, 100, 12), songs(page)["Pulveli"], 200]])
     page.set(f"{PANEL} select", "7")
-    assert page.text(f"{PANEL} .none") == ["Nothing was played in this time."]
+    assert page.text(f"{PANEL} .none p") == ["Nothing was played in this time."]
 
 
 def test_panel(page):

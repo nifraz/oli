@@ -32,7 +32,8 @@ const goodLayout=l=>!!l&&typeof l.name==='string'&&some(l.cols,c=>!!c&&share(c.w
 const goodUI=u=>!!u&&typeof u==='object'&&some(u.layouts,goodLayout);
 const strings=(x,start)=>some(x,k=>typeof k==='string')?[...new Set(x)]:start;
 let UI;function readUI(){const u=HD.store.get('ui'),ok=goodUI(u);UI={cur:0,layouts:standard(),facets:['c','dec'],cols:[['al',22],['t',25],['a',24],['c',16],['y',6],['d',6],['r',10],['h',4]],sort:['al',1],tile:130};
-  if(ok){UI.layouts=u.layouts;UI.cur=u.cur;UI.facets=strings(u.facets,UI.facets);if(some(u.cols,c=>some(c,()=>true)&&typeof c[0]==='string'&&share(c[1])))UI.cols=u.cols;if(some(u.sort,()=>true)&&typeof u.sort[0]==='string')UI.sort=[u.sort[0],u.sort[1]<0?-1:1];if(share(u.tile))UI.tile=u.tile;UI.albums=u.albums}}
+  if(ok){UI.layouts=u.layouts;UI.cur=u.cur;UI.facets=strings(u.facets,UI.facets);if(some(u.cols,c=>some(c,()=>true)&&typeof c[0]==='string'&&share(c[1])))UI.cols=u.cols;if(some(u.sort,()=>true)&&typeof u.sort[0]==='string')UI.sort=[u.sort[0],u.sort[1]<0?-1:1];if(share(u.tile))UI.tile=u.tile;UI.albums=u.albums}
+  for(const k of['tall','by'])UI[k]=ok&&u[k]&&typeof u[k]==='object'?u[k]:{}}
 readUI();
 let uiTimer;const flushUI=()=>{if(!uiTimer)return;clearTimeout(uiTimer);uiTimer=null;HD.store.put('ui',UI)},saveUI=()=>{clearTimeout(uiTimer);uiTimer=setTimeout(flushUI,150)};addEventListener('pagehide',flushUI);
 
@@ -81,12 +82,12 @@ function dragPane(h,k){h.onpointerdown=e=>{if(e.button||narrow.matches||e.target
         const r=document.elementFromPoint(v.clientX,v.clientY)?.closest('.pane');to=r&&r.dataset.k!==k?[r.dataset.k,sideOf(v,r)]:null;zone(to&&r,to?.[1])};
     const end=ok=>{h.onpointermove=h.onpointerup=h.onpointercancel=null;removeEventListener('keydown',esc,true);zone(null);document.body.classList.remove('moving');if(ok&&to)HD.ui.place(k,...to)},esc=v=>{if(v.key==='Escape')end(false)};
     addEventListener('keydown',esc,true);h.onpointermove=move;h.onpointerup=()=>end(true);h.onpointercancel=()=>end(false)}}
-/* the gap between two panels or columns */
-function gap(dir,a,b,f,before,after){const s=el('div',null,null,'s'+dir),x=dir==='x';s.tabIndex=0;s.setAttribute('role','separator');s.setAttribute('aria-label','Resize');s.setAttribute('aria-orientation',x?'vertical':'horizontal');
+/* the gap between two panels or columns. ready() runs before a move, to say how large everything is now */
+function gap(dir,a,b,f,before,after,ready=()=>{}){const s=el('div',null,null,'s'+dir),x=dir==='x';s.tabIndex=0;s.setAttribute('role','separator');s.setAttribute('aria-label','Resize');s.setAttribute('aria-orientation',x?'vertical':'horizontal');
   const now=()=>s.setAttribute('aria-valuenow',Math.round(a[f]/(a[f]+b[f])*100)),size=()=>{const k=x?'offsetWidth':'offsetHeight';return before[k]+after[k]};now();
   const go=(d,start,sum,px)=>{const n=Math.max(.06*sum,Math.min(.94*sum,start+d/px*sum));a[f]=n;b[f]=sum-n;before.style.flexGrow=n;after.style.flexGrow=sum-n;now();saveUI()};
-  s.onpointerdown=e=>{if(e.button)return;e.preventDefault();s.setPointerCapture(e.pointerId);s.classList.add('drag');const from=x?e.clientX:e.clientY,start=a[f],sum=a[f]+b[f],px=size();s.onpointermove=v=>go((x?v.clientX:v.clientY)-from,start,sum,px);s.onpointerup=s.onpointercancel=()=>{s.onpointermove=null;s.classList.remove('drag')}};
-  s.onkeydown=e=>{const d=(x?{ArrowLeft:-20,ArrowRight:20}:{ArrowUp:-20,ArrowDown:20})[e.key];if(d&&!e.altKey&&!e.ctrlKey){e.preventDefault();e.stopPropagation();go(d,a[f],a[f]+b[f],size())}};return s}
+  s.onpointerdown=e=>{if(e.button)return;e.preventDefault();ready();s.setPointerCapture(e.pointerId);s.classList.add('drag');const from=x?e.clientX:e.clientY,start=a[f],sum=a[f]+b[f],px=size();s.onpointermove=v=>go((x?v.clientX:v.clientY)-from,start,sum,px);s.onpointerup=s.onpointercancel=()=>{s.onpointermove=null;s.classList.remove('drag')}};
+  s.onkeydown=e=>{const d=(x?{ArrowLeft:-20,ArrowRight:20}:{ArrowUp:-20,ArrowDown:20})[e.key];if(d&&!e.altKey&&!e.ctrlKey){e.preventDefault();e.stopPropagation();ready();go(d,a[f],a[f]+b[f],size())}};return s}
 /* a panel that is taken off the page forgets how far it was scrolled */
 const scrolled=f=>{for(const k in P){const r=P[k].root;if(r?.isConnected)for(const e of r.querySelectorAll('.vs,#det,#lyr,#stats,#eq'))f(e)}};
 function layout(save=true){const w=$('ws'),one=$('one'),ks=keys(lay());scrolled(e=>e.y_=e.scrollTop);w.replaceChildren();one.hidden=!narrow.matches;if(narrow.matches){if(!ks.includes(single))single=ks.includes('songs')?'songs':ks[0];one.replaceChildren(...ks.map(k=>{const b=el('button',P[k].title);b.setAttribute('aria-pressed',k===single);b.onclick=()=>HD.ui.show(k);return b}));const r=made(single).root;r.style.flexGrow=1;w.append(r)}
