@@ -302,3 +302,18 @@ def test_less_motion(page, less):
     page.js("HD.openYear(2026);1")
     page.press("ArrowRight")
     assert page.js("getComputedStyle(document.querySelector('#year .page>*')).animationName") == ("none" if less else "turn")
+
+
+def test_label_does_not_cover_the_bar(page):
+    show(page, "Month by month")
+    assert page.js("document.querySelector('#year .tip').getBoundingClientRect().bottom<=Math.min(...[...document.querySelectorAll('#year .hour i')].map(b=>b.getBoundingClientRect().top))")
+
+
+def test_count_stays_in_place(page):
+    page.js("HD.openYear(2026);1")
+    left = "Math.round(document.querySelector('#year .count').getBoundingClientRect().left)"
+    places = [page.js(left)]
+    while page.js("!document.querySelector('#year .onward').hidden"):
+        page.press("ArrowRight")
+        places.append(page.js(left))
+    assert max(places) - min(places) <= 1
