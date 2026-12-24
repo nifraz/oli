@@ -48,3 +48,9 @@ def at_home(open_page, tmp_path):
 
 def clock(page, now):
     page.js(f"HD.now=()=>new Date({now.year},{now.month - 1},{now.day},{now.hour},{now.minute});1")
+
+
+def pretend(page):
+    """The made-up songs have no files: let them seem to play. "said" collects the messages."""
+    page.js("for(const a of HD.players){a.play=()=>Promise.resolve();a.onerror=null}window.said=[];const say=HD.say;HD.say=(...x)=>{said.push(x[0]);say(...x)};1")
+    return page

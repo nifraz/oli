@@ -15,7 +15,7 @@ function arrange(now,past=[now]){if(!shuffle)queue=[...base];
   pos=queue.indexOf(now)}
 /* a paused song goes on where it was, if the list it was clicked in is part of what is playing */
 const resumes=ss=>{const a=A[live];if(broken(a)||a.ended)return false;const has=new Set(base.map(e=>e.s));return ss.every(s=>s.gone||has.has(s))};
-HD.play=(ss,i)=>{way=1;const now=ss[i];if(!now||now.gone)return;base=ss.filter(s=>!s.gone).map(s=>({s}));arrange(base[ss.slice(0,i).filter(s=>!s.gone).length]);failed=0;load(pos,true)};
+HD.play=(ss,i)=>{way=1;const now=ss[i];if(!now||now.gone)return;sendHome();base=ss.filter(s=>!s.gone).map(s=>({s}));arrange(base[ss.slice(0,i).filter(s=>!s.gone).length]);failed=0;load(pos,true)};
 function setMode(m){shuffle=m;const t={'':'Shuffle: off',songs:'Shuffle: songs',albums:'Shuffle: albums'}[m];put($('shuf'),'shuf',t).setAttribute('aria-pressed',!!m);if(m==='albums')el('sup','A',$('shuf'));return t}
 HD.setShuffle=m=>{setMode(m);if(pos>=0)arrange(queue[pos],queue.slice(0,pos+1));changed()};
 HD.setRepeat=m=>{repeat=m;const t={'':'Repeat: off',all:'Repeat: all',one:'Repeat: this song'}[m];put($('rep'),'rep',t).setAttribute('aria-pressed',!!m);if(m==='one')el('sup','1',$('rep'));changed()};
@@ -30,7 +30,7 @@ const usable=(n,k)=>{while(queue[n]?.s.gone)n+=k;return queue[n]?n:-1};
 const follows=()=>{const n=usable(pos+1,1);return n>=0||repeat!=='all'||shuffle?n:usable(0,1)};
 let way=1;
 HD.step=(k,auto)=>{if(!queue.length)return;const a=A[live];if(k<0&&!auto&&a.currentTime>4){a.currentTime=0;return}
-  if(k>0&&follows()<0)topUp();way=k;let n=usable(pos+k,k);if(n<0&&k<0){way=1;n=repeat==='all'?usable(queue.length-1,-1):usable(0,1)}
+  if(k>0)skipped(auto);if(k>0&&follows()<0)topUp();way=k;let n=usable(pos+k,k);if(n<0&&k<0){way=1;n=repeat==='all'?usable(queue.length-1,-1):usable(0,1)}
   if(n<0&&repeat==='all'){if(shuffle){const e=base[Math.floor(Math.random()*base.length)];arrange(shuffle==='albums'?base.find(x=>x.s.al===e.s.al):e);if(shuffle==='songs')pos=0;n=usable(shuffle==='albums'?0:pos,1)}else n=usable(0,1)}
   if(n<0){if(auto){want=false;paintState()}return}load(n,auto||want)};
 HD.toggle=()=>{clearTimeout(skipTimer);const a=A[live];if(!cur){playChosen();return}failed=0;
@@ -81,10 +81,10 @@ function crossfade(a){if(!fadeFor||fading||!want||repeat==='one'||sleepAt==='end
   fading={at:performance.now(),ms:Math.max(100,(a.duration-a.currentTime)*1000)};load(n,true,0,true);fading.timer=setInterval(volume,50)}
 
 /* saved so that the page can carry on after it is reopened */
-let saveTimer;const saveQueue=()=>{clearTimeout(saveTimer);saveTimer=null;try{const at=new Map(base.map((e,i)=>[e,i]));HD.store.change('queue',()=>({ids:queue.map(e=>e.s.i),names:queue.length>1000?null:queue.map(e=>e.s.t),base:queue.map(e=>at.get(e)),shuffle,repeat}))}catch(e){}};
+let saveTimer;const saveQueue=()=>{clearTimeout(saveTimer);saveTimer=null;try{const at=new Map(base.map((e,i)=>[e,i]));HD.store.change('queue',()=>({ids:queue.map(e=>e.s.i),names:queue.length>1000?null:queue.map(e=>e.s.t),base:queue.map(e=>at.get(e)),shuffle,repeat,...queue.some(e=>e.why)?{why:queue.map((_,i)=>whyOf(i))}:{},...dj?{dj:[dj.key,dj.memory,dj.start]}:{}}))}catch(e){}};
 const savePlace=()=>{if(!cur)return;const a=A[live];savedAt=a.readyState?a.currentTime:a.at||0;try{HD.store.change('place',()=>({pos,t:savedAt}))}catch(e){}};
 function changed(){if(!ready)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveQueue,200);savePlace();joinNext();panel();mark()}
 addEventListener('pagehide',()=>{if(saveTimer)saveQueue();savePlace()});
 let ready=false;function resume(){const q=HD.store.get('queue'),place=HD.store.get('place');setMode(q?.shuffle||'');HD.setRepeat(q?.repeat||'');ready=true;if(!q?.ids?.length)return;
-  queue=q.ids.map((i,n)=>({s:HD.byId.get(i)||{i,t:q.names?.[n]||'Song no longer in the library',a:[],gone:true}}));base=[];queue.forEach((e,n)=>base[q.base?.[n]??n]=e);base=base.filter(Boolean);
+  queue=q.ids.map((i,n)=>({s:HD.byId.get(i)||{i,t:q.names?.[n]||'Song no longer in the library',a:[],gone:true}}));base=[];queue.forEach((e,n)=>base[q.base?.[n]??n]=e);base=base.filter(Boolean);if(q.why)queue.forEach((e,n)=>q.why[n]&&Object.assign(e,because({why:q.why[n]},queue[n-1]?.s)));if(DJS[q.dj?.[0]]){callIn(q.dj[0],q.dj[1]||{});dj.start=q.dj[2]}
   if(place&&queue[place.pos]){load(place.pos,false,place.t);$('seek').value=0}else load(0,false)}

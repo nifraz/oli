@@ -44,9 +44,9 @@ HD.like=(song,count,out=queue.map(e=>e.s))=>{if(!song.al)return[];const ids=new 
   for(const[,s]of HD.songs.filter(s=>s!==song&&!ids.has(s.i)&&!(s.d<100)&&!LEFTOUT.test(s.t)&&!LEFTOUT.test(s.al.t)).map(s=>[HD.likeness(song,s)+Math.random()*4,s]).sort((p,q)=>q[0]-p[0])){const t=HD.fold(s.t);if(titles.has(t))continue;titles.add(t);best.push(s);if(best.length>=3*count)break}
   return mixed(best).slice(0,count)};
 HD.startMix=song=>{const more=HD.like(song,30,[]);if(!more.length)return HD.say('No similar songs were found.');
-  if(song===cur&&!broken(A[live])){const e=queue[pos];base=[e,...more.map(s=>({s}))];queue=[...base];pos=0;changed();if(!sounding())HD.toggle()}else{setMode('');HD.play([song,...more],0)}HD.say('A mix of songs like '+song.t+'.')};
+  lineUp([song,...more].map(s=>({s})));HD.say('A mix of songs like '+song.t+'.')};
 /* the endless queue: ten more when fewer than four are left */
-let endless=setting('endless',false);const topUp=()=>{if(!endless||repeat||!cur||queue.length-pos>4)return;const ss=HD.like(cur,10);if(ss.length)HD.addToQueue(ss)};
+let endless=setting('endless',false);const topUp=()=>{if(repeat||!cur||queue.length-pos>4)return;if(dj){fillUp();if(dj)return}if(!endless)return;const ss=HD.like(cur,10);if(ss.length)HD.addToQueue(ss)};
 HD.endless=on=>{endless=on;setSetting('endless',on);if(want)topUp();panel()};/* finding them takes a moment, so the song starts first */
 let topUpSoon;HD.on('song',()=>{clearTimeout(topUpSoon);topUpSoon=setTimeout(()=>{if(want)topUp()},400)});
 

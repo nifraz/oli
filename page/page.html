@@ -49,6 +49,11 @@
 <p class="m">Click a key, then press the one you want. Escape keeps the old one.</p><dl id="keylist"></dl><footer><button class="btn reset">Reset all</button></footer></dialog>
 <dialog id="year" class="sheet" aria-labelledby="yeart"><header><h2 id="yeart"></h2><select class="years" aria-label="Year"></select><button class="ic shut"></button></header>
 <div class="page" tabindex="-1" aria-live="polite"></div><footer><button class="btn prior">Back</button><span class="m count"></span><button class="btn onward">Next</button></footer></dialog>
+<dialog id="journey" class="sheet" aria-labelledby="journeyt"><header><h2 id="journeyt">A journey</h2><button class="ic shut"></button></header>
+<div class="ends_"><span class="m">From</span><div class="from"></div><label class="m" for="jto">To</label><input id="jto" class="to" type="search" placeholder="A song, film or singer"><span class="m">Songs</span><select class="many" aria-label="How many songs"><option>10</option><option selected>20</option><option>30</option></select></div>
+<div class="found" role="status"></div><p class="m hint">Choose where it starts and where it ends. Each song on the way fits the one before it.</p><ol class="steps"></ol><footer><button class="btn go">Play</button><button class="btn other">Another way</button><button class="btn keep">Keep as playlist</button></footer></dialog>
+<dialog id="djs" class="sheet" aria-labelledby="djst"><header><h2 id="djst">Pick a DJ</h2><button class="ic shut"></button></header>
+<p class="m">A DJ lines up songs with one idea, and says why. Skip three in a row and it tries something else.</p><div class="picks"></div></dialog>
 <dialog id="rule" class="sheet" aria-labelledby="rulet"><header><h2 id="rulet"></h2><button class="ic shut"></button></header>
 <form><label>Name<input type="text" class="name" maxlength="100"></label>
 <label class="row">Songs that match <select class="all"><option value="all">all</option><option value="any">any</option></select> of these</label>
