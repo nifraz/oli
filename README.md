@@ -8,6 +8,9 @@ no server, no account and nothing to install, and it works without the internet.
 
 ## What it does
 
+- **Home** brings back what you forgot: films released on this day, albums you like and haven't played for a long time, and
+  albums you never played.
+- **Your year:** a look back at what you played, page by page, with a quiz.
 - **Panels you arrange yourself.** Drag them, stack them, resize them, and keep several arrangements as tabs.
 - **Fast on a big library.** 14,000 songs open in about two seconds, and search and filters answer as you type.
 - **Filters that combine:** composer, singer, lyricist, decade, language, genre, quality, label, rating and folder.
