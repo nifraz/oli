@@ -150,7 +150,7 @@ function mark(){songList?.marks();queueList?.L.each((r,e)=>r.classList.toggle('b
 
 /* ---- lyrics ---- a big file, so it is loaded the first time it is asked for */
 let lines=[],lit=null,lyricsOf=null,lyricsBox=null,lyricsAll=[];
-HD.panel('lyrics','Lyrics',(body,tools)=>{const pick=letterChoice(tools),clock=action(tools,'right clock','clock','Time the lines',()=>clockMenu(clock));action(tools,'sing','mic','Sing along (K)',()=>HD.sing());pick.classList.add('letters');
+HD.panel('lyrics','Lyrics',(body,tools)=>{const pick=letterChoice(tools),clock=(action(tools,'right sing','mic','Sing along (K)',()=>HD.sing()),action(tools,'clock','clock','Time the lines',()=>clockMenu(clock)));pick.classList.add('letters');
   const b=lyricsBox=el('div',null,body);b.id='lyr';b.tabIndex=0;lyricsOf=null;
   const paint=()=>{pick.paint();clock.hidden=!cur?.ly||!window.LYRICS?.[cur.i]||!!timing;if(cur&&cur===lyricsOf)return paintLine();lyricsOf=null;b.replaceChildren();b.scrollTop=0;lines=lyricsAll=[];lit=null;const tell=t=>{el('p',t,b,'m')};
     if(!cur)return tell('Play a song to see its lyrics.');if(!cur.ly)return tell('This song has no lyrics.');
