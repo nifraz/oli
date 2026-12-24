@@ -219,7 +219,7 @@ def test_smart_lists(page):
     ids = [song(page, t) for t in ("Pulveli", "Meenamma", "Snehithane")]
     page.js(f"HD.store.change('plays', () => ({{ {ids[0]!r}: [5, {now - 50}], {ids[1]!r}: [9, {now - 90}], {ids[2]!r}: [1, {now}] }}))")
     page.js("HD.favourite(HD.songs.find(s => s.t === 'Pachai Nirame')); HD.ui.show('lists')")
-    assert names(page) == ["Favourites", "Recently added", "Recently played", "Most played", "Never played"]
+    assert names(page) == ["Favourites", "Recently added", "Recently played", "Most played", "Never played", "With bookmarks or notes"]
     want = {"Favourites": ["Pachai Nirame"], "Most played": ["Meenamma", "Pulveli", "Snehithane"], "Recently played": ["Snehithane", "Pulveli", "Meenamma"]}
     for name, titles in want.items():
         open_list(page, name)
@@ -392,7 +392,8 @@ def test_prototype_is_carried_over_once(library, open_page):
 def fill(page):
     page.js(f"for (const [k, v] of Object.entries({json.dumps(OLD)})) HD.store.change(k, () => v); HD.rate([HD.songs[0]], 4);"
             f"HD.store.change('rules', () => [{json.dumps(RULE)}]); HD.store.change('presets', () => [{{name: 'P', bands: Array(10).fill(1)}}]);"
-            "HD.store.change('log', () => [[100, 'a', 60]]); HD.ui.rename(1, 'Films')")
+            "HD.store.change('log', () => [[100, 'a', 60]]); HD.store.change('timed', () => ({a: {n: 9, at: [null, 2.5]}}));"
+            "HD.store.change('marks', () => ({a: [[null, 'Note'], [72, '']]})); HD.ui.rename(1, 'Films')")
 
 
 def test_round_trip(page):
