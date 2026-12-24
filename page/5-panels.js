@@ -63,7 +63,7 @@ HD.ui={
   show(k){if(!P[k])return;single=k;if(!inLayout(k)){if(spot(k))pull(k);const c=lay().cols,l=c[c.length-1];l.p.push({k,h:mean(l.p,'h')})}else if(!narrow.matches)return;layout()},
   hide(k){if(!inLayout(k))return;if(keys(lay()).length===1)return HD.say('The last panel has to stay.');pull(k);if(single===k)single=null;layout()},
   toggle(k){if(!HD.ui.shown(k))HD.ui.show(k);else if(narrow.matches){single=null;layout(false)}else HD.ui.hide(k)},
-  use(i){if(!UI.layouts[i])return;guest=null;UI.cur=i;single=null;tabs();layout()},
+  use(i){if(!UI.layouts[i])return;guest=null;UI.cur=i;single=null;tabs();layout();flushUI()},
   add(name){UI.layouts.push({name,cols:structuredClone(lay().cols)});HD.ui.use(UI.layouts.length-1)},
   rename(i,name){UI.layouts[i].name=name;tabs();saveUI()},
   remove(i){const l=UI.layouts;if(!l[i])return;if(l.filter(visible).length<2)return HD.say('One layout has to stay.');const old=structuredClone(l),was=UI.cur;l.splice(i,1);if(UI.cur>i||UI.cur>=l.length)UI.cur--;tabs();layout();HD.say('Deleted the layout '+old[i].name+'.',()=>{UI.layouts=old;HD.ui.use(was)})},
