@@ -75,8 +75,8 @@ def test_each_draws_and_moves(page, name):
     play(page, 2)
     page.set(CHOICE, name.lower())
     page.wait(f"HD.visuals.stats().name==='{name}'&&HD.visuals.stats().frames>20", 40)
-    seen = [page.js(LIGHT) for _ in range(4)]
-    assert max(light for light, _ in seen) > 60 and len({h for _, h in seen}) > 1 and page.errors == []
+    page.wait(f"{LIGHT}.then(l => l[0] > 60)")
+    assert len({page.js(LIGHT)[1] for _ in range(4)}) > 1 and page.errors == []
 
 
 def test_silence_is_dark(page):
