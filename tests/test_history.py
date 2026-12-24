@@ -145,3 +145,9 @@ def test_finds_the_log(tmp_path, monkeypatch):
     assert history.find_log() is None
     file = log(store / "ActivityLog.dat")
     assert history.find_log() == file
+
+
+def test_version_of_a_song():
+    albums = [album("Anbe Sivam", "Anbe Sivam", ("o", "Ela Machi Machi", "Kamal"), ("r", "Ela Machi Machi (Reprise)", "Kamal"))]
+    assert found(albums, "Kamal", "Ela Machi Machi (Reprise)", "C:\\Anbe Sivam\\x.flac") == "r"
+    assert found(albums, "Kamal", "Ela Machi Machi", "C:\\Anbe Sivam\\x.flac") == "o"

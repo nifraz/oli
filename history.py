@@ -10,6 +10,7 @@ import struct
 import time
 import unicodedata
 from datetime import datetime, timedelta
+from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 
 from scan import write
@@ -17,6 +18,7 @@ from scan import write
 ORIGIN = datetime(1, 1, 1)
 UNIX = 62135596800  # seconds from the year 1 to 1970
 OLDEST = 946684800  # the year 2000
+NOT_PLAIN = re.compile("[^A-Za-z0-9]+")
 ALIKE = ("zh", "l"), ("th", "t"), ("dh", "d"), ("sh", "s"), ("ck", "k"), ("w", "v")
 
 
@@ -101,7 +103,7 @@ def match(plays, albums, root):
             files.setdefault(f"{album['p']}/{song['f']}".lower(), song["i"])
             if not album["p"].startswith("_"):
                 titles.setdefault(loose(song["t"]), []).append(
-                    (song["i"], loose(album.get("t", "")), {_plain(a) for a in song.get("a", ())}))
+                    (song["i"], loose(album.get("t", "")), {_plain(a) for a in song.get("a", ())}, _plain(song["t"])))
     for at, who, title, path in sorted(plays):
         place = path.replace("\\", "/").lower()
         song = files.get(place[len(top):]) if place.startswith(top) else None
@@ -111,7 +113,7 @@ def match(plays, albums, root):
             of_film = [s for s in alike if film and s[1] == film]
             by_singer = [s for s in alike if s[2] & singers]
             best = [s for s in of_film if s in by_singer] or of_film or by_singer
-            song = best[0][0] if best else None
+            song = next((s[0] for s in best if s[3] == _plain(title)), best[0][0] if best else None)  # such as "(Reprise)"
         if song:
             songs.setdefault(song, []).append(at)
         else:
@@ -125,12 +127,16 @@ def _film(path):
     return loose(folder).removeprefix("=") and loose(folder)
 
 
+@lru_cache(None)
 def _plain(text):
     """Lower case, no accents, only letters and digits. Tamil vowel signs are marks too, so only Latin accents go."""
+    if text.isascii():
+        return NOT_PLAIN.sub("", text).lower()
     text = re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFD", text))
     return "".join(c for c in unicodedata.normalize("NFC", text).lower() if unicodedata.category(c)[0] in "LMN")
 
 
+@lru_cache(None)
 def loose(text):
     """The same for spellings such as "Aaytha" and "Aayutha": without vowels, doubled letters and an h."""
     plain = _plain(re.sub(r"[(\[].*?[)\]]", "", text))
