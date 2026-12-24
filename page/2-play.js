@@ -1,6 +1,6 @@
 /* ---- the queue ----
    queue holds {s: song} in playing order, so the same song can be in it twice. base remembers the order without shuffle. */
-const A=[new Audio(),new Audio()],bad=new Set(),listeners={song:[],state:[],played:[],layout:[],tools:[]};
+const A=[new Audio(),new Audio()],bad=new Set(),listeners={song:[],state:[],played:[],layout:[],tools:[],eq:[]};
 let live=0,queue=[],base=[],pos=-1,shuffle='',repeat='',want=false,failed=0,skipTimer,startedAt=0,heard=0,last=0,counted=false;
 HD.on=(k,f)=>listeners[k].push(f);const tell=(k,s)=>listeners[k].forEach(f=>f(s));
 HD.players=A;Object.defineProperty(HD,'audio',{get:()=>A[live]});HD.state={get queue(){return queue.map(e=>e.s)},get pos(){return pos},get shuffle(){return shuffle},get repeat(){return repeat}};

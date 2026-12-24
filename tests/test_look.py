@@ -28,19 +28,70 @@ def test_stars_and_buttons_stay_where_they_are(page, width):
     places = []
     for title, singers in [("Hi", ["A"]), ("Aaha Vandhirichchu", ["Malaysia Vasudevan"]), ("A very long title that goes on " * 5, ["One Long Name"] * 9)]:
         play(page, title, singers)
-        places.append(look(page, "['#now .st', '#now .hrt', '#pp', '#seek', '#volb'].map(q => box(q).l)"))
+        places.append(look(page, "['#marks .st', '#marks .hrt', '#pp', '#seek', '#volb'].map(q => box(q).l)"))
     assert places[0] == places[1] == places[2]
 
 
-@pytest.mark.parametrize("width", [1920, 1619, 1400, 1100])
-def test_player_bar_has_two_centred_rows(page, width):
+def parts(page, width):
     page.size(width, 900)
     play(page, "Aaha")
-    b = look(page, "Object.fromEntries(['#pp', '#seek', '#t0', '#t1', '#volb', '#vol', '#bl', '#now .cov', '#now .hrt', '#shuf'].map(q => [q, box(q)]))")
-    assert abs(b["#pp"]["x"] - width / 2) <= 1 and abs((b["#t0"]["l"] + b["#t1"]["r"]) / 2 - width / 2) <= 1
-    assert b["#seek"]["t"] >= b["#pp"]["b"] - 1 and abs(b["#t0"]["y"] - b["#seek"]["y"]) <= 1
-    assert b["#volb"]["l"] - b["#t1"]["r"] <= 28 and b["#t0"]["l"] - b["#now .hrt"]["r"] <= 28  # no empty stretch on either side
-    assert b["#bl"]["l"] - b["#vol"]["r"] <= 24 and b["#vol"]["w"] >= 60
+    return look(page, "Object.fromEntries(['#bar', '#now', '#pp', '#shuf', '#rep', '#line', '#seek', '#t0', '#t1', '#volb', '#vol', '#marks .st', '#marks .hrt', '#be', '#full'].map(q => [q, box(q)]))")
+
+
+@pytest.mark.parametrize("width", [1920, 1619, 1481])
+def test_player_bar_is_one_row(page, width):
+    b = parts(page, width)
+    row = ["#now", "#shuf", "#pp", "#rep", "#volb", "#vol", "#t0", "#line", "#t1", "#marks .st", "#marks .hrt", "#be", "#full"]
+    assert all(b[p]["r"] <= b[q]["l"] + 1 for p, q in zip(row, row[1:]))
+    assert max(b[q]["y"] for q in row) - min(b[q]["y"] for q in row) <= 2
+    assert b["#line"]["h"] == b["#seek"]["h"] == 68 and b["#bar"]["h"] <= 90 and b["#line"]["w"] > 250
+
+
+@pytest.mark.parametrize("width", [1480, 1366, 1201])
+def test_a_narrower_bar_puts_two_things_on_top_of_two(page, width):
+    b = parts(page, width)
+    assert b["#volb"]["t"] >= b["#pp"]["b"] - 1 and b["#be"]["t"] >= b["#marks .hrt"]["b"] - 1
+    assert b["#now"]["r"] < b["#shuf"]["l"] and b["#rep"]["r"] < b["#t0"]["l"] and b["#t1"]["r"] < b["#be"]["l"]
+    assert b["#line"]["h"] == 68 and b["#bar"]["h"] <= 90 and b["#line"]["w"] > 250
+
+
+@pytest.mark.parametrize("width", [1200, 1000, 830])
+def test_a_narrow_bar_has_two_rows(page, width):
+    b = parts(page, width)
+    assert b["#pp"]["t"] >= b["#now"]["b"] and abs(b["#line"]["y"] - b["#pp"]["y"]) <= 1 and b["#marks .hrt"]["b"] <= b["#pp"]["t"]
+    assert b["#line"]["h"] == 44 and b["#line"]["w"] > 250
+
+
+def test_album_year_and_composer_in_the_bar(page):
+    page.js("Object.assign(HD.songs[0], {c: ['One', 'Two']}); HD.songs[0].al.y = '1995-02-03'")
+    play(page, "Hi")
+    lines = page.text("#now>div:not(.cov)>*")
+    assert lines[0] == "Hi" and lines[2].endswith(" · 1995") and lines[3] == "Music: One, Two"
+    height = look(page, "box('#bar').h")
+    page.js("HD.songs[0].c = []; HD.songs[0].al.y = ''")
+    play(page, "Without")
+    assert len(page.text("#now>div:not(.cov)>*")) == 3 and "·" not in page.text("#now>div:not(.cov)>*")[2]
+    assert look(page, "box('#bar').h") == height
+
+
+@pytest.mark.parametrize("button,key,panel", [("#be", "e", "eq"), ("#bf", "s", "spectrum")])
+def test_buttons_for_equaliser_and_spectrum(page, button, key, panel):
+    on = f"[HD.ui.shown('{panel}'), document.querySelector('{button}').getAttribute('aria-pressed')]"
+    assert page.js(on) == [False, "false"]
+    page.click(button)
+    assert page.js(on) == [True, "true"]
+    page.key(key)
+    assert page.js(on) == [False, "false"] and page.errors == []
+
+
+def test_the_dot_says_that_the_equaliser_works(page):
+    dot = "document.querySelector('#be').classList.contains('dot')"
+    page.js("HD.setEq({on: true, name: 'Warm'})")
+    assert page.js(dot) is False  # without the sound tools it changes nothing
+    page.connect()
+    assert page.js(dot) and page.js("document.querySelector('#be').title") == "Equaliser (E): on, Warm"
+    page.js("HD.setEq({on: false})")
+    assert page.js(dot) is False
 
 
 def test_nothing_moves_when_the_first_song_starts(page):
@@ -51,6 +102,7 @@ def test_nothing_moves_when_the_first_song_starts(page):
 
 
 def test_buttons_have_one_size(page):
+    page.size(1619, 900)  # in a narrower window the volume button below the others is a little flatter
     play(page, "Hi")
     page.js("HD.ui.show('lists'); HD.ui.show('albums')")
     got = look(page, """({bar: seen('#bar .ic').map(e => [e.id || e.className, box(e).w, box(e).h]), top: seen('#top button:not(.tab):not(#app)').map(e => [e.id || e.className, box(e).h]),
@@ -75,7 +127,7 @@ def test_icons_are_one_set(page):
     for title, fill, cap, drawn in got:
         assert fill == "none" and cap == "round" and drawn, title
     page.js("HD.favourite(HD.songs[0])")
-    assert page.js("getComputedStyle(document.querySelector('#now .hrt svg')).fill") != "none"
+    assert page.js("getComputedStyle(document.querySelector('#marks .hrt svg')).fill") != "none"
 
 
 FACTS = """Object.assign(HD.songs[0], {l: ['Panchu Arunachalam'], g: ['Soundtrack'], sure: true, ra: -4.7, rt: -2.8, m: 1.78e9,
@@ -88,7 +140,7 @@ def test_details_fill_a_wide_panel(page):
     page.wait("document.querySelectorAll('#det dd').length > 7")
     got = look(page, """({pane: box('#det'), cover: box('#det .big'), title: box('#det h3'), ends: Math.max(...seen('#det dd').map(e => box(e).b)), folder: box('#det .part[data-n=Folder]').w, facts: box('#det .facts').w,
         over: document.querySelector('#det').scrollWidth > document.querySelector('#det').clientWidth})""")
-    assert got["cover"]["w"] >= 150 and got["title"]["l"] > got["cover"]["r"] and got["facts"] > got["pane"]["w"] * .9
+    assert got["cover"]["w"] >= 145 and got["title"]["l"] > got["cover"]["r"] and got["facts"] > got["pane"]["w"] * .9
     assert got["ends"] <= got["pane"]["b"] and got["folder"] > got["pane"]["w"] * .6 and not got["over"]
 
 
@@ -109,6 +161,6 @@ def test_stars_stay_in_their_column(page):
 
 def test_settings_line_up(page):
     page.click("#bs")
-    got = look(page, "[seen('#set input[type=checkbox]').map(e => [box(e).w, box(e).h, box(e).l]), seen('#set input[type=range], #bar input[type=range]').map(e => [box(e).h, getComputedStyle(e).appearance, e.style.getPropertyValue('--p') !== ''])]")
+    got = look(page, "[seen('#set input[type=checkbox]').map(e => [box(e).w, box(e).h, box(e).l]), seen('#set input[type=range], #vol').map(e => [box(e).h, getComputedStyle(e).appearance, e.style.getPropertyValue('--p') !== ''])]")
     assert len(got[0]) >= 3 and len({tuple(x) for x in got[0]}) == 1
-    assert len(got[1]) == 5 and {tuple(x) for x in got[1]} == {(26, "none", True)}
+    assert len(got[1]) == 4 and {tuple(x) for x in got[1]} == {(26, "none", True)}

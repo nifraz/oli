@@ -212,8 +212,8 @@ def test_rating(page):
     assert page.js("HD.store.get('rate')") == {song: 4} and page.js("HD.store.get('fav', [])") == []
     page.js(f"HD.play({AASAI}.s, 0); HD.audio.pause()")
     count = "[...document.querySelectorAll('{0} .st')].map(s => s.querySelectorAll('.y').length)"
-    assert page.js(count.format("#now")) == [4] == page.js(count.format("#det")) and page.js(count.format(ROW))[2] == 4
-    page.click("#now .st button", 1)
+    assert page.js(count.format("#marks")) == [4] == page.js(count.format("#det")) and page.js(count.format(ROW))[2] == 4
+    page.click("#marks .st button", 1)
     assert page.js("HD.store.get('rate')") == {song: 2} and page.js(count.format("#det")) == [2]
     page.click(f"{ROW}:nth-child(3) .st button", 1)
     assert page.js("HD.store.get('rate')") == {}
@@ -325,8 +325,8 @@ def test_favourite(page):
     page.click(f"{ROW} .hrt", 0)
     assert hearts(page, ROW) == ["true", "false", "false"]
     page.js(f"HD.play({AASAI}.s, 0); HD.audio.pause()")
-    assert hearts(page, "#now") == ["true"] == hearts(page, "#det")
-    page.click("#now .hrt")
+    assert hearts(page, "#marks") == ["true"] == hearts(page, "#det")
+    page.click("#marks .hrt")
     assert hearts(page, ROW)[0] == "false" and page.js("HD.store.get('fav', [])") == []
 
 
@@ -541,7 +541,7 @@ def test_long_title_leaves_room_in_the_player_bar(page, width):
     page.size(width, 800)
     page.js("HD.songs[0].t = 'A very long title that goes on '.repeat(6); HD.play(HD.songs, 0)")
     page.wait("!!document.querySelector('#now b')")
-    found = page.js("""(() => { const box = q => document.querySelector(q).getBoundingClientRect(), apart = (a, b) => a.right <= b.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
-        const heart = box('#now .hrt'), words = box('#now>div:not(.cov):not(.marks)'), marks = box('#now .marks');
+    found = page.js("""(() => { const box = q => document.querySelector(q).getBoundingClientRect(), apart = (a, b) => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
+        const heart = box('#marks .hrt'), words = box('#now>div:not(.cov)'), marks = box('#marks');
         return [...['#mid', '#end'].map(q => apart(heart, box(q))), words.right <= marks.left + 1, words.width > 40, heart.width > 20] })()""")
     assert found == [True] * 5

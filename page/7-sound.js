@@ -31,12 +31,12 @@ const LOUDEST=15,FREQUENCIES={10:[32,64,125,250,500,1000,2000,4000,8000,16000],1
 /* those that come with Oli, for 10 bands. Your own file _Player/presets.json adds to them */
 const PRESETS={'Bass boost':[6,5,4,2,.5,0,0,0,0,0],'Less bass':[-6,-5,-4,-2,-.5,0,0,0,0,0],'Treble boost':[0,0,0,0,0,.5,2,3.5,5,6],'Less treble':[0,0,0,0,0,-.5,-2,-3.5,-5,-6],'Voices':[-3,-2.5,-1,1,2.5,3.5,3,1.5,0,-1],'Bass and treble':[5,4,2,0,-1,-1,0,2,4,5],'Quiet listening':[7,5,2.5,.5,0,0,.5,1.5,3.5,5],'Small speakers':[-6,-2,3,3,1.5,0,0,1,2,2],'Warm':[2,2.5,2.5,2,1,0,-1,-2,-2.5,-3],'Clear':[-1,-1,-1.5,-2,-1,.5,2,3,2.5,2]};
 const levels=x=>Array.isArray(x)&&!!FREQUENCIES[x.length]&&x.every(Number.isFinite),limited=x=>x.map(v=>Math.max(-LOUDEST,Math.min(LOUDEST,v)));
-const savedEq=()=>(e=>levels(e?.bands)?{on:!!e.on,name:String(e.name||'Custom'),own:!!e.own,bands:limited(e.bands)}:{on:false,name:'Flat',own:false,bands:Array(15).fill(0)})(HD.store.get('eq'));let eq=savedEq();function readEq(){eq=savedEq();if(snd.on)chain();HD.refresh('eq')}Object.defineProperty(HD,'eq',{get:()=>eq});
+const savedEq=()=>(e=>levels(e?.bands)?{on:!!e.on,name:String(e.name||'Custom'),own:!!e.own,bands:limited(e.bands)}:{on:false,name:'Flat',own:false,bands:Array(15).fill(0)})(HD.store.get('eq'));let eq=savedEq();function readEq(){eq=savedEq();if(snd.on)chain();HD.refresh('eq');tell('eq')}Object.defineProperty(HD,'eq',{get:()=>eq});
 const boost=()=>eq.on?Math.max(0,...eq.bands):0;
 function gains(){const t=snd.context.currentTime;snd.bands.forEach((b,i)=>b.gain.setTargetAtTime(eq.on?eq.bands[i]:0,t,.03));snd.pre.gain.setTargetAtTime(10**(-boost()/20),t,.03)}
 function chain(){snd.pre.disconnect();for(const b of snd.bands)b.disconnect();const n=eq.bands.length;snd.bands=FREQUENCIES[n].map((f,i)=>{const b=snd.context.createBiquadFilter();b.type='peaking';b.frequency.value=f;b.Q.value=n===10?1.41:2.15;b.gain.value=eq.on?eq.bands[i]:0;return b});
   let last=snd.pre;for(const b of snd.bands)last=last.connect(b);last.connect(snd.analyser);gains()}
-HD.setEq=change=>{if(change.bands&&!levels(change.bands))return;const n=eq.bands.length;eq={...eq,...change};eq.bands=limited(eq.bands);HD.store.put('eq',eq);if(snd.on)eq.bands.length===n?gains():chain()};
+HD.setEq=change=>{if(change.bands&&!levels(change.bands))return;const n=eq.bands.length;eq={...eq,...change};eq.bands=limited(eq.bands);HD.store.put('eq',eq);if(snd.on)eq.bands.length===n?gains():chain();tell('eq')};
 
 const HEADPHONES=/\b(kz|moondrop|sony|skullcandy|sennheiser|akg|audio-technica|beyerdynamic|bose|jbl|shure|hifiman|airpods|buds|iem|(head|ear)phones?)\b/i;
 const toolsNote=body=>{const d=el('div',null,body,'none');d.append(ic('vol'));el('p','This needs access to your music folder. The page only reads it. After the browser restarts, it asks again the first time you press play.',d);el('button','Turn on the sound tools',d,'btn go').onclick=snd.ask;return d};

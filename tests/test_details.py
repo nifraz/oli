@@ -131,13 +131,13 @@ def test_details_button(page):
     assert page.js(on) == [False, "false"]
     page.key("i")
     assert page.js(on) == [True, "true"]
-    assert look(page, "seen('#end>*').map(e => e.id || '|')") == ["volb", "vol", "|", "bl", "bd", "bq", "|", "sleep", "mini", "full"]
+    assert look(page, "seen('#end>*').map(e => e.id || '|')") == ["be", "bf", "|", "bl", "bd", "bq", "|", "sleep", "mini", "full"]
 
 
 @pytest.mark.parametrize("width,most", [(1919, 140), (1619, 140), (1100, 110)])
 def test_volume_bar_is_short(page, width, most):
     page.size(width, 928)
-    got = look(page, "({vol: box('#vol').w, gap: box('#volb').l - box('#t1').r, line: box('#line').w})")
+    got = look(page, "({vol: box('#vol').w, gap: box('#t0').l - box('#volu').r, line: box('#line').w})")
     assert 60 <= got["vol"] <= most and got["gap"] <= 28 and got["line"] > 3 * got["vol"]
 
 
