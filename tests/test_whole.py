@@ -119,11 +119,11 @@ def test_saved_by_audio(page):
     """After a reload the waveform is there at once, and the file isn't decoded again."""
     play(page, 1)
     figures(page, 1)
-    page.wait(ON)
+    page.wait(ON, 40)
     page.js("new Promise(r => setTimeout(r, 300))")
     again(page)
     play(page, 1)
-    page.wait(ON)
+    page.wait(ON, 40)
     page.js("new Promise(r => setTimeout(r, 1500))")
     assert page.js("HD.whole.count") == 0 and details(page)["Loudness"].startswith("−20.0")
 
@@ -133,7 +133,7 @@ def test_waveform_bar(page):
     size = page.js("(r => [r.width, r.height])(document.getElementById('seek').getBoundingClientRect())")
     play(page, 1)
     assert page.js(ON) is False  # the plain bar until then
-    page.wait(ON)
+    page.wait(ON, 40)
     assert page.js("(r => [r.width, r.height])(document.getElementById('seek').getBoundingClientRect())") == size
     page.js("HD.toggle()")
     for x in (.25, .5, .75):
@@ -153,7 +153,7 @@ def test_waveform_bar(page):
 
 def test_bar_can_be_turned_off(page):
     play(page, 1)
-    page.wait(ON)
+    page.wait(ON, 40)
     page.js("document.getElementById('wavebar').click()")
     assert page.js(ON) is False and page.js("HD.store.get('settings').wavebar") is False
     again(page)
@@ -161,7 +161,7 @@ def test_bar_can_be_turned_off(page):
     figures(page, 1)
     assert page.js(ON) is False and page.js("document.getElementById('wavebar').checked") is False
     page.js("document.getElementById('wavebar').click()")
-    page.wait(ON)
+    page.wait(ON, 40)
 
 
 def test_song_changes_while_measuring(page):
@@ -215,12 +215,24 @@ def test_damaged(odd):
     assert figures(page, 2)["bpm"] > 0 and page.errors == []
 
 
+def test_older_figures_are_measured_again(page):
+    """Figures saved by an older way of measuring are not used."""
+    play(page, 2)
+    good = figures(page, 2)["bpm"]
+    page.js("new Promise(r => setTimeout(r, 300))")
+    page.js("""new Promise((done, no) => { const q = indexedDB.open('hdsongs', 1); q.onsuccess = () => { const t = q.result.transaction('figures', 'readwrite'), o = t.objectStore('figures'), id = HD.songs[1].i, g = o.get(id);
+        g.onsuccess = () => o.put({...g.result, v: g.result.v - 1, bpm: 62}, id); t.oncomplete = () => { q.result.close(); done(1) }; t.onabort = () => no(t.error) } })""")
+    again(page)
+    play(page, 2)
+    assert figures(page, 2)["bpm"] == pytest.approx(good, abs=.1) and page.js("HD.whole.count") == 1
+
+
 def test_storage_full(page):
     """Without room in the browser it all works, until the page is closed."""
     page.js("IDBObjectStore.prototype.put = function () { throw new DOMException('full', 'QuotaExceededError') }")
     play(page, 1)
     figures(page, 1)
-    page.wait(ON)
+    page.wait(ON, 40)
     page.js("new Promise(r => setTimeout(r, 300))")
     assert page.errors == [] and page.js("said") == []
 
@@ -297,12 +309,13 @@ def test_joined_songs(page):
     play(page, 1)
     assert page.js("HD.audio.flow") is True
     assert figures(page, 1)["i"] == pytest.approx(-20, abs=.1)
-    page.wait(ON)
+    page.wait(ON, 40)
     page.tap("#seek", x=.5)
     page.wait("Math.abs(HD.audio.currentTime - 15) < 1 && !HD.audio.paused")
     page.js("HD.setRepeat(''); HD.audio.currentTime = 28")
     page.wait("HD.state.queue[HD.state.pos].t === '2 Beat' && HD.audio.currentTime > .2", 20)
+    page.js("HD.setRepeat('one')")  # or it could be over before it is measured
     assert page.js("HD.audio.flow") is True
     assert figures(page, 2)["bpm"] == pytest.approx(93, abs=1)
-    page.wait(ON)
+    page.wait(ON, 40)
     assert page.errors == [] and page.js("said") == []

@@ -1,26 +1,19 @@
 /* ---- the whole song ---- a while after a song starts, the file is decoded and gone through once, in the background. That gives the
    waveform for the progress bar, the figures in Details, and the picture for "Whole song". They are kept in this browser under the
    song's id, which comes from its sound, so they also fit after the file is renamed or its tags change */
-const WAVES=1000,VERSION=1,PICTURES=50,LONGEST=720,BIGGEST=3e8;
+const WAVES=1000,VERSION=2,PICTURES=50,LONGEST=720,BIGGEST=3e8;
 /* the axis of the saved pictures: as fine as the transform for the bass, coarser above. It serves every scale it is shown in */
 const songAxis=rate=>{const top=Math.min(rate/2,24000),bin=rate/4096,low=256*bin,edges=Float64Array.from({length:1025},(_,i)=>i<=256?i*bin:low+(i-256)*(top-low)/768);return{width:1024,edges,centres:Float64Array.from({length:1024},(_,i)=>(edges[i]+edges[i+1])/2)}};
 function SONG_WORKER(){let c,pass=0,at=0,peak,sum,loud,spec,beat,axis,step,next,cols,levels,flux=[],end=4096;const L=new Float32Array(1<<17),R=new Float32Array(1<<17),a=new Float64Array(1024),b=new Float64Array(1024),byte=v=>v<=-127.5?0:v>=0?255:Math.round((v+127.5)*2);
   const wave=(l,r)=>{for(let i=0;i<l.length;){const k=Math.min(c.waves-1,Math.floor((at+i)*c.waves/c.length)),to=k===c.waves-1?l.length:Math.min(l.length,Math.ceil((k+1)*c.length/c.waves)-at);let p=peak[k],s=0;const from=i;for(;i<to;i++){const x=Math.abs(l[i]),y=Math.abs(r[i]);if(x>p)p=x;if(y>p)p=y;s+=x*x+y*y}if(i===from)i++;peak[k]=p;sum[k]+=s}};
   const measure=(l,r)=>{loud.process(l,r);if(end+l.length>L.length){L.copyWithin(0,end-4096,end);R.copyWithin(0,end-4096,end);end=4096}L.set(l,end);R.set(r,end);
     for(;next<=at+l.length;next+=step){spec.compute(L,R,end+next-at,c.mode);spec.project(axis,a,b,false);const o=2048*Math.min(cols-1,Math.floor(Math.max(0,next-2048)*cols/c.length));for(let i=0;i<1024;i++){const u=byte(a[i]),v=byte(b[i]);if(u>levels[o+2*i])levels[o+2*i]=u;if(v>levels[o+2*i+1])levels[o+2*i+1]=v;if(b[i]>a[i])a[i]=b[i];if(a[i]<-80)a[i]=-80}beat.update(a);flux.push(beat.flux)}end+=l.length};
-  /* the tempo of pieces of 12 seconds. The one that most of them have, within 2 %, is the song's */
-  const tempo=rate=>{const n=Math.round(12*rate),all=[],from=Math.floor(rate*.3),to=Math.ceil(rate);for(let o=0;o===0||o+n<=flux.length;o+=n>>1){const x=flux.slice(o,o+n),m=x.reduce((p,q)=>p+q,0)/x.length;if(x.length<n/2)break;for(let i=0;i<x.length;i++)x[i]-=m;
-      const cor=k=>{let s=0;for(let i=k;i<x.length;i++)s+=x[i]*x[i-k];return s/(x.length-k)},v=[];for(let k=from-1;k<=to+1;k++)v[k]=cor(k);let best=0,k=0,some=0;for(let i=from;i<=to;i++){some+=Math.abs(v[i]);if(v[i]>best&&v[i]>=v[i-1]&&v[i]>=v[i+1]){best=v[i];k=i}}
-      if(!k||best<2*some/(to-from+1)||best<.12*cor(0)||cor(0)<.01)continue;const h=Math.round(k/2);if(h>from)for(const q of[h-1,h,h+1])if(v[q]>=.8*best&&v[q]>=v[q-1]&&v[q]>=v[q+1]){k=q;break}
-      /* four beats on, the place of the peak is known four times as well */
-      let g=k,top=-1;for(let i=4*k-3;i<=4*k+3;i++){const w=cor(i);if(w>top){top=w;g=i}}const p=cor(g-1),q=cor(g+1),d=p-2*top+q;all.push(60*rate*4/(g+(d<0?(p-q)/2/d:0)))}
-    let most=[];for(const x of all){const near=all.filter(y=>Math.abs(y-x)<.02*x);if(near.length>most.length)most=near}return most.length>=Math.max(1,all.length*.3)?most.reduce((p,q)=>p+q,0)/most.length:0};
   onmessage=({data:m})=>{const began=performance.now();if(m.start){c=m.start;peak=new Float32Array(c.waves);sum=new Float64Array(c.waves);return postMessage({at:0})}
     if(!pass)wave(m.l,m.r);else measure(m.l,m.r);at+=m.l.length;let from=at;
     if(at>=c.length){from=at=0;if(!pass++){const w=new Uint8Array(2*c.waves);for(let k=0;k<c.waves;k++){w[2*k]=Math.min(255,Math.ceil(peak[k]*255));w[2*k+1]=Math.min(255,Math.round(Math.sqrt(sum[k]/2/Math.max(1,c.length/c.waves))*255))}postMessage({wave:w},[w.buffer]);
         loud=DSP.loudness(c.rate,true);axis=c.axis;step=c.rate/50;next=step;spec=DSP.spectrum(c.rate,'fast',step);beat=DSP.features(50);cols=Math.max(1,Math.min(1024,Math.floor(c.length/step)));levels=new Uint8Array(cols*2048)}
       else{const f=loud.read(),r=DSP.range(),x=new Float64Array(1024);for(let k=0;k<cols;k++)for(const s of[0,1]){for(let i=0;i<1024;i++)x[i]=levels[k*2048+2*i+s]/2-127.5;r.observe(x,1)}r.update(1);
-        return postMessage({figures:{i:f.i,lra:f.lra,tp:f.tp,overs:f.overs,bpm:tempo(50)},picture:{cols,levels,mode:c.mode,ends:[r.floor,r.ceiling]}},[levels.buffer])}}
+        return postMessage({figures:{i:f.i,lra:f.lra,tp:f.tp,overs:f.overs,bpm:DSP.tempo(flux,50)},picture:{cols,levels,mode:c.mode,ends:[r.floor,r.ceiling]}},[levels.buffer])}}
     /* a rest between two pieces, so that the music and the page come first */
     setTimeout(()=>postMessage({at:from,done:pass?from/c.length:0}),(performance.now()-began)*.5)}}
 
