@@ -21,7 +21,8 @@ no server, no account and nothing to install, and it works without the internet.
   [Sonorant](https://github.com/nifraz/sonorant). Point at it for the frequency, the note and the levels, drag back through
   the last five minutes, and double-click to play from there. Or see the whole song at once.
 - **Meters:** a stereo scope, loudness, balance and correlation of what you hear.
-- **The song's waveform** in the progress bar, and its loudness, true peak and tempo in Details.
+- **The song's waveform** in the progress bar, and its loudness, true peak and tempo in Details. If the file
+  has a BPM tag, that is the tempo shown.
 - **Sound tools:** a 10 or 15 band equaliser that reads MusicBee's presets, skipping silence, and joining songs without a
   gap.
 - **Statistics** of what you listen to and when, a sleep timer, a mini player that stays on top, and full screen.

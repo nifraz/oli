@@ -31,6 +31,13 @@ def test_albums_and_songs(lib):
     assert "k" not in song and "ly" not in song and "x" not in song
 
 
+def test_tempo(make_flac, tmp_path):
+    make_flac(tmp_path / "A" / "1.flac", freq=300, BPM="124.2")
+    make_flac(tmp_path / "A" / "2.flac", freq=400, BPM="0")
+    build(tmp_path, **quiet)
+    assert [s.get("b") for s in data(tmp_path)["albums"][0]["s"]] == [124, None]
+
+
 def test_title_falls_back_to_folder(lib):
     build(lib, **quiet)
     assert "A #1; 100% (x)" in [a["t"] for a in data(lib)["albums"]]
