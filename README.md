@@ -24,7 +24,7 @@ no server, no account and nothing to install, and it works without the internet.
 - **Queues that come back.** Start another list, and the queue you were in is set aside with its song and second.
 - **Bookmarks and notes** at a moment of a song, shown on the progress bar, or for the whole song.
 - **Lyrics** that follow the song. Tamil can be shown in English letters, or both. Tap along once to give each line its time,
-  or read an `.lrc` file, and *Sing along* shows the words big on the whole screen.
+  save that as an `.lrc` file, and *Sing along* with the words big on the whole screen.
 - **Volume levelling** and crossfade.
 - **A live picture of the sound:** a scrolling spectrogram with 13 colour sets, as in
   [Sonorant](https://github.com/nifraz/sonorant). Point at it for the frequency, the note and the levels, drag back through
