@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-NO_PAGE = {"tags", "scan"}  # these never open a browser, so once is enough
+NO_PAGE = {"tags", "scan", "history"}  # these never open a browser, so once is enough
 parser = argparse.ArgumentParser()
 parser.add_argument("groups", nargs="*")
 parser.add_argument("--browser", choices=["chrome", "edge"], help="only this one")

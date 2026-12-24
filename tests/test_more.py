@@ -171,7 +171,7 @@ def layout(page):
 @pytest.mark.parametrize("deleted", [False, True])
 def test_full_screen(page, deleted):
     if deleted:
-        page.js("HD.ui.remove(2)")
+        page.js("HD.ui.remove([...document.querySelectorAll('#tabs .tab')].findIndex(b => b.textContent === 'Now playing'))")
     was, stored = layout(page), page.js("HD.exportData().ui?.layouts.length")
     page.tap("#full")
     page.wait("!!document.fullscreenElement")
@@ -185,7 +185,8 @@ def test_full_screen(page, deleted):
 def test_another_layout_in_full_screen_stays(page):
     page.tap("#full")
     page.wait("HD.ui.shown('lyrics')")
-    page.js("HD.ui.use(1);document.exitFullscreen()")
+    page.tab("Albums")
+    page.js("document.exitFullscreen()")
     page.wait("!document.fullscreenElement")
     assert layout(page)[0] == "Albums"
 

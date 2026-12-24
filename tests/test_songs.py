@@ -224,7 +224,7 @@ def test_rating(page):
 
 
 def test_albums_panel(page):
-    page.js("HD.ui.use(1)")
+    page.tab("Albums")
     assert page.text(".al .t") == ["A #1; 100% (x)", "Aasai", "Alai Payuthey"] and page.text(".pane[data-k=albums] .info") == ["3 albums"]
     page.tap(".al", 1)
     assert cells(page) == ["Pulveli", "Meenamma", "Shockadikkudhu"] and page.js("document.querySelectorAll('.al')[1].classList.contains('on')")
@@ -237,7 +237,7 @@ def test_albums_panel(page):
 
 
 def test_album_size_and_order(page):
-    page.js("HD.ui.use(1)")
+    page.tab("Albums")
     across = "new Set([...document.querySelectorAll('.al')].map(a => a.getBoundingClientRect().left)).size"
     page.set(".pane[data-k=albums] input[type=range]", 230)
     few = page.js(across)
@@ -251,7 +251,7 @@ def test_album_size_and_order(page):
 
 
 def test_album_menu_and_keys(page):
-    page.js("HD.ui.use(1)")
+    page.tab("Albums")
     page.tap(".al", 1, button="right")
     assert menu(page)[0] == "Play 3 songs"
     choose(page, "Add to the queue")
@@ -265,7 +265,7 @@ def test_album_sorts(tmp_path, open_page):
     albums = [{"p": p, "t": t, "y": y, "m": m, "s": [{"i": p, "f": "1.flac", "t": "S"}]} for p, t, y, m in
               (("a", "Beta", "1990", 5), ("b", "alpha", "", 9), ("c", "Gamma 10", "2001", 1), ("d", "Gamma 9", "1985", 2))]
     page = open_page(made_up(tmp_path / "x", albums))
-    page.js("HD.ui.use(1)")
+    page.tab("Albums")
     got = {}
     for name in page.text(".pane[data-k=albums] select option"):
         page.set(".pane[data-k=albums] select", name)
@@ -277,7 +277,8 @@ def test_album_sorts(tmp_path, open_page):
 def test_many_albums_draw_few_tiles(tmp_path, open_page):
     albums = [{"p": f"{n}", "t": f"A{n:04}", "s": [{"i": str(n), "f": "1.flac", "t": "S"}]} for n in range(2000)]
     page = open_page(made_up(tmp_path / "x", albums))
-    page.js("HD.ui.use(1); document.querySelector('.pane[data-k=albums] .vs').scrollTop = 1e9")
+    page.tab("Albums")
+    page.js("document.querySelector('.pane[data-k=albums] .vs').scrollTop = 1e9")
     page.wait("[...document.querySelectorAll('.al .t')].at(-1).textContent === 'A1999'")
     assert page.js("document.querySelectorAll('.al').length") < 250
 
@@ -395,7 +396,7 @@ def test_clicking_the_current_song_in_another_list(page):
 
 
 def test_search_albums(page):
-    page.js("HD.ui.use(1)")
+    page.tab("Albums")
     for words, want in [("a r rahman", ["Alai Payuthey"]), ("subrahman", ["Aasai"]), ("chithra", ["A #1; 100% (x)", "Aasai"]), ("sargam deva", [])]:
         page.set("#q", words)
         assert page.text(".al .t") == want, words

@@ -104,7 +104,8 @@ def test_scope_draws(page):
 def test_hidden_meters_rest(page):
     play(page)
     page.wait(VALUE.format("now") + " !== '–'")
-    page.js("HD.ui.use(1); window.f_ = 0; const real = requestAnimationFrame; window.requestAnimationFrame = f => { f_++; return real(f) }")
+    page.tab("None")
+    page.js("window.f_ = 0; const real = requestAnimationFrame; window.requestAnimationFrame = f => { f_++; return real(f) }")
     page.js("new Promise(r => setTimeout(r, 400))")
     page.js("f_ = 0")
     a = page.js("HD.live.stats().work[0]")

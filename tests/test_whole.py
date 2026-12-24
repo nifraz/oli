@@ -83,6 +83,20 @@ def test_tempo(page):
     assert details(page)["Tempo"] == "About 93 beats a minute"
 
 
+def test_tempo_from_the_tag(page):
+    """The file's own tempo is shown as it is, before the song is measured and after, also when it can't be."""
+    page.js("HD.songs[1].b = 150; HD.about(HD.songs[1])")
+    d = details(page)
+    assert d["Tempo"] == "150 beats a minute" and "Loudness" not in d
+    play(page, 2)
+    assert figures(page, 2)["bpm"] == pytest.approx(93, abs=1)
+    d = details(page)
+    assert d["Tempo"] == "150 beats a minute" and "LUFS" in d["Loudness"]
+    page.js("HD.whole.learn(HD.songs[1], {why: 'too big.'})")
+    assert details(page)["Tempo"] == "150 beats a minute" and details(page)["Loudness"] == "Not measured: too big."
+    assert page.errors == []
+
+
 def test_against_ffmpeg(page, _songs):
     """The loudness of a sound that changes, next to what ffmpeg measures."""
     play(page, 3)

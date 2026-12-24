@@ -20,7 +20,7 @@ for(const[i,k]of[['bl','lyrics'],['bq','queue']]){const f=()=>$(i).setAttribute(
 
 /* ---- keys ---- */
 /* after a mouse click the keys belong to the player again, not to the button or slider that was clicked */
-addEventListener('click',e=>{const b=e.target.closest?.('button');if(e.detail&&b&&b===document.activeElement)b.blur()});
+addEventListener('click',e=>{const b=e.target.closest?.('button');if(e.detail&&b&&b===document.activeElement&&!b.closest('dialog'))b.blur()});
 for(const i of['seek','vol','fade']){const b=$(i);b.addEventListener('click',e=>e.detail&&b.blur());b.addEventListener('pointerup',()=>setTimeout(()=>b.blur()))} /* the timer is for a drag let go beside the slider */
 const jump=s=>{const a=A[live];if(cur&&a.duration)a.currentTime=Math.max(0,Math.min(a.duration-.05,a.currentTime+s))},louder=n=>{const v=$('vol');v.value=+v.value+n;v.oninput();v.onchange()};
 /* the mouse wheel over a bar: up is forward or louder. A notch is a step, and a touchpad's small movements add up to one */
@@ -46,7 +46,7 @@ HD.on('played',s=>HD.store.change('plays',p=>({...p,[s.i]:[(p[s.i]?.[0]||0)+1,Ma
 
 /* ---- help and about ---- */
 function info(i){for(const d of document.querySelectorAll('.sheet'))d.close();$('set').hidden=true;
-  if(i==='about'){$('aboutlib').textContent=LIB?many(HD.songs.length,'song')+', '+many(HD.albums.length,'album')+', '+Math.round(sum(HD.songs)/3600).toLocaleString('en')+' hours':'missing';$('aboutday').textContent=LIB?new Date(LIB.built).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'–'}
+  if(i==='about'){$('aboutlib').textContent=LIB?many(HD.songs.length,'song')+', '+many(HD.albums.length,'album')+', '+many(Math.round(sum(HD.songs)/3600),'hour'):'missing';$('aboutday').textContent=LIB?new Date(LIB.built).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}):'–'}
   $(i).showModal();$(i).scrollTop=0}
 for(const d of document.querySelectorAll('.sheet')){put(d.querySelector('.shut'),'x','Close').onclick=()=>d.close();if(d.id!=='rule')d.onclick=e=>{if(e.target===d)d.close()}}
 put($('bh'),'help','Help (?)').onclick=()=>info('help');$('app').onclick=()=>info('about');$('help').querySelector('.toabout').onclick=()=>info('about');$('about').querySelector('.tohelp').onclick=()=>info('help');
@@ -61,9 +61,10 @@ function look(){const n=setting('acc',0),a=n&&ACCENTS[n]||ACCENTS[1],r=document.
 ACCENTS.forEach(([name,light,dark],i)=>{const b=el('button',null,$('accents'));if(light)b.style.backgroundColor='light-dark('+light+','+dark+')';else b.className='any';b.title=name;b.setAttribute('aria-label',name);b.onclick=()=>{setSetting('acc',i);look()}});look();
 for(const[i,k]of[['rowh','row'],['fsz','fs']])$(i).oninput=()=>{setSetting(k,+$(i).value);look();HD.refresh()};
 $('hid').checked=setting('hidden',false);$('hid').onchange=()=>{setSetting('hidden',$('hid').checked);sel.clear();choose();HD.refresh()};
+$('start').value=setting('start','home');$('start').onchange=()=>setSetting('start',$('start').value);
 $('reset').onclick=()=>HD.ui.reset();
 
 /* ---- start ---- */
 choose();
 if(!LIB){for(const i of['tabs','q','panels'])$(i).hidden=true;const m=el('div',null,$('ws'),'gone_');el('h1','The song list is missing',m);el('p','Run this in the folder where Oli is, then reload the page:',m);el('pre','python build_player.py',m)}
-else{HD.query.sort=UI.sort;tabs();layout(false);resume();if(!cur)showNow()}
+else{HD.query.sort=UI.sort;if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}tabs();layout(false);resume();if(!cur)showNow()}

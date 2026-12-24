@@ -112,7 +112,7 @@ def test_search_songs(page):
 
 
 def test_search_brings_up_the_songs(page):
-    page.js("HD.ui.use(2)")
+    page.tab("Now playing")
     page.set("#q", "aasai")
     assert page.js("HD.ui.shown('songs')") and page.text("#tabs [aria-selected=true]") == ["Library"]
 
@@ -142,7 +142,9 @@ def test_folders(page):
 
 
 def test_only(page):
-    page.js("HD.setWords('rahman'); HD.ui.use(2); HD.only('c', 'Deva')")
+    page.js("HD.setWords('rahman')")
+    page.tab("Now playing")
+    page.js("HD.only('c', 'Deva')")
     assert page.text("#tabs [aria-selected=true]") == ["Library"] and len(titles(page)) == 3
     assert page.js("document.querySelector('#q').value") == "" and page.text(".fr.on .cut")[0] == "Deva"
 

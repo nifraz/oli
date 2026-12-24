@@ -125,6 +125,16 @@ def test_films(catalogue):
     assert done["films"] == 4 and done["catalogue"] == ""
 
 
+def test_release_dates(catalogue):
+    c = catalogue
+    c.run("ALTER TABLE film ADD COLUMN release_date TEXT")
+    shown = lambda: {f["t"]: f.get("r") for f in info.films(c.file, set(c.ids.values()))["films"].values()}
+    c.many("UPDATE film SET release_date = ? WHERE id = ?", [("1995-09-08", 1), ("2000", 2)])
+    assert shown() == {"Aasai": "1995-09-08", "Alaipayuthey": None}
+    c.many("UPDATE film SET release_date = ? WHERE id = ?", [("1994-09-08", 1), ("2000-02-31", 2)])  # not its year, and no such day
+    assert shown() == {"Aasai": None, "Alaipayuthey": None}
+
+
 @pytest.mark.parametrize("mode", ["DELETE", "WAL"])
 def test_catalogue_is_only_read(catalogue, mode):
     catalogue.run(f"PRAGMA journal_mode={mode}")

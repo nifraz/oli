@@ -21,9 +21,9 @@ HD.rows=(box,height,draw)=>{const sc=el('div',null,box,'vs'),inner=el('div',null
     show(i,middle){const y=i*h,H=sc.clientHeight;if(y<sc.scrollTop||y+h>sc.scrollTop+H)sc.scrollTop=middle?y-H/2:y<sc.scrollTop?y:y+h-H;paint()}}};
 
 /* ---- what is remembered about the screen ---- */
-const KINDS=['filter','songs','albums','lists','queue','details','lyrics','spectrum','meters','eq','stats'];
+const KINDS=['home','filter','songs','albums','lists','queue','details','lyrics','spectrum','meters','eq','stats'];
 const col=(w,...p)=>({w,p:p.map(([k,h])=>({k,h}))});
-const standard=()=>[{name:'Library',cols:[col(17,['filter',1]),col(55,['songs',1]),col(28,['queue',50],['details',50])]},
+const standard=()=>[{name:'Home',cols:[col(100,['home',1])]},{name:'Library',cols:[col(17,['filter',1]),col(55,['songs',1]),col(28,['queue',50],['details',50])]},
   {name:'Albums',cols:[col(16,['filter',1]),col(54,['albums',62],['songs',38]),col(30,['details',60],['queue',40])]},
   {name:'Now playing',cols:[col(34,['details',1]),col(38,['lyrics',60],['spectrum',40]),col(28,['queue',1])]},
   {name:'Sound',cols:[col(62,['spectrum',55],['eq',45]),col(38,['queue',50],['details',50])]}];
@@ -31,11 +31,15 @@ const some=(x,ok)=>Array.isArray(x)&&x.length>0&&x.every(ok),share=n=>Number.isF
 const goodLayout=l=>!!l&&typeof l.name==='string'&&some(l.cols,c=>!!c&&share(c.w)&&some(c.p,p=>!!p&&share(p.h)&&KINDS.includes(p.k)))&&(ks=>new Set(ks).size===ks.length)(l.cols.flatMap(c=>c.p.map(p=>p.k)));
 const goodUI=u=>!!u&&typeof u==='object'&&some(u.layouts,goodLayout);
 const strings=(x,start)=>some(x,k=>typeof k==='string')?[...new Set(x)]:start;
-let UI;function readUI(){const u=HD.store.get('ui'),ok=goodUI(u);UI={cur:0,layouts:standard(),facets:['c','dec'],cols:[['al',22],['t',25],['a',24],['c',16],['y',6],['d',6],['r',10],['h',4]],sort:['al',1],tile:130};
-  if(ok){UI.layouts=u.layouts;UI.cur=u.cur;UI.facets=strings(u.facets,UI.facets);if(some(u.cols,c=>some(c,()=>true)&&typeof c[0]==='string'&&share(c[1])))UI.cols=u.cols;if(some(u.sort,()=>true)&&typeof u.sort[0]==='string')UI.sort=[u.sort[0],u.sort[1]<0?-1:1];if(share(u.tile))UI.tile=u.tile;UI.albums=u.albums}
+/* The preview page keeps its own layouts: the page in use may not know a new panel, and would then drop them all */
+const UIKEY=/-preview\.html$/i.test(location.pathname)?'ui-preview':'ui';
+let UI;function readUI(fresh){const u=fresh?null:HD.store.get(UIKEY)??HD.store.get('ui'),ok=goodUI(u);UI={homed:true,cur:setting('start','home')==='home'?0:1,layouts:standard(),facets:['c','dec'],cols:[['al',22],['t',25],['a',24],['c',16],['y',6],['d',6],['r',10],['h',4]],sort:['al',1],tile:130};
+  if(ok){UI.layouts=u.layouts;UI.cur=u.cur;UI.facets=strings(u.facets,UI.facets);if(some(u.cols,c=>some(c,()=>true)&&typeof c[0]==='string'&&share(c[1])))UI.cols=u.cols;if(some(u.sort,()=>true)&&typeof u.sort[0]==='string')UI.sort=[u.sort[0],u.sort[1]<0?-1:1];if(share(u.tile))UI.tile=u.tile;UI.albums=u.albums;
+    /* layouts from before there was a Home get it once */
+    if(!u.homed){UI.layouts=[{...standard()[0],name:free('Home',u.layouts)},...u.layouts];UI.cur=(u.layouts[u.cur]?u.cur:0)+1}}
   for(const k of['tall','by'])UI[k]=ok&&u[k]&&typeof u[k]==='object'?u[k]:{}}
 readUI();
-let uiTimer;const flushUI=()=>{if(!uiTimer)return;clearTimeout(uiTimer);uiTimer=null;HD.store.put('ui',UI)},saveUI=()=>{clearTimeout(uiTimer);uiTimer=setTimeout(flushUI,150)};addEventListener('pagehide',flushUI);
+let uiTimer;const flushUI=()=>{if(!uiTimer)return;clearTimeout(uiTimer);uiTimer=null;HD.store.put(UIKEY,UI)},saveUI=()=>{clearTimeout(uiTimer);uiTimer=setTimeout(flushUI,150)};addEventListener('pagehide',flushUI);
 
 /* ---- panels ---- build(body, tools, heading) gives {paint()}. It runs when the panel is first shown */
 const P={},narrow=matchMedia('(max-width:819.98px)');let single=null;
@@ -60,14 +64,14 @@ HD.ui={
   show(k){if(!P[k])return;single=k;if(!inLayout(k)){if(spot(k))pull(k);const c=lay().cols,l=c[c.length-1];l.p.push({k,h:mean(l.p,'h')})}else if(!narrow.matches)return;layout()},
   hide(k){if(!inLayout(k))return;if(keys(lay()).length===1)return HD.say('The last panel has to stay.');pull(k);if(single===k)single=null;layout()},
   toggle(k){if(!HD.ui.shown(k))HD.ui.show(k);else if(narrow.matches){single=null;layout(false)}else HD.ui.hide(k)},
-  use(i){if(!UI.layouts[i])return;guest=null;UI.cur=i;single=null;tabs();layout()},
+  use(i){if(!UI.layouts[i])return;guest=null;UI.cur=i;single=null;tabs();layout();flushUI()},
   add(name){UI.layouts.push({name,cols:structuredClone(lay().cols)});HD.ui.use(UI.layouts.length-1)},
   rename(i,name){UI.layouts[i].name=name;tabs();saveUI()},
   remove(i){const l=UI.layouts;if(!l[i])return;if(l.filter(visible).length<2)return HD.say('One layout has to stay.');const old=structuredClone(l),was=UI.cur;l.splice(i,1);if(UI.cur>i||UI.cur>=l.length)UI.cur--;tabs();layout();HD.say('Deleted the layout '+old[i].name+'.',()=>{UI.layouts=old;HD.ui.use(was)})},
   /* start again from what is saved */
   reload(){readUI();rebuild()},
   /* one layout by its number, or everything */
-  reset(i){flushUI();const old=structuredClone(UI),s=standard();if(i==null){HD.store.put('ui',null);readUI()}else{const l=s.find(l=>l.name===UI.layouts[i].name);if(!l)return;UI.layouts[i]=l}rebuild();saveUI();HD.say(i==null?'Layouts and columns are back as they were at first.':'The layout is back as it was at first.',()=>{UI=old;rebuild();saveUI()})}};
+  reset(i){flushUI();const old=structuredClone(UI),s=standard();if(i==null){HD.store.put(UIKEY,null);readUI(true)}else{const l=s.find(l=>l.name===UI.layouts[i].name);if(!l)return;UI.layouts[i]=l}rebuild();saveUI();HD.say(i==null?'Layouts and columns are back as they were at first.':'The layout is back as it was at first.',()=>{UI=old;rebuild();saveUI()})}};
 function rebuild(){guest=null;for(const k in P){P[k].root?.remove();delete P[k].root}if(HD.query.source.kind==='library')HD.query.sort=UI.sort;seen=null;tabs();layout(false)}
 /* the first layout with this panel, if it isn't on screen */
 function need(k){if(HD.ui.shown(k))return;if(narrow.matches&&inLayout(k))return HD.ui.show(k);const i=UI.layouts.findIndex(l=>visible(l)&&keys(l).includes(k));if(i>=0&&UI.layouts[i]!==lay()){HD.ui.use(i);if(narrow.matches)HD.ui.show(k)}else HD.ui.show(k)}
@@ -89,7 +93,7 @@ function gap(dir,a,b,f,before,after,ready=()=>{}){const s=el('div',null,null,'s'
   s.onpointerdown=e=>{if(e.button)return;e.preventDefault();ready();s.setPointerCapture(e.pointerId);s.classList.add('drag');const from=x?e.clientX:e.clientY,start=a[f],sum=a[f]+b[f],px=size();s.onpointermove=v=>go((x?v.clientX:v.clientY)-from,start,sum,px);s.onpointerup=s.onpointercancel=()=>{s.onpointermove=null;s.classList.remove('drag')}};
   s.onkeydown=e=>{const d=(x?{ArrowLeft:-20,ArrowRight:20}:{ArrowUp:-20,ArrowDown:20})[e.key];if(d&&!e.altKey&&!e.ctrlKey){e.preventDefault();e.stopPropagation();ready();go(d,a[f],a[f]+b[f],size())}};return s}
 /* a panel that is taken off the page forgets how far it was scrolled */
-const scrolled=f=>{for(const k in P){const r=P[k].root;if(r?.isConnected)for(const e of r.querySelectorAll('.vs,#det,#lyr,#stats,#eq'))f(e)}};
+const scrolled=f=>{for(const k in P){const r=P[k].root;if(r?.isConnected)for(const e of r.querySelectorAll('.vs,#det,#lyr,#stats,#eq,#home'))f(e)}};
 function layout(save=true){const w=$('ws'),one=$('one'),ks=keys(lay());scrolled(e=>e.y_=e.scrollTop);w.replaceChildren();one.hidden=!narrow.matches;if(narrow.matches){if(!ks.includes(single))single=ks.includes('songs')?'songs':ks[0];one.replaceChildren(...ks.map(k=>{const b=el('button',P[k].title);b.setAttribute('aria-pressed',k===single);b.onclick=()=>HD.ui.show(k);return b}));const r=made(single).root;r.style.flexGrow=1;w.append(r)}
   else{let left=null;for(const c of lay().cols){const ps=c.p.filter(p=>P[p.k]);if(!ps.length)continue;const d=el('div',null,null,'col');d.style.flexGrow=c.w;if(left)w.append(gap('x',left.c,c,'w',left.d,d));w.append(d);left={c,d};
     let up=null;for(const p of ps){const r=made(p.k).root;r.style.flexGrow=p.h;if(up)d.append(gap('y',up.p,p,'h',up.r,r));d.append(r);up={p,r}}}}

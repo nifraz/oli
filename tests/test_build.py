@@ -7,8 +7,10 @@ from pathlib import Path
 import pytest
 
 import build_player
+import history
 import scan as scanner
 from build_player import build
+from test_history import NOON, log, record
 
 quiet = {"progress": lambda *_: None}
 SCRIPT = Path(build_player.__file__)
@@ -29,6 +31,13 @@ def test_albums_and_songs(lib):
     assert (song["t"], song["f"], song["a"], song["c"], song["n"], song["d"], song["rt"], song["ra"]) == (
         "Meenamma", "02 - s.flac", ["S. P. Balasubrahmanyam", "K. S. Chithra"], ["Deva"], 2, 1, -6, -3)
     assert "k" not in song and "ly" not in song and "x" not in song
+
+
+def test_tempo(make_flac, tmp_path):
+    make_flac(tmp_path / "A" / "1.flac", freq=300, BPM="124.2")
+    make_flac(tmp_path / "A" / "2.flac", freq=400, BPM="0")
+    build(tmp_path, **quiet)
+    assert [s.get("b") for s in data(tmp_path)["albums"][0]["s"]] == [124, None]
 
 
 def test_title_falls_back_to_folder(lib):
@@ -92,8 +101,10 @@ def test_outputs_swapped_in(lib, monkeypatch, fail_on):
 
 
 def run(lib, *args):
+    """The command, on a computer without MusicBee."""
+    nowhere = {k: str(lib.parent / "nowhere") for k in ("APPDATA", "LOCALAPPDATA")}
     return subprocess.run([sys.executable, str(SCRIPT), str(lib), *args], capture_output=True, text=True,
-                          encoding="utf-8")
+                          encoding="utf-8", env={**os.environ, **nowhere})
 
 
 def test_command_line(lib):
@@ -121,3 +132,57 @@ def test_music_untouched(lib):
     build(lib, **quiet)
     build(lib, **quiet)
     assert state() == before
+
+
+@pytest.fixture
+def played(lib, tmp_path, monkeypatch):
+    """The sample library, with a log of two plays, one of them of a song that is not in it."""
+    file = log(tmp_path / "ActivityLog.dat", record(NOON, "Unnikrishnan", "Pulveli", "C:\\Aasai\\1.flac"), record(NOON + 9, "", "Other", "C:\\x.flac"))
+    monkeypatch.setattr(history, "LOG", lambda: file)
+    return file
+
+
+def test_heard(lib, played, monkeypatch):
+    done = build(lib, **quiet)
+    pulveli = next(s["i"] for a in data(lib)["albums"] for s in a["s"] if s["t"] == "Pulveli")
+    assert data(lib, "info")["heard"] == {pulveli: [NOON]} and data(lib, "info")["lost"] == {"2026": 1}
+    assert (done["heard"], done["lost"], done["heard_trouble"]) == (1, 1, "")
+    monkeypatch.setattr(history, "LOG", lambda: None)  # on another computer
+    build(lib, **quiet)
+    assert data(lib, "info")["heard"] == {pulveli: [NOON]}
+
+
+def test_lost_songs_are_counted_once_a_year(lib, tmp_path, monkeypatch):
+    """The same song that is not here, played again and again, is one song. The message at the end counts plays."""
+    file = log(tmp_path / "ActivityLog.dat", *[record(NOON + n * 86400, "Anu", title, f"C:\\{n}.flac") for n, title in enumerate(["Kanne Kalaimane", "Kannae Kalaimaane", "Kanne Kalaimane", "Third"])])
+    monkeypatch.setattr(history, "LOG", lambda: file)
+    done = build(lib, **quiet)
+    assert data(lib, "info")["lost"] == {"2026": 2} and done["lost"] == 4
+
+
+def test_heard_trouble(lib, played):
+    build(lib, **quiet)
+    before = data(lib, "info")
+    played.write_bytes(played.read_bytes()[:-20])
+    done = build(lib, **quiet)
+    assert "too early" in done["heard_trouble"] and data(lib, "info") == before
+
+
+def test_nothing_heard(lib):
+    done = build(lib, **quiet)
+    assert not {"heard", "lost"} & set(data(lib, "info")) and (done["heard"], done["lost"]) == (0, 0)
+    assert not (lib / "_Player/heard.json").exists()
+
+
+def test_log_untouched(lib, played):
+    before = (played.stat().st_mtime_ns, played.read_bytes())
+    build(lib, **quiet)
+    assert (played.stat().st_mtime_ns, played.read_bytes()) == before
+
+
+def test_preview(lib):
+    (lib / "Player.html").write_text("the present page", "utf-8")
+    done = run(lib, "--preview")
+    assert done.returncode == 0 and "Player-preview.html" in done.stdout
+    assert (lib / "Player.html").read_text("utf-8") == "the present page"
+    assert (lib / "Player-preview.html").read_text("utf-8") == build_player.page_text()

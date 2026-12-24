@@ -122,10 +122,13 @@ function emptyState(){const q=HD.query,{kind,name}=q.source,words=HD.fold(q.word
 
 /* ---- albums ---- */
 const byName=(p,q)=>compare(p.t,q.t)||compare(p.p,q.p),ALBUMSORTS={'A to Z':byName,'Newest first':(p,q)=>(q.y||0)-(p.y||0)||byName(p,q),'Oldest first':(p,q)=>(p.y||9999)-(q.y||9999)||byName(p,q),'Recently added':(p,q)=>(q.m||0)-(p.m||0)||byName(p,q)};
+/* a cover with two lines. What a click does is up to the panel */
+const albumTile=(a,par,second,name=a.t)=>{const b=el('button',null,par,'al');b.title='Click for its songs, double-click to play';HD.cover(a,0,b);el('div',name,b,'t cut').title=name===a.t?name:name+', on the album '+a.t;el('div',second,b,'m cut');
+  b.oncontextmenu=e=>{e.preventDefault();const q=b.getBoundingClientRect();songMenu(e.clientX||q.left+20,e.clientY||q.top+20,a.s,b)};return b};
 HD.panel('albums','Albums',(body,tools)=>{const info=el('span','',tools,'m info'),order=el('select',null,tools,'right'),size=el('input',null,tools);order.setAttribute('aria-label','Order of the albums');for(const k in ALBUMSORTS)el('option',k,order).value=k;if(!ALBUMSORTS[UI.albums])UI.albums='A to Z';order.value=UI.albums;order.onchange=()=>{UI.albums=order.value;saveUI();paint()};
   size.type='range';size.min=90;size.max=230;size.value=UI.tile;fill(size);size.setAttribute('aria-label','Cover size');let all=[],w=130,across=1,ranks={};
-  const L=HD.rows(body,()=>w+2*Math.round(setting('fs',13)*1.4)+14,row=>{const r=el('div',null,null,'gr');r.style.gridTemplateColumns='repeat('+across+',minmax(0,1fr))';for(const i of row){const a=all[i],b=el('button',null,r,'al'+(HD.query.pick.al?.has(a.p)?' on':''));b.title='Click for its songs, double-click to play';b.at=i;HD.cover(a,0,b);el('div',a.t,b,'t cut').title=a.t;el('div',[a.y,list(a.by)].filter(Boolean).join(' · '),b,'m cut');
-      b.onclick=e=>{if(e.detail===2){HD.query.pick.al=new Set([a.p]);requery();HD.play(a.s,0)}else HD.setPick('al',a.p,e.ctrlKey);focus(i,!e.detail)};b.oncontextmenu=e=>{e.preventDefault();const q=b.getBoundingClientRect();songMenu(e.clientX||q.left+20,e.clientY||q.top+20,a.s,b)}}return r});
+  const L=HD.rows(body,()=>w+2*Math.round(setting('fs',13)*1.4)+14,row=>{const r=el('div',null,null,'gr');r.style.gridTemplateColumns='repeat('+across+',minmax(0,1fr))';for(const i of row){const a=all[i],b=albumTile(a,r,[a.y,list(a.by)].filter(Boolean).join(' · '));b.classList.toggle('on',!!HD.query.pick.al?.has(a.p));b.at=i;
+      b.onclick=e=>{if(e.detail===2){HD.query.pick.al=new Set([a.p]);requery();HD.play(a.s,0)}else HD.setPick('al',a.p,e.ctrlKey);focus(i,!e.detail)}}return r});
   const focus=(i,really=true)=>{if(!really)return;L.show(Math.floor(i/across));[...L.sc.querySelectorAll('.al')].find(b=>b.at===i)?.focus({preventScroll:true})};
   L.sc.onkeydown=e=>{const i=document.activeElement?.at,to=i==null||e.altKey||e.ctrlKey?null:{ArrowLeft:i-1,ArrowRight:i+1,ArrowUp:i-across,ArrowDown:i+across}[e.key];if(to==null)return;e.preventDefault();e.stopPropagation();if(all[to])focus(to)};
   const flow=()=>{const W=L.sc.clientWidth-20;if(W<50)return;across=Math.max(1,Math.floor((W+12)/(+size.value+12)));w=(W-12*(across-1))/across;const rs=[];for(let i=0;i<all.length;i+=across)rs.push(Array.from({length:Math.min(across,all.length-i)},(_,k)=>i+k));L.set(rs,true)};
@@ -143,7 +146,7 @@ HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tab
     el('button',a.t+(a.y?' ('+a.y+')':''),t,'nm').onclick=()=>HD.only('al',a.p);const r=el('div',null,t,'marks');stars(s,r);heart(s,r);
     const dl=el('dl',null,w),row=(n,v,k)=>{if(!v?.length)return;const c=(k?list(v):v).length>22?'wide':null;el('dt',n,dl,c);if(k)people(v,k,el('dd',null,dl,c));else el('dd',v,dl,c)},p=plays[s.i];
     row('Singers',s.a,'a');row('Music',s.c,'c');row('Lyrics',s.l,'l');const f=s.film;if(f){if(!s.sure||HD.fold(f.t||'')!==HD.fold(a.t))row('Film',(f.t||'')+(f.y?' ('+f.y+')':''));row('Director',f.d,'dir');row('Cast',f.k,'act');row('Producer',list(f.p||[]))}row('Genre',s.g,'g');row('Sound',[quality(a.q),s.d?fmt(s.d):''].filter(Boolean).join(' · '));row('Levelling',s.ra||s.rt?(s.ra||0)+' dB album, '+(s.rt||0)+' dB song':'');for(const[n,v]of whole.rows(s))row(n,v);row('Label',a.o?[a.o]:[],'lab');
-    row('Played',p?many(p[0],'time')+', last on '+day(p[1]):'Never');row('Added',day(s.m));row('Folder',a.p);row('File',s.f);if(f?.n)el('p',f.n,w,'about');if(f&&!s.sure)el('p','The film details are a best guess: only the album name was matched.',w,'m')}}});
+    row('Played',p?many(p[0],'time')+', last on '+day(p[1]):'Never');if(HEARD[s.i])row('In MusicBee','Last on '+day(HEARD[s.i].at(-1)));row('Added',day(s.m));row('Folder',a.p);row('File',s.f);if(f?.n)el('p',f.n,w,'about');if(f&&!s.sure)el('p','The film details are a best guess: only the album name was matched.',w,'m')}}});
 const big=a=>{const c=HD.cover({t:a.t});c.classList.add('big');return c};
 HD.on('song',HD.about);watchers.push(k=>{if(k==='plays')HD.refresh('details')});
 

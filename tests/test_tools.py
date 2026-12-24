@@ -39,7 +39,7 @@ def songs(tmp_path, open_page):
 
 @pytest.fixture
 def tone(songs):
-    page = songs({"1 tone": [(1000, 30)]})
+    page = songs({"1 tone": [(1200, 30)]})
     page.js("HD.setEq({on: true, bands: Array(15).fill(0)}); HD.play(HD.songs, 0)")
     page.wait("HD.audio.currentTime > .2")
     return page
@@ -65,10 +65,19 @@ def test_boost_is_made_up_for(tone):
     page.wait("Math.abs(HD.sound.pre.gain.value - 1) < .01")
 
 
+def test_fifteen_bands_are_musicbees(tone):
+    """As its equaliser window shows them, or its presets for headphones sound different here."""
+    want = [32, 50, 80, 125, 200, 300, 500, 750, 1200, 1900, 3000, 4600, 7000, 11000, 18000]
+    assert tone.js("HD.sound.bands.map(b => b.frequency.value)") == want
+    tone.js("HD.ui.show('eq')")
+    names = tone.js(f"[...document.querySelectorAll('{EQ} #bands label')].map(l => l.lastElementChild.textContent)")
+    assert names == ["32", "50", "80", "125", "200", "300", "500", "750", "1.2k", "1.9k", "3k", "4.6k", "7k", "11k", "18k"]
+
+
 def test_ten_bands(tone):
     page = tone
     page.js("HD.setEq({bands: Array(10).fill(0).with(5, -6)})")
-    assert page.js("HD.sound.bands.map(b => b.frequency.value)")[:3] == [31, 62, 125] and page.js("HD.sound.bands.length") == 10
+    assert page.js("HD.sound.bands.map(b => b.frequency.value)") == [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     page.wait("Math.abs(HD.sound.bands[5].gain.value + 6) < .1")
 
 
@@ -127,7 +136,7 @@ def test_own_preset(presets):
 
 def test_panel_before_the_tools_are_on(songs):
     page = songs({"1 a": [(300, 1)]}, connect=False)
-    page.js("HD.ui.use(3)")
+    page.tab("Sound")
     assert page.js("HD.ui.grid()") == [["spectrum", "eq"], ["queue", "details"]]
     assert page.js(f"document.querySelector('{EQ} .none .btn').textContent") == "Turn on the sound tools"
     page.drop(page.html.parent)
@@ -213,19 +222,19 @@ DRAWN = """(() => { const c = document.querySelector(".pane[data-k=spectrum] can
 
 def test_spectrum(tone):
     page = tone
-    page.js("HD.ui.use(3)")
+    page.tab("Sound")
     for kind in ("bars", "wave"):
         page.set(".pane[data-k=spectrum] select", kind)
         page.wait(f"{DRAWN} > 1")
         assert page.js("HD.audio.paused") is False
     page.js("""window.frames_ = 0; const real = window.requestAnimationFrame; window.requestAnimationFrame = f => { frames_++; return real(f) }""")
     page.wait("frames_ > 2")
-    page.js("HD.ui.use(0)")
+    page.tab("Library")
     page.js("new Promise(r => setTimeout(r, 100)).then(() => { frames_ = 0 })")
     page.js("new Promise(r => setTimeout(r, 400))")
     assert page.js("frames_") == 0
     page.reload()
-    page.js("HD.ui.use(3)")
+    page.tab("Sound")
     assert page.js("document.querySelector('.pane[data-k=spectrum] select').value") == "wave" and page.errors == []
 
 
