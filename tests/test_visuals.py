@@ -83,7 +83,8 @@ def test_silence_is_dark(page):
     play(page, 3)
     page.set(CHOICE, "starburst")
     page.wait("HD.visuals.stats().frames>60", 40)
-    assert page.js(LIGHT)[0] < 5
+    page.wait(f"{LIGHT}.then(l => l[0] < 5)")  # a last spark may still fade
+    assert max(page.js(LIGHT)[0] for _ in range(20)) < 5
 
 
 def test_stops_when_not_needed(page):
