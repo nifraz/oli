@@ -61,7 +61,7 @@ def figures(page, n, seconds=40):
 
 
 def details(page):
-    return page.js("Object.fromEntries([...document.querySelectorAll('#det dt')].map(e => [e.textContent, e.nextSibling.textContent]))")
+    return page.js("Object.fromEntries([...document.querySelectorAll('#det dd .part')].map(e => [e.dataset.n, e.textContent]))")
 
 
 ON = "document.getElementById('line').classList.contains('on')"

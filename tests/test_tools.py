@@ -6,6 +6,7 @@ import pytest
 import info
 from build_player import build
 from test_info import preset
+from test_layout import wheel
 
 quiet = {"progress": lambda *_: None}
 PEAK = """(async () => { let top = 0; const a = HD.sound.analyser, d = new Float32Array(a.fftSize);
@@ -259,3 +260,13 @@ def test_preset_with_the_wrong_number_of_bands(songs):
     assert page.js("(d => { d.presets = [{name: 'Odd', bands: [1, 2, 3]}]; return HD.importData(d, 'merge') })(HD.exportData())") == "This file is damaged, so nothing was imported."
     page.js("HD.setEq({on: true, bands: [1, 2, 3]})")
     assert page.js("[HD.eq.bands.length, HD.sound.bands.length]") == [15, 15]
+
+
+def test_wheel_moves_a_band(tone):
+    """A notch is half a decibel, anywhere in the column of the band."""
+    page = tone
+    page.js("HD.ui.show('eq')")
+    page.wait("document.querySelectorAll('#bands input').length === 15")
+    for selector, dy in [("#bands input", -100), ("#bands input", -100), ("#bands label .m", 100)]:
+        wheel(page, selector, dy)
+    assert page.js("HD.store.get('eq').bands.slice(0, 2)") == [.5, 0] and page.text("#bands .num")[0] == "0.5" and page.js("HD.store.get('eq').name") == "Custom"

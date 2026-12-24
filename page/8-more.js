@@ -52,7 +52,7 @@ let topUpSoon;HD.on('song',()=>{clearTimeout(topUpSoon);topUpSoon=setTimeout(()=
 
 /* ---- the sleep timer ---- */
 let sleepAt=null,sleepTimer;const sleepText=()=>'Sleep timer'+(sleepAt==='end'?': after this song':sleepAt?': '+Math.max(1,Math.ceil((sleepAt-Date.now())/60000))+' min left':'');
-const paintSleep=()=>put($('sleep'),'moon',sleepText()).setAttribute('aria-pressed',!!sleepAt);
+const paintSleep=()=>put($('sleep'),'timer',sleepText()).setAttribute('aria-pressed',!!sleepAt);
 /* minutes, or "end" for after this song, or null for off */
 HD.sleep=when=>{clearTimeout(sleepTimer);sleepAt=when>0?Date.now()+when*60000:when||null;if(when>0)sleepTimer=setTimeout(()=>{sleepAt=null;paintSleep();if(sounding()){HD.toggle();HD.say('The sleep timer stopped the music.')}},when*60000);paintSleep()};
 /* the song is over and nothing may follow. The next one waits for the play button */
@@ -69,7 +69,7 @@ HD.mini=async()=>{const api=window.documentPictureInPicture;if(!api)return HD.sa
     time(){if(!line||line.held)return;const a=A[live],d=a.duration||cur?.d||0;line.value=cur&&d?a.currentTime/d*1000:0;fill(line);left.textContent=fmt(cur?Math.floor(a.currentTime):0)+' / '+fmt(d)},
     paint(){body.replaceChildren();if(cur)HD.cover(cur.al,96,body);const d=el('div',null,body,'t');el('b',cur?.t||'Nothing is playing',d,'cut');el('span',cur?list(cur.a):'',d,'m cut');
       const r=el('div',null,d,'row'),b=(n,label,c,f)=>{put(el('button',null,r,'ic '+c),n,label).onclick=f};b('prev','Previous','prev',()=>HD.step(-1));b(sounding()?'pause':'play',sounding()?'Pause':'Play','pp',()=>HD.toggle());b('next','Next','next',()=>HD.step(1));if(cur?.al)heart(cur,r);left=el('span','',r,'time');
-      line=el('input',null,d);line.type='range';line.min=0;line.max=1000;line.setAttribute('aria-label','Position');line.oninput=()=>{line.held=true;fill(line)};line.onchange=()=>{const a=A[live];line.held=false;if(cur&&a.duration)a.currentTime=line.value/1000*a.duration};this.time()}};
+      line=el('input',null,d);line.type='range';line.min=0;line.max=1000;line.setAttribute('aria-label','Position');line.oninput=()=>{line.held=true;fill(line)};line.onchange=()=>{const a=A[live];line.held=false;if(cur&&a.duration)a.currentTime=line.value/1000*a.duration};notches(line,n=>jump(n*5));this.time()}};
   mini.look();mini.paint();win.addEventListener('keydown',onKey);win.addEventListener('pagehide',()=>{mini=null;$('mini').setAttribute('aria-pressed',false)});$('mini').setAttribute('aria-pressed',true)};
 for(const k of['song','state'])HD.on(k,()=>mini?.paint());watchers.push(k=>k==='fav'&&mini?.paint());
 put($('mini'),'mini','Mini player').onclick=()=>HD.mini();$('mini').hidden=!window.documentPictureInPicture;

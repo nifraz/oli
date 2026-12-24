@@ -1,0 +1,168 @@
+"""The Details panel: facts beside the cover, groups on few lines, and the songs and albums below them."""
+import json
+
+import pytest
+
+from browser import made_up
+from test_layout import wheel
+from test_look import look
+
+PLACES = [{"name": "One", "cols": [{"w": 60, "p": [{"k": "songs", "h": 1}]}, {"w": 40, "p": [{"k": "queue", "h": 50}, {"k": "details", "h": 50}]}]}]
+
+
+@pytest.fixture
+def page(tmp_path, open_page):
+    """Gokulam with 9 songs, and 12 more albums by its composer. Two copies of one of them."""
+    song = lambda p, n, c="Sirpy": {"i": f"{p}{n}", "f": f"0{n} - Song {n}.flac", "t": f"{p} song {n}", "a": ["Unni Menon", "P. Susheela"], "c": [c], "g": ["Soundtrack"], "d": 200 + n, "n": n, "m": 1.75e9, "ra": -6.53, "rt": -5.7}
+    album = lambda p, y, k, folder=None, c="Sirpy": {"p": folder or f"Tamil/1990s/{p} ({y}) - ACD", "t": p, "y": y, "q": "16-44.1", "o": "Lahari Audio", "s": [song(folder or p, n, c) for n in range(1, k + 1)]}
+    p = open_page(made_up(tmp_path / "x", [album("Gokulam", "1993", 9), album("Alone", "1999", 1, c="Deva"), album("Film 1", "1991", 6, "copy"), *(album(f"Film {n}", str(1990 + n), 3) for n in range(1, 13))]))
+    p.js(f"""HD.store.put('ui', {{...HD.store.get('ui', {{}}), homed: true, cur: 0, layouts: {json.dumps(PLACES)}}}); HD.ui.reload();
+        for (const s of HD.albums.find(a => a.t === 'Gokulam').s) {{ s.sure = true; s.film = {{t: 'Gokulam', y: 1993, d: ['Vikraman'], k: ['Arjun', 'Bhanupriya'], p: ['R. B. Choudary']}} }}""")
+    return p
+
+
+def about(page, album="Gokulam", n=0):
+    page.js(f"HD.about(HD.albums.find(a => a.t === {json.dumps(album)}).s[{n}])")
+
+
+def facts(page):
+    """name -> text, for every fact on the panel."""
+    return page.js("Object.fromEntries([...document.querySelectorAll('#det dd .part')].map(e => [e.dataset.n, e.textContent]))")
+
+
+def lines(page, where):
+    return page.js(f"[...document.querySelectorAll('#det {where} dt')].map(e => [e.textContent, e.nextSibling.textContent])")
+
+
+def titles(page):
+    return page.text("#det .sg .cut")
+
+
+def test_people_are_beside_the_cover(page):
+    page.size(1400, 928)
+    about(page)
+    assert [x[0] for x in lines(page, ".who")][:3] == ["Singers", "Music", "Director"]
+    got = look(page, "({cover: box('#det .big'), who: box('#det .who'), facts: box('#det .facts'), head: box('#det .head')})")
+    assert got["who"]["l"] > got["cover"]["r"] and got["who"]["b"] <= got["cover"]["b"] + 3
+    assert got["cover"]["b"] - got["head"]["b"] < 22  # less than a line is left empty
+    assert abs(got["facts"]["l"] - got["cover"]["l"]) <= 1 and 0 < got["facts"]["t"] - got["cover"]["b"] <= 16
+
+
+def test_groups_share_a_line(page):
+    about(page)
+    assert lines(page, "")[3:] == [
+        ["Cast", "Arjun, Bhanupriya"], ["Film", "Soundtrack · produced by R. B. Choudary · Lahari Audio"], ["Sound", "16-bit / 44.1 kHz · 3:21"], ["Volume", "−6.5 dB album · −5.7 dB song"],
+        ["Played", "Never · added " + page.js("new Date(1.75e12).toLocaleDateString()")], ["File", "01 - Song 1.flacTamil/1990s/Gokulam (1993) - ACD"]]
+    got = facts(page)
+    assert (got["Genre"], got["Label"], got["Producer"], got["Length"], got["Folder"]) == ("Soundtrack", "Lahari Audio", "R. B. Choudary", "3:21", "Tamil/1990s/Gokulam (1993) - ACD")
+    about(page, "Alone")
+    assert ["Genre", "Soundtrack · Lahari Audio"] in lines(page, "")
+
+
+def test_many_singers_leave_no_hole(page):
+    page.size(1400, 928)
+    page.js("HD.albums.find(a => a.t === 'Gokulam').s[0].a = Array.from({length: 14}, (_, i) => 'A Long Singer Name ' + i)")
+    about(page)
+    got = look(page, "({cover: box('#det .big'), head: box('#det .head'), facts: box('#det .facts')})")
+    assert got["head"]["b"] <= got["cover"]["b"] + 3 and got["facts"]["t"] - got["cover"]["b"] <= 16
+    assert lines(page, ".facts")[0][0] == "Singers"
+
+
+def test_songs_of_the_album(page):
+    page.size(1400, 1400)
+    about(page, n=2)
+    assert titles(page) == [f"Gokulam song {n}" for n in range(1, 10)] and page.text("#det .sg.on .cut") == ["Gokulam song 3"]
+    page.js("[...document.querySelectorAll('#det .sg')][4].click()")
+    assert page.text("#det h3") == ["Gokulam song 5"] and page.text("#det .sg.on .cut") == ["Gokulam song 5"]
+    page.tap("#det .sg", 6, clicks=2)
+    assert page.js("[HD.state.queue.length, HD.state.pos]") == [9, 6]
+    about(page, "Alone")
+    assert titles(page) == []
+
+
+def test_songs_only_as_far_as_they_fit(page):
+    page.size(1400, 928)
+    about(page)
+    n, over = len(titles(page)), page.js("(d => d.scrollHeight - d.clientHeight)(document.querySelector('#det'))")
+    assert 0 < n < 9 and over <= 1 and page.text("#det .songs button.all") == ["Show all 9"]
+    about(page, n=8)
+    assert "Gokulam song 9" in titles(page) and len(titles(page)) <= n
+    page.click("#det .songs button.all")
+    assert len(titles(page)) == 9 and page.text("#det .songs button.all") == ["Show fewer"]
+    page.js("document.querySelector('#det').scrollTop = 1e4; window.y = document.querySelector('#det').scrollTop; document.querySelectorAll('#det .sg')[7].click()")
+    assert page.js("y > 0 && Math.abs(document.querySelector('#det').scrollTop - y) < 30") and len(titles(page)) == 9
+    about(page, "Film 2")
+    about(page)
+    assert len(titles(page)) == n
+    page.size(1400, 1400)
+    page.wait("document.querySelectorAll('#det .sg').length === 9")
+    assert page.text("#det .songs button.all") == []
+
+
+def test_more_by_the_composer(page):
+    page.size(1400, 1400)
+    about(page)
+    assert page.text("#det .by h4") == ["More by Sirpy"]
+    names = page.text("#det .by .t")
+    assert 3 <= len(names) <= 12 and len(set(names)) == len(names) and "Gokulam" not in names and "Alone" not in names
+    about(page, n=1)
+    assert page.text("#det .by .t") == names  # the same ones for the whole album
+    assert look(page, "box('#det .by').b <= box('#det').b && new Set(seen('#det .by .al').map(e => box(e).t)).size === 1")
+    page.click("#det .by .al")
+    assert page.js("new Set(HD.view.map(r => r.s.al.t)).size") == 1 and page.js("HD.view[0].s.al.t") == names[0]
+    page.size(1400, 928)
+    about(page)
+    assert page.text("#det .by h4") == []
+
+
+@pytest.mark.parametrize("width,height", [(1400, 928), (900, 700), (1919, 1080), (420, 800)])
+def test_nothing_sticks_out(page, width, height):
+    page.size(width, height)
+    page.js("HD.ui.show('details')")
+    about(page)
+    assert page.js("(d => d.scrollWidth <= d.clientWidth)(document.querySelector('#det'))") and page.errors == []
+
+
+def test_details_button(page):
+    page.size(1619, 928)
+    on = "[HD.ui.shown('details'), document.querySelector('#bd').getAttribute('aria-pressed')]"
+    assert page.js(on) == [True, "true"] and page.js("document.querySelector('#bd').title") == "Details (I)"
+    page.click("#bd")
+    assert page.js(on) == [False, "false"]
+    page.key("i")
+    assert page.js(on) == [True, "true"]
+    assert look(page, "seen('#end>*').map(e => e.id || '|')") == ["volb", "vol", "|", "bl", "bd", "bq", "|", "sleep", "mini", "full"]
+
+
+@pytest.mark.parametrize("width,most", [(1919, 140), (1619, 140), (1100, 110)])
+def test_volume_bar_is_short(page, width, most):
+    page.size(width, 928)
+    got = look(page, "({vol: box('#vol').w, gap: box('#volb').l - box('#t1').r, line: box('#line').w})")
+    assert 60 <= got["vol"] <= most and got["gap"] <= 28 and got["line"] > 3 * got["vol"]
+
+
+def test_wheel_on_every_slider(page):
+    page.size(1619, 928)
+    page.click("#bs")
+    for slider, notch in [("#rowh", 1), ("#fsz", 1), ("#fade", 1)]:
+        page.js(f"(e => {{ e.value = +e.min + 3; e.dispatchEvent(new Event('input', {{bubbles: true}})) }})(document.querySelector('{slider}')); new Promise(r => setTimeout(r, 300))")
+        start = page.js(f"+document.querySelector('{slider}').value")
+        wheel(page, slider, -100)
+        assert page.js(f"+document.querySelector('{slider}').value") == start + notch, slider
+        wheel(page, slider, 100)
+        wheel(page, slider, 100)
+        assert page.js(f"+document.querySelector('{slider}').value") == start - notch, slider
+    assert page.js("HD.store.get('settings').fade") == 2 and page.text("#fadetext") == ["2 seconds"]
+    page.click("#bs")
+    page.js("HD.ui.show('albums')")
+    size = "+document.querySelector('.pane[data-k=albums] input[type=range]').value"
+    start = page.js(size)
+    wheel(page, ".pane[data-k=albums] input[type=range]", 100)
+    assert page.js(size) == start - 10
+
+
+def test_scrolling_past_a_slider_does_not_move_it(page):
+    page.click("#bs")
+    got = page.js("""(() => { const f = document.querySelector('#fade'), go = (e, y) => { const w = new WheelEvent('wheel', {deltaY: y, bubbles: true, cancelable: true}); e.dispatchEvent(w); return w.defaultPrevented };
+        return [go(document.querySelector('#set'), 100), go(f, -100), f.value] })()""")
+    assert got == [False, False, "0"]

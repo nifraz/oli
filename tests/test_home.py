@@ -110,9 +110,9 @@ def test_details_line(at_home):
     page = at_home([album("A")], heard=heard(3, *ids("A", 1)))
     page.js("HD.about(HD.songs[0]);1")
     text = " ".join(page.text("#det"))
-    assert "In MusicBee" in text and f"Last on {page.js(f'new Date({ago(3)}*1000).toLocaleDateString()')}" in text
+    assert f"in MusicBee on {page.js(f'new Date({ago(3)}*1000).toLocaleDateString()')}" in text
     page.js("HD.about(HD.songs[1]);1")
-    assert "In MusicBee" not in " ".join(page.text("#det"))
+    assert "MusicBee" not in " ".join(page.text("#det"))
 
 
 # ---- the Home tab

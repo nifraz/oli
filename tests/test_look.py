@@ -85,17 +85,17 @@ FACTS = """Object.assign(HD.songs[0], {l: ['Panchu Arunachalam'], g: ['Soundtrac
 def test_details_fill_a_wide_panel(page):
     page.size(1619, 928)
     page.js(FACTS)
-    page.wait("document.querySelectorAll('#det dd').length > 10")
-    got = look(page, """({pane: box('#det'), cover: box('#det .big'), title: box('#det h3'), ends: Math.max(...seen('#det dd').map(e => box(e).b)), left: new Set(seen('#det dt').map(e => Math.round(box(e).l))).size,
-        folder: [...document.querySelectorAll('#det dt')].find(e => e.textContent === 'Folder').nextSibling.getBoundingClientRect().width, over: document.querySelector('#det').scrollWidth > document.querySelector('#det').clientWidth})""")
-    assert got["cover"]["w"] >= 150 and got["title"]["l"] > got["cover"]["r"] and got["left"] == 2
+    page.wait("document.querySelectorAll('#det dd').length > 7")
+    got = look(page, """({pane: box('#det'), cover: box('#det .big'), title: box('#det h3'), ends: Math.max(...seen('#det dd').map(e => box(e).b)), folder: box('#det .part[data-n=Folder]').w, facts: box('#det .facts').w,
+        over: document.querySelector('#det').scrollWidth > document.querySelector('#det').clientWidth})""")
+    assert got["cover"]["w"] >= 150 and got["title"]["l"] > got["cover"]["r"] and got["facts"] > got["pane"]["w"] * .9
     assert got["ends"] <= got["pane"]["b"] and got["folder"] > got["pane"]["w"] * .6 and not got["over"]
 
 
 def test_details_in_a_narrow_panel(page):
     page.size(1000, 928)
     page.js(FACTS)
-    page.wait("document.querySelectorAll('#det dd').length > 10")
+    page.wait("document.querySelectorAll('#det dd').length > 7")
     got = look(page, "[document.querySelector('#det').clientWidth, new Set(seen('#det dt').map(e => Math.round(box(e).l))).size, document.querySelector('#det').scrollWidth > document.querySelector('#det').clientWidth]")
     assert got[0] < 380 and got[1:] == [1, False]
 
