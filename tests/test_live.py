@@ -414,3 +414,17 @@ def test_joined_songs(page):
     # no silence in the picture where the songs meet: every column of the last three seconds has one of the tones
     assert page.js("""(n => { for (let k = n - 400; k < n - 9; k++) if (Math.max(HD.live.level(k, 1000)[0], HD.live.level(k, 3000)[0]) < -25) return n - k; return 0 })(HD.live.stats().columns)""") == 0
     assert page.errors == [] and page.js("said") == []
+
+
+def test_boxes_look_the_same_in_full_screen(page):
+    """The whole page in full screen: what opens then can sit beside the body, and needs its letters and colour all the same."""
+    page.tap("#full")
+    page.wait("!!document.fullscreenElement && HD.ui.shown('spectrum')")
+    page.click(".pane[data-k=spectrum] [title='Settings of the live view']")
+    page.js("HD.say('Hello', () => 0)")
+    style = "(e => [getComputedStyle(e).fontFamily, getComputedStyle(e).fontSize])"
+    for box in ("#looks", "#looks select", "#msg", "#msg button"):
+        assert page.js(f"{style}(document.querySelector('{box}'))") == page.js(f"{style}(document.body)"), box
+    assert page.js("getComputedStyle(document.querySelector('#looks')).color === getComputedStyle(document.body).color")
+    page.js("document.exitFullscreen()")
+    page.wait("!document.fullscreenElement")

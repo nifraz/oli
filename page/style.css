@@ -1,7 +1,9 @@
 :root{color-scheme:light dark;--bg:light-dark(#dde4e8,#090e12);--pane:light-dark(#fafcfd,#121a20);--hi:light-dark(#eaf0f3,#1d272f);--fg:light-dark(#16212a,#e6edf1);--mu:light-dark(#50606b,#9aa9b4);--ln:light-dark(#cfd9df,#2a3741);--acc:light-dark(#0a6170,#56c4d2);--on:light-dark(#fff,#0a1318);--bad:light-dark(#a82a1f,#ff8a7a);--soft:color-mix(in srgb,var(--acc) 12%,var(--pane));--fs:13px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
-body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:var(--fs)/1.4 "Segoe UI","Nirmala UI",system-ui,sans-serif;overflow:hidden}
+/* on the document, since in full screen some boxes sit beside the body */
+html{color:var(--fg);font:var(--fs)/1.4 "Segoe UI","Nirmala UI",system-ui,sans-serif}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);overflow:hidden}
 button,select,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0;text-align:left}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 svg{width:18px;height:18px;display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}svg .f{fill:currentColor;stroke-width:1}[aria-pressed=true]>svg .on{fill:currentColor}
