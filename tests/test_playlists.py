@@ -392,7 +392,7 @@ def test_prototype_is_carried_over_once(library, open_page):
 def fill(page):
     page.js(f"for (const [k, v] of Object.entries({json.dumps(OLD)})) HD.store.change(k, () => v); HD.rate([HD.songs[0]], 4);"
             f"HD.store.change('rules', () => [{json.dumps(RULE)}]); HD.store.change('presets', () => [{{name: 'P', bands: Array(10).fill(1)}}]);"
-            "HD.store.change('log', () => [[100, 'a', 60]]); HD.ui.rename(0, 'Home')")
+            "HD.store.change('log', () => [[100, 'a', 60]]); HD.ui.rename(1, 'Films')")
 
 
 def test_round_trip(page):
@@ -401,9 +401,9 @@ def test_round_trip(page):
     assert json.loads(data)["app"] == "hd-player" and json.loads(data)["v"] == 2
     page.js("localStorage.clear()")
     page.reload()
-    assert page.js(KEPT) == [None] * 8 and page.text("#tabs [role=tab]")[0] == "Library"
+    assert page.js(KEPT) == [None] * 8 and "Films" not in page.text("#tabs [role=tab]")
     assert page.js(f"HD.importData({data}, 'replace')") == "Imported 1 favourite, 1 rating, 1 playlist, 1 saved search and plays for 1 song."
-    assert page.js(KEPT) == before and page.text("#tabs [role=tab]")[0] == "Home"
+    assert page.js(KEPT) == before and page.text("#tabs [role=tab]")[1] == "Films"
 
 
 def test_import_version_1(page):
@@ -411,7 +411,7 @@ def test_import_version_1(page):
     data = {"app": "hd-player", "v": 1, "fav": ["new"], "plays": {}, "lists": [], "smart": []}
     page.js(f"HD.importData({json.dumps(data)}, 'replace')")
     assert page.js("[HD.store.get('fav'), HD.store.get('lists')]") == [["new"], []]
-    assert len(page.js("HD.store.get('rate')")) == 1 and page.text("#tabs [role=tab]")[0] == "Home"
+    assert len(page.js("HD.store.get('rate')")) == 1 and page.text("#tabs [role=tab]")[1] == "Films"
 
 
 def test_merge(page):
@@ -426,7 +426,7 @@ def test_merge(page):
     assert [r["name"] for r in page.js("HD.store.get('rules')")] == ["R", "R (2)"] and [r["name"] for r in page.js("HD.store.get('presets')")] == ["P", "P (2)"]
     assert page.js("HD.store.get('log')") == [[50, "b", 9], [100, "a", 60]] and page.js("HD.store.get('eq')") is None
     page.js("HD.importData(HD.exportData(), 'merge')")
-    assert list(lists(page)) == ["Rain", "Rain (2)"] and page.text("#tabs [role=tab]")[0] == "Home"
+    assert list(lists(page)) == ["Rain", "Rain (2)"] and page.text("#tabs [role=tab]")[1] == "Films"
 
 
 @pytest.mark.parametrize("data,why", [
@@ -452,7 +452,7 @@ def test_import_file_asks_and_can_be_undone(library, open_page):
     page.js("[...document.querySelectorAll('#dlg button')].find(b => b.textContent === 'Replace').click()")
     page.wait("HD.store.get('fav')[0] === 'new'")
     page.click("#msg button")
-    assert page.js(KEPT) == before and page.text("#tabs [role=tab]")[0] == "Home"
+    assert page.js(KEPT) == before and page.text("#tabs [role=tab]")[1] == "Films"
 
 
 def test_real_dialog(library, open_page):

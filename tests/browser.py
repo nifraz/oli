@@ -87,7 +87,7 @@ class Browser:
 
 
 class Page:
-    def __init__(self, browser, context, html, width, height):
+    def __init__(self, browser, context, html, width, height, home):
         self.browser, self.context, self.html, self.errors = browser, context, html, []
         target = browser.send("Target.createTarget", url="about:blank", browserContextId=context)["targetId"]
         self.session = browser.send("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
@@ -95,6 +95,9 @@ class Page:
         self.send("Runtime.enable")
         self.send("Page.enable")
         self.size(width, height)
+        if not home:  # as for someone who chose to go on where they were. A new browser then starts on Library
+            self.send("Page.addScriptToEvaluateOnNewDocument", source="""if(location.protocol==='file:'&&!localStorage.getItem('hdplayer:settings'))
+                localStorage.setItem('hdplayer:settings','{"start":"last"}')""")
         self.goto(html)
 
     def send(self, method, **params):
@@ -131,6 +134,10 @@ class Page:
 
     def text(self, selector):
         return self.js(f"[...document.querySelectorAll({json.dumps(selector)})].map(e => e.textContent)")
+
+    def tab(self, name):
+        """Open a layout by its name."""
+        self.js(f"[...document.querySelectorAll('#tabs .tab')].find(b => b.textContent === {json.dumps(name)}).click()")
 
     def click(self, selector, index=0):
         self.js(f"document.querySelectorAll({json.dumps(selector)})[{index}].click()")
@@ -226,8 +233,8 @@ def open_page():
     context = b.send("Target.createBrowserContext")["browserContextId"]
     pages = []
 
-    def start(html, width=1400, height=850):
-        pages.append(Page(b, context, Path(html), width, height))
+    def start(html, width=1400, height=850, home=False):
+        pages.append(Page(b, context, Path(html), width, height, home))
         return pages[-1]
     yield start
     for page in pages:

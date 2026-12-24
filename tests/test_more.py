@@ -185,7 +185,8 @@ def test_full_screen(page, deleted):
 def test_another_layout_in_full_screen_stays(page):
     page.tap("#full")
     page.wait("HD.ui.shown('lyrics')")
-    page.js("HD.ui.use(1);document.exitFullscreen()")
+    page.tab("Albums")
+    page.js("document.exitFullscreen()")
     page.wait("!document.fullscreenElement")
     assert layout(page)[0] == "Albums"
 

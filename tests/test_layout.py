@@ -35,8 +35,8 @@ def choose(page, text):
 
 def test_standard_layouts(page):
     assert grid(page) == [["filter"], ["songs"], ["queue", "details"]]
-    assert page.text("#tabs [role=tab]")[:3] == ["Library", "Albums", "Now playing"] and page.errors == []
-    page.click("#tabs [role=tab]", 1)
+    assert page.text("#tabs [role=tab]")[-4:] == ["Library", "Albums", "Now playing", "Sound"] and page.errors == []
+    page.tab("Albums")
     assert grid(page) == [["filter"], ["albums", "songs"], ["details", "queue"]]
 
 
@@ -115,20 +115,26 @@ def test_resize(page):
     assert abs(width(page, "filter") - before - 60) <= 2
 
 
+def tab_at(page, name):
+    return page.text("#tabs [role=tab]").index(name)
+
+
 def test_saved(page):
-    page.js("HD.ui.place('details', 'filter', 'down'); HD.ui.add('Mine'); HD.ui.hide('queue'); HD.ui.rename(1, 'Covers')")
+    page.js("HD.ui.place('details', 'filter', 'down'); HD.ui.add('Mine'); HD.ui.hide('queue')")
+    page.js(f"HD.ui.rename({tab_at(page, 'Albums')}, 'Covers')")
     want = grid(page)
     page.reload()
-    assert page.text("#tabs [role=tab]")[:3] == ["Library", "Covers", "Now playing"] and page.text("#tabs [role=tab]")[-1] == "Mine"
+    assert page.text("#tabs [role=tab]")[-5:] == ["Library", "Covers", "Now playing", "Sound", "Mine"]
     assert grid(page) == want == [["filter", "details"], ["songs"]]
     assert page.text("#tabs [aria-selected=true]") == ["Mine"]
-    page.js("HD.ui.use(0)")
+    page.tab("Library")
     assert grid(page) == [["filter", "details"], ["songs"], ["queue"]]
-    page.js("HD.ui.remove(0)")
+    first = tab_at(page, "Library")
+    page.js(f"HD.ui.remove({first})")
     assert "Library" not in page.text("#tabs [role=tab]")
     page.click("#msg button")
-    assert page.text("#tabs [role=tab]")[0] == "Library" and grid(page) == [["filter", "details"], ["songs"], ["queue"]]
-    page.js("HD.ui.reset(0)")
+    assert tab_at(page, "Library") == first and grid(page) == [["filter", "details"], ["songs"], ["queue"]]
+    page.js(f"HD.ui.reset({first})")
     assert grid(page) == [["filter"], ["songs"], ["queue", "details"]] and "Mine" in page.text("#tabs [role=tab]")
     page.js("HD.ui.remove(0); HD.ui.reset()")
     assert grid(page) == [["filter"], ["songs"], ["queue", "details"]] and len(page.text("#tabs [role=tab]")) >= 3
@@ -498,7 +504,7 @@ def long_lists(tmp_path, open_page):
 PLACES = "['songs', 'queue'].map(k => document.querySelector(`.pane[data-k=${k}] .vs`).scrollTop)"
 
 
-@pytest.mark.parametrize("change", ["HD.ui.hide('details')", "HD.ui.use(2); HD.ui.use(0)", "HD.ui.place('details', 'filter', 'down')", "HD.ui.show('lyrics')"])
+@pytest.mark.parametrize("change", ["HD.ui.hide('details')", "for (const t of ['Now playing', 'Library']) [...document.querySelectorAll('#tabs .tab')].find(b => b.textContent === t).click()", "HD.ui.place('details', 'filter', 'down')", "HD.ui.show('lyrics')"])
 def test_lists_stay_where_they_were(long_lists, change):
     page = long_lists
     page.js(change)
@@ -509,7 +515,8 @@ def test_lists_stay_where_they_were(long_lists, change):
 
 def test_a_new_search_still_starts_at_the_top(long_lists):
     page = long_lists
-    page.js("HD.ui.use(2); HD.setWords('song 1')")
+    page.tab("Now playing")
+    page.js("HD.setWords('song 1')")
     assert page.js("document.querySelector('.pane[data-k=songs] .vs').scrollTop") == 0
 
 

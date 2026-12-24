@@ -31,7 +31,8 @@ def _tones(tmp_path_factory):
 @pytest.fixture
 def page(_tones, open_page):
     page = open_page(_tones / "Player.html", 1000, 520)
-    page.js("window.said = []; const say = HD.say; HD.say = (t, ...x) => { said.push(t); say(t, ...x) }; HD.ui.use(3)")
+    page.js("window.said = []; const say = HD.say; HD.say = (t, ...x) => { said.push(t); say(t, ...x) }")
+    page.tab("Sound")
     return page.connect()
 
 
@@ -105,15 +106,15 @@ def test_keeps_pace_with_the_sound(page):
 
 def test_hidden_does_nothing(page):
     play(page)
-    page.js("HD.ui.use(0)")
+    page.tab("Library")
     settle(page)
     a = stats(page)
     settle(page)
     b = stats(page)
     assert a["frames"] == b["frames"] and a["work"][1] == b["work"][1] and not b["running"]
-    page.js("HD.ui.use(3)")
+    page.tab("Sound")
     page.wait(f"HD.live.stats().frames > {b['frames'] + 5} && HD.live.stats().columns > {b['columns'] + 20}")
-    page.js("HD.ui.use(2)")  # another layout that has it
+    page.tab("Now playing")  # another layout that has it
     page.wait(f"HD.live.stats().columns > {stats(page)['columns'] + 20}")
     assert page.errors == []
 
@@ -126,7 +127,7 @@ def test_bars_and_waveform_stay(page):
         page.wait("(() => { const c = document.querySelector('.pane[data-k=spectrum] canvas'); if (!c.width) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 4) s.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return s.size > 1 })()")
     page.reload()
     page.connect()
-    page.js("HD.ui.use(3)")
+    page.tab("Sound")
     assert page.js("document.querySelector('.pane[data-k=spectrum] select').value") == "wave"
 
 
@@ -134,7 +135,7 @@ def test_old_choice(page):
     """What was the spectrogram opens the live view."""
     page.js("localStorage.setItem('hdplayer:settings', JSON.stringify({viz: 'gram', live: {colours: 'Nothing', top: 8000, glow: 1}}))")
     page.reload()
-    page.js("HD.ui.use(3)")
+    page.tab("Sound")
     page.connect()
     assert page.js("document.querySelector('.pane[data-k=spectrum] select').value") == "live"
     assert page.js("HD.live.look") == {**LOOK, "top": 8000}  # and of damaged settings, only the good ones count
@@ -142,7 +143,8 @@ def test_old_choice(page):
 
 def test_no_webgl(_tones, open_page):
     page = open_page(_tones / "Player.html", 1000, 520)
-    page.js("window.said = []; const say = HD.say; HD.say = (t, ...x) => { said.push(t); say(t, ...x) }; const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...x) { return k === 'webgl2' ? null : get.call(this, k, ...x) }; HD.ui.use(3)")
+    page.js("window.said = []; const say = HD.say; HD.say = (t, ...x) => { said.push(t); say(t, ...x) }; const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...x) { return k === 'webgl2' ? null : get.call(this, k, ...x) }")
+    page.tab("Sound")
     page.connect()
     page.wait("said.length")
     assert page.js("said")[0].endswith("so here are the bars.")
@@ -160,7 +162,8 @@ def test_context_lost(page):
 
 def test_no_worklet(_tones, open_page):
     page = open_page(_tones / "Player.html", 1000, 520)
-    page.js("window.said = []; const say = HD.say; HD.say = (t, ...x) => { said.push(t); say(t, ...x) }; AudioWorklet.prototype.addModule = () => Promise.reject(new Error('no')); HD.ui.use(3)")
+    page.js("window.said = []; const say = HD.say; HD.say = (t, ...x) => { said.push(t); say(t, ...x) }; AudioWorklet.prototype.addModule = () => Promise.reject(new Error('no'))")
+    page.tab("Sound")
     page.connect()
     page.js("HD.play(HD.songs, 0)")
     page.wait("said.length && !HD.audio.paused && HD.audio.currentTime > .1")
@@ -329,7 +332,7 @@ def test_settings_are_saved_and_reset(page):
             "fall": 200, "peaks": True, "average": True, "labels": False, "harmonics": False, "glow": False, "backdrop": True}
     assert page.js("HD.live.look") == want
     page.connect()
-    page.js("HD.ui.use(3)")
+    page.tab("Sound")
     page.click(".pane[data-k=spectrum] [title='Settings of the live view']")
     page.click("#looks .btn")
     assert page.js("HD.live.look") == LOOK and page.js("document.querySelector('#looks [data-k=colours]').value") == "Turbo"

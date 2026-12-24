@@ -25,8 +25,8 @@ def ids(title, *numbers):
 
 @pytest.fixture
 def at_home(open_page, tmp_path):
-    """at_home(albums, heard={}, films=[(album, date[, 1 if unsure])], fav, rate, lost) opens the page on 24 December 2026."""
-    def start(albums, heard=None, films=(), fav=(), rate=None, now=NOW, lost=None):
+    """at_home(albums, heard={}, films=[(album, date[, 1 if unsure])], fav, rate, lost) opens the page on 24 December 2026, with home=True on Home."""
+    def start(albums, heard=None, films=(), fav=(), rate=None, now=NOW, lost=None, home=False, width=1400):
         html = made_up(tmp_path / f"lib{len(list(tmp_path.iterdir()))}", albums)
         info = {"heard": heard or {}, "lost": lost or {}, "films": {}, "songs": {}}
         for n, (title, date, *unsure) in enumerate(films):
@@ -35,9 +35,12 @@ def at_home(open_page, tmp_path):
                 if a["t"] == title:
                     info["songs"].update({s["i"]: [str(n), *unsure] for s in a["s"]})
         (html.parent / "_Player/info.js").write_text("window.INFO=" + json.dumps(info), "utf-8")
-        page = open_page(html)
+        page = open_page(html, home=home, width=width)
+        page.blank = html.with_name("blank.html")  # shares what the browser saved
+        page.blank.write_text("<!doctype html>", "utf-8")
         page.js(f"HD.store.change('fav',()=>{json.dumps(list(fav))});HD.store.change('rate',()=>({json.dumps(rate or {})}));1")
         clock(page, now)
+        page.js("HD.refresh('home');1")
         return page
     return start
 
