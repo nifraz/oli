@@ -55,6 +55,15 @@ def test_disc_defaults_to_1(make_flac, tmp_path):
     assert read_audio(make_flac(tmp_path / "b.flac", DISCNUMBER="2/3"))["disc"] == 2
 
 
+@pytest.mark.parametrize("lines,want", [
+    (["BPM=90"], 90), (["bpm=124.2"], 124), (["TBPM=98,6"], 99), (["BPM= 130 BPM"], 130), (["BPM=0", "TBPM=120"], 120),
+    (["BPM=0"], 0), (["BPM=BMW"], 0), (["BPM="], 0), (["BPM=9000"], 0), (["BPM=-90"], 0), (["TITLE=x"], 0)])
+def test_tempo(make_flac, tmp_path, lines, want):
+    f = make_flac(tmp_path / "a.flac")
+    add_comments(f, *lines)
+    assert read_audio(f)["bpm"] == want
+
+
 @pytest.mark.parametrize("text,want", [("-8.80 dB", -8.8), ("+1.5 dB", 1.5), ("junk", 0.0), (None, 0.0)])
 def test_gain(make_flac, tmp_path, text, want):
     tags = {"REPLAYGAIN_TRACK_GAIN": text, "REPLAYGAIN_ALBUM_GAIN": text} if text else {}

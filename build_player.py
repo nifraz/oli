@@ -151,7 +151,7 @@ def _song(r, extra):
     return _full({
         "i": r["id"], "f": r["path"].rpartition("/")[2], "t": r["title"], "a": r["artist"], "c": r["composer"],
         "l": r["lyricist"], "g": r["genre"], "n": r["track"], "k": r["disc"] if r["disc"] != 1 else 0,
-        "d": r["seconds"], "rt": r["gain_track"], "ra": r["gain_album"], "m": r["added"],
+        "d": r["seconds"], "rt": r["gain_track"], "ra": r["gain_album"], "b": r["bpm"], "m": r["added"],
         "ly": 1 if r["lyrics"] else 2 if r["id"] in extra else 0, "x": 0 if r["ok"] else 1})
 
 

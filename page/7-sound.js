@@ -27,7 +27,7 @@ const toolsButton=()=>{$('tools').textContent=snd.on?'On':'Turn on';$('tools').d
 folderStore().then(async h=>{if(!h||snd.handle)return;snd.handle=h;if(await h.queryPermission({mode:'read'})==='granted')snd.connect(h)}).catch(()=>{});
 
 /* ---- equaliser ---- song > pre > one filter for each band > spectrum > master. "pre" turns the sound down by the biggest boost, so that it doesn't distort */
-const LOUDEST=15,FREQUENCIES={10:[31,62,125,250,500,1000,2000,4000,8000,16000],15:[25,40,63,100,160,250,400,630,1000,1600,2500,4000,6300,10000,16000]};
+const LOUDEST=15,FREQUENCIES={10:[32,64,125,250,500,1000,2000,4000,8000,16000],15:[32,50,80,125,200,300,500,750,1200,1900,3000,4600,7000,11000,18000]};
 const levels=x=>Array.isArray(x)&&!!FREQUENCIES[x.length]&&x.every(Number.isFinite),limited=x=>x.map(v=>Math.max(-LOUDEST,Math.min(LOUDEST,v)));
 const savedEq=()=>(e=>levels(e?.bands)?{on:!!e.on,name:String(e.name||'Custom'),own:!!e.own,bands:limited(e.bands)}:{on:false,name:'Flat',own:false,bands:Array(15).fill(0)})(HD.store.get('eq'));let eq=savedEq();function readEq(){eq=savedEq();if(snd.on)chain();HD.refresh('eq')}Object.defineProperty(HD,'eq',{get:()=>eq});
 const boost=()=>eq.on?Math.max(0,...eq.bands):0;

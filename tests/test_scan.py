@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 
@@ -62,6 +63,18 @@ def test_second_run_reads_nothing(many, tmp_path, monkeypatch):
     os.utime(many / "Tamil/A0/03.flac", (1, 1))
     scan(many, tmp_path / "c.json", **quiet)
     assert len(calls) == 1
+
+
+def test_songs_read_before_tempo_was_are_read_again(many, tmp_path, monkeypatch):
+    cache = tmp_path / "c.json"
+    monkeypatch.setattr(scanner, "created", lambda stat: 1000)
+    first = scan(many, cache, **quiet)
+    kept = json.loads(cache.read_text("utf-8"))
+    for entry in kept["files"].values():
+        del entry["song"]["bpm"]
+    cache.write_text(json.dumps(kept), "utf-8")
+    monkeypatch.setattr(scanner, "created", lambda stat: 9000)
+    assert scan(many, cache, **quiet) == first  # with the date they were added
 
 
 def test_added_is_remembered(make_flac, lib, tmp_path, monkeypatch):

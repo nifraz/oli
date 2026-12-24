@@ -35,7 +35,7 @@ def scan(root, cache_file, accept_removals=False, progress=print, known=None):
     try:
         for n, (path, stat, cover) in enumerate(found, 1):
             entry = old.get(path)
-            if not entry or entry["size"] != stat.st_size or entry["mtime"] != stat.st_mtime_ns:
+            if not entry or entry["size"] != stat.st_size or entry["mtime"] != stat.st_mtime_ns or "bpm" not in entry["song"]:
                 song = read_audio(root / path)
                 song["added"] = added.setdefault(song["id"], created(stat))
                 files[path] = {"size": stat.st_size, "mtime": stat.st_mtime_ns, "song": song}

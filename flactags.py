@@ -15,7 +15,7 @@ def read_audio(path):
     path = Path(path)
     result = {"title": NUMBER.sub("", path.stem), "album": "", "albumartist": [], "artist": [], "composer": [],
               "lyricist": [], "genre": [], "year": "", "label": "", "track": 0, "disc": 1, "seconds": 0, "bits": 0,
-              "rate": 0, "gain_track": 0.0, "gain_album": 0.0, "lyrics": "", "id": "", "ok": False}
+              "rate": 0, "gain_track": 0.0, "gain_album": 0.0, "bpm": 0, "lyrics": "", "id": "", "ok": False}
     with open(path, "rb") as f:
         try:
             info, tags = _blocks(f)
@@ -42,7 +42,7 @@ def read_audio(path):
                   label=first("organization") or first("label"), track=_int(first("tracknumber")),
                   disc=_int(first("discnumber")) or 1, seconds=round(samples / rate) if rate else 0,
                   bits=(bits >> 36 & 31) + 1, rate=rate, gain_track=_gain(first("replaygain_track_gain")),
-                  gain_album=_gain(first("replaygain_album_gain")),
+                  gain_album=_gain(first("replaygain_album_gain")), bpm=_tempo(tags.get("bpm", []) + tags.get("tbpm", [])),
                   lyrics=first("lyrics") or first("unsyncedlyrics"), ok=True)
     return result
 
@@ -117,6 +117,12 @@ def _int(text):
 def _gain(text):
     found = re.match(r"\s*([-+]?\d+(?:\.\d+)?)", text)
     return float(found[1]) if found else 0.0
+
+
+def _tempo(values):
+    """The first that can be a tempo, in whole beats a minute. Many files say 0, which means nobody knew."""
+    found = (re.match(r"\s*(\d+(?:[.,]\d+)?)", v) for v in values)
+    return next((round(n) for n in (float(m[1].replace(",", ".")) for m in found if m) if 20 <= n <= 400), 0)
 
 
 def _hash(*parts):
