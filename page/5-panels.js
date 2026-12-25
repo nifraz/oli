@@ -41,7 +41,7 @@ HD.rows=(box,height,draw)=>{const sc=el('div',null,box,'vs'),inner=el('div',null
     for(const[i,e]of drawn)if(i<from||i>=to){e.remove();drawn.delete(i)}
     let next=null;for(let i=to-1;i>=from;i--){let e=drawn.get(i);if(!e){e=draw(items[i],i);e.style.top=i*h+'px';e.style.height=h+'px';drawn.set(i,e)}if(e.parentNode!==inner)inner.insertBefore(e,next);next=e}};
   sc.onscroll=paint;new ResizeObserver(paint).observe(sc);
-  return{sc,each(f){for(const[i,e]of drawn)f(e,items[i],i)},row:i=>drawn.get(i),redraw(){this.set(items,true)},
+  return{sc,top:()=>Math.round(sc.scrollTop/h),go(i){sc.scrollTop=i*h;paint()},each(f){for(const[i,e]of drawn)f(e,items[i],i)},row:i=>drawn.get(i),redraw(){this.set(items,true)},
     /* a focused button stays focused, also when its row is drawn again */
     set(list,stay){const y=stay?sc.scrollTop:0,on=document.activeElement,had=stay&&inner.contains(on)&&[...drawn].find(([,e])=>e.contains(on)),nth=had?[...had[1].querySelectorAll('button')].indexOf(on):-1;items=list;h=height();drawn.clear();inner.replaceChildren();inner.style.height=items.length*h+'px';sc.scrollTop=y;paint();if(nth>=0)drawn.get(had[0])?.querySelectorAll('button')[nth]?.focus({preventScroll:true})},
     show(i,middle){const y=i*h,H=sc.clientHeight;if(y<sc.scrollTop||y+h>sc.scrollTop+H)sc.scrollTop=middle?y-H/2:y<sc.scrollTop?y:y+h-H;paint()}}};

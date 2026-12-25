@@ -38,7 +38,7 @@ const rows=()=>ownRows??=(()=>{const{kind,name}=HD.query.source;const ss=kind===
 /* the rows in one order. Rows with the same value stay in album order, and rows without a value come last, both ways */
 function ordered(){const sort=HD.query.sort;if(!sort)return rows();const[k,dir]=sort;return orders[k+dir]??=(()=>{near??=[...rows()].sort((p,q)=>(p.s.r_??1e9)-(q.s.r_??1e9));const C=COLUMNS[k],v=near.map(C.by||C.of);let rank; // the plain sort first leaves far less for the slow one
   if(C.by)rank=v;else{const all=[...new Set(v)].filter(Boolean).sort().sort(compare),at=new Map(all.map((x,i)=>[x,i+1]));rank=v.map(x=>at.get(x)||0)}
-  const last=Number.MAX_VALUE;return near.map((r,i)=>[rank[i]?rank[i]*dir:last,i,r]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]).map(x=>x[2])})()}
+  const last=Number.MAX_VALUE;const out=near.map((r,i)=>[rank[i]?rank[i]*dir:last,i,r]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]).map(x=>x[2]);out.values=new Map(near.map((r,i)=>[r,v[i]]));return out})()}
 const wordsOf=s=>s.x_??=index([s.t,...s.a]);
 /* words written in Tamil find the names by their sound */
 const wordsIn=t=>HD.fold(TAMIL.test(t)?HD.latin(t):t).split(' ').filter(Boolean);
@@ -57,7 +57,7 @@ function sift(){search();const picks=Object.entries(HD.query.pick),nots=Object.e
 const passes=(s,skip)=>s.miss_===''||s.miss_===skip;
 /* a picked value stays in its list, also when no song with it is left */
 const withPicked=(k,all)=>{const here=new Set(all.map(o=>o.key)),out=[...HD.query.pick[k]||[]].filter(key=>!here.has(key)).map(key=>({key,name:nameOf(k,key),n:0})).concat(all);out.all=all.all;return out};
-Object.defineProperty(HD,'view',{get:()=>seen??=(sift(),apart(ordered().filter(r=>r.s.miss_==='')))});
+Object.defineProperty(HD,'view',{get:()=>seen??=(()=>{sift();const all=ordered(),l=apart(all.filter(r=>r.s.miss_===''));l.values=all.values;return l})()});
 /* songs that only sound like the words come after the others, and those with the words in their lyrics after these. "parts" says where they begin */
 const apart=l=>{if(!found)return l;const far=l.filter(r=>r.s.far_===found),sung=l.filter(r=>r.s.sung_===found);if(!far.length&&!sung.length)return l;const near=l.filter(r=>r.s.far_!==found&&r.s.sung_!==found),all=[...near,...far,...sung];all.parts=[];
   if(far.length)all.parts.push([near.length,near.length?'Sounds the same':TAMIL.test(HD.query.words)?'These names sound like it':'Nothing is spelled like this. These sound the same:']);if(sung.length)all.parts.push([near.length+far.length,'In the lyrics']);return all};

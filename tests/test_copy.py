@@ -16,6 +16,7 @@ def page(library, open_page):
 
 
 def test_off_at_first(page):
+    page.wait("!!document.querySelector('#auto .btn')")  # once the browser has opened its store
     assert page.text("#auto .btn") == ["Choose a file…", "Bring back a copy…"] and page.text("#auto p")[0].startswith("Off.")
 
 
