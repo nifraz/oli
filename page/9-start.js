@@ -43,23 +43,11 @@ Object.defineProperty(HD,'KEYS',{get:()=>({...Object.fromEntries(Object.entries(
 const KEYNAMES={' ':'Space','':'–',arrowleft:'←',arrowright:'→',arrowup:'↑',arrowdown:'↓'},keyName=k=>KEYNAMES[k]??(k.length===1?k.toUpperCase():k[0].toUpperCase()+k.slice(1));
 function onKey(e){if(stripKey(e))return;const t=e.target,k=e.key.toLowerCase(),now=HD.KEYS,f=ACTIONS[Object.keys(ACTIONS).find(a=>now[a]===k)]?.[2];if(!f||e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]')||$('menu')||/^(SELECT|TEXTAREA)$/.test(t.tagName)||(t.tagName==='INPUT'&&!(t.type==='range'&&(k===' '||t.id==='seek'||!k.startsWith('arrow')))&&!(t.type==='checkbox'&&k!==' '))||(e.repeat&&!k.startsWith('arrow'))||(k===' '&&/^(BUTTON|SUMMARY)$/.test(t.tagName)))return;e.preventDefault();f()}
 addEventListener('keydown',onKey);
-/* choosing the keys. Only what differs is saved. A key has one action */
-let waiting=null;const paintKeys=()=>{const now=HD.KEYS,box=$('keylist'),help=$('helpkeys');box.replaceChildren();help.replaceChildren();for(const a in ACTIONS){const[name]=ACTIONS[a];el('dt',name,box);const b=el('button',waiting===a?'Press a key…':keyName(now[a]),el('dd',null,box),'btn key');b.dataset.a=a;b.setAttribute('aria-label',name+': '+b.textContent);b.onclick=()=>{waiting=a;paintKeys()};
-    if(waiting===a)b.focus();if(now[a]){el('kbd',keyName(now[a]),el('dt',null,help));el('dd',name,help)}}};
-const setKeys=keys=>{const own=Object.fromEntries(Object.entries(keys).filter(([a,k])=>ACTIONS[a]&&ACTIONS[a][1]!==k));setSetting('keys',Object.keys(own).length?own:undefined)};
-$('keys').addEventListener('keydown',e=>{if(!waiting)return;e.preventDefault();e.stopPropagation();const k=e.key.toLowerCase(),a=waiting;if(k==='escape'){waiting=null;return paintKeys()}
-  if(['tab','enter','shift','control','alt','altgraph','meta','capslock','dead','unidentified','process'].includes(k)||e.ctrlKey||e.metaKey||e.altKey)return;
-  const keys=HD.KEYS,had=Object.keys(ACTIONS).find(x=>x!==a&&keys[x]===k);waiting=null;keys[a]=k;if(had){keys[had]='';HD.say(keyName(k)+' was for '+ACTIONS[had][0]+', which has no key now.')}setKeys(keys);paintKeys()},true);
-$('keys').oncancel=e=>{if(waiting)e.preventDefault()};$('keys').onclose=()=>{waiting=null;paintKeys()};$('keys').querySelector('.reset').onclick=()=>{waiting=null;setKeys({});paintKeys()};$('keysb').onclick=()=>info('keys');paintKeys();
 HD.on('played',s=>HD.store.change('plays',p=>({...p,[s.i]:[(p[s.i]?.[0]||0)+1,Math.floor(Date.now()/1000)]}),{}));
 
-/* ---- help and about ---- */
-function info(i){for(const d of document.querySelectorAll('.sheet'))d.close();$('set').hidden=true;
-  if(i==='about'){const day=LIB&&new Date(LIB.built),b=[...$('about').querySelectorAll('.figures b')];[LIB&&HD.songs.length,LIB&&HD.albums.length,LIB&&Math.round(sum(HD.songs)/3600)].forEach((n,i)=>b[i].textContent=LIB?n.toLocaleString('en'):'–');
-    b[3].textContent=LIB?day.toLocaleDateString([],{dateStyle:'medium'}):'–';b[3].tip=LIB?day.toLocaleString([],{dateStyle:'full',timeStyle:'short'}):''}
-  $(i).showModal();$(i).scrollTop=0}
+/* ---- windows ---- */
 for(const d of document.querySelectorAll('.sheet')){put(d.querySelector('.shut'),'x','Close').onclick=()=>d.close();if(d.id!=='rule')d.onclick=e=>{if(e.target===d)d.close()}}
-put($('person').querySelector('.prior'),'left','Back');put($('bh'),'help','Help (?)').onclick=()=>info('help');$('app').onclick=()=>info('about');$('help').querySelector('.toabout').onclick=()=>info('about');$('about').querySelector('.tohelp').onclick=()=>info('help');$('about').querySelector('.tokeys').onclick=()=>info('keys');
+put($('person').querySelector('.prior'),'left','Back');put($('bh'),'help','Help (?)').onclick=()=>info('help');$('app').onclick=()=>info('about');
 
 /* ---- settings ---- */
 /* a window beside which Oli stays in sight, so that every change is seen at once */
@@ -67,7 +55,7 @@ const SECTIONS={look:'Look',bar:'Player bar',menus:'Menus',library:'Library',sou
 const setNav=$('set').querySelector('nav');for(const k in SECTIONS){const b=el('button',SECTIONS[k],setNav);b.dataset.s=k;b.onclick=()=>HD.settings(k)}
 HD.settings=(k=section)=>{section=SECTIONS[k]?k:'look';paintMood();for(const b of setNav.children)b.setAttribute('aria-pressed',b.dataset.s===section);for(const x of $('set').querySelectorAll('section'))x.hidden=x.dataset.s!==section;$('sett').textContent=SECTIONS[section];const was=$('set').hidden;$('set').hidden=false;$('set').querySelector('.pg').scrollTop=0;if(was)setNav.querySelector('[aria-pressed=true]').focus({preventScroll:true})};
 put($('bs'),'gear','Settings').onclick=()=>$('set').hidden?HD.settings():$('set').hidden=true;put($('set').querySelector('.shut'),'x','Close (Esc)').onclick=()=>$('set').hidden=true;
-addEventListener('pointerdown',e=>{if(!$('set').hidden&&!e.target.closest('#set,#bs,#dlg,#msg,#menu,#submenu'))$('set').hidden=true},true);
+addEventListener('pointerdown',e=>{if(!$('set').hidden&&!e.target.closest('#set,#bs,#dlg,#msg,#menu,#submenu,#came'))$('set').hidden=true},true);
 /* a row of choices: [[value, name]]. now() tells which one it is */
 const options=(id,all,now,set)=>{const box=$(id);box.setAttribute('role','group');box.setAttribute('aria-label',box.previousElementSibling.textContent);for(const[v,t]of all){const b=el('button',t,box);b.onclick=()=>{set(v);box.paint()};b.v=v}box.paint=()=>{const n=now();for(const b of box.children)b.setAttribute('aria-pressed',b.v===n)};box.paint()};
 const tickList=(id,all,has,set)=>{for(const[k,t]of all){const l=el('label',null,$(id)),i=el('input',null,l);i.type='checkbox';i.dataset.k=k;i.checked=has(k);el('span',t,l);i.onchange=()=>set(k,i.checked)}};

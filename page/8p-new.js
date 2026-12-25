@@ -6,4 +6,4 @@ HD.lookForNew=async()=>{if(!snd.on)return[];const known_=new Set(every.map(a=>a.
   try{await walk(snd.handle,'')}catch(e){return[]}return found.sort((p,q)=>compare(p.p,q.p))};
 HD.tellNew=found=>{const key=found.map(f=>f.p).join('|');if(!found.length||HD.store.get('newseen')===key)return;const n=found.reduce((n,f)=>n+f.n,0),file=folderPath('')+(folderPath('').includes('\\')?'\\':'/')+'Update Oli.cmd';
   HD.notice('newmusic',many(found.length,'new folder')+' with '+many(n,'song')+': '+list(found.slice(0,2).map(f=>f.p.split('/').at(-1)))+(found.length>2?' and more':'')+'. Double-click “Update Oli” in your music folder, then reload this page.',['Copy its path',()=>copy(file,'Copied: '+file)],['Not now',()=>HD.store.put('newseen',key)])};
-let newSoon;HD.on('tools',()=>{clearTimeout(newSoon);if(snd.on)newSoon=setTimeout(async()=>HD.tellNew(await HD.lookForNew()),4000)});
+let newSoon;HD.on('tools',()=>{clearTimeout(newSoon);if(snd.on)newSoon=setTimeout(async()=>HD.tellNew(newFolders=await HD.lookForNew()),4000)});

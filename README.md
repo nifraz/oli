@@ -1,59 +1,114 @@
-# Oli
+<p align="center"><img src="screens/oli.svg" width="88" alt=""></p>
+<h1 align="center">Oli</h1>
+<p align="center">A player for the music you own, in one page, without a server, an account or the internet.</p>
 
-A player for the music you own. In Tamil, ஒலி (*oli*) is sound and ஒளி (*oḷi*) is light, so the page takes its colour from
-the cover of the song that plays.
+![The library: filters on the left, the songs, and what plays now with its details on the right](screens/library.webp)
 
-Oli is one page, `Player.html`, that sits in your music folder. Double-click it and it opens in Chrome or Edge. There is
-no server, no account and nothing to install, and it works without the internet. It only ever reads your music files.
+In Tamil, ஒலி (*oli*) is sound and ஒளி (*oḷi*) is light, so the page takes its colour from the cover of the song that plays.
 
-## What it does
+Oli is one page, `Player.html`, that sits in your music folder. Double-click it and it opens in Chrome or Edge. There is nothing
+to install. It only ever reads your music files. The pictures here are from a library of 14,000 songs.
 
-- **Home** brings back what you forgot: films released on this day, albums you like and haven't played for a long time, and
-  albums you never played.
-- **Your year:** a look back at what you played, page by page, with a quiz.
-- **Panels you arrange yourself.** Drag them, stack them, resize them, and keep several arrangements as tabs.
+[Find](#find) · [Play](#play) · [Discover](#discover) · [Know more](#know-more) · [Lyrics](#lyrics) · [Sound](#sound) · [Make it yours](#make-it-yours) ·
+[**Start**](#start) · [Your own files](#files-of-your-own) · [Good to know](#good-to-know) · [The code](#the-code)
+
+## Find
+
+![Ctrl+K, with the songs and albums for "uyire", and those that only sound like it](screens/palette.webp)
+
+- **Ctrl+K** finds a song, an album or a person, and does nearly everything Oli can do, from "Stop after this song" to any setting.
 - **Search that forgives spelling.** "kadhal" also finds "Kaadhal"; songs that only sound the same come after the exact ones. A line you
-  remember finds its song by the lyrics, in Tamil or in English letters, in the search box and in Ctrl+K.
-- **Versions of a song:** the CD, the download and the vinyl of it, side by side, with their quality.
-- **A page for each composer and singer:** their years, who they worked with, and the albums you have not played.
-- **The story of a film,** from its Wikipedia article, if the film details have it.
-- **Fast on a big library.** 14,000 songs open in about two seconds, and search and filters answer as you type.
-- **Filters that combine:** composer, singer, lyricist, decade, language, genre, quality, label, rating and folder. Each list can be searched, sorted by name or by number of songs, and made taller or shorter.
-  Different spellings of one name, such as "S.P." and "S. P.", count as one.
+  remember finds its song by the lyrics, in Tamil or in English letters.
+- **Filters that combine:** composer, singer, lyricist, decade, language, genre, quality, label, rating and folder. Each list can be
+  searched, sorted by name or by number of songs, and made taller or shorter. Different spellings of one name, such as "S.P." and
+  "S. P.", count as one.
 - **A strip of letters** beside long lists: click K, point at it for Ka, Ki and Ko, or drag along it. Sorted by year or time, it shows
   decades or minutes. Shift and a letter do the same.
 - **A song table** with the columns you choose, star ratings, favourites, and play counts.
+- **Fast on a big library.** 14,000 songs open in about two seconds, and search and filters answer as you type.
+
+## Play
+
+<p align="center"><img src="screens/mini.webp" width="620" alt="The mini player in its three shapes: a slim bar, a card, and a big cover with the next songs"></p>
+
+- **A mini player** that stays on top of other windows. Make it small and it is a slim bar, make it larger and it is a card, or a big
+  cover with the next three songs. It takes the colour of the cover, and a click on the cover brings you back to Oli.
 - **Playlists, a queue you can reorder, saved searches,** and export to `.m3u8`.
 - **Playlists that fill themselves** from rules, such as one composer, the 1980s, not played for 90 days, 50 songs.
-- **Mixes** of songs like the one you pick, and an endless queue that goes on with similar songs.
-- **Journeys:** choose two songs, and Oli finds a way from one to the other in which each song fits the one before it.
-- **Calm or lively:** Oli can listen to 40 seconds of each song and draw a map of them. It works in parts, while you let it. Mixes and journeys then use it.
-- **Shuffle that spreads** composers, singers and titles, and leaves what you heard lately or often skip for later.
-- **Guess the song:** five seconds, four answers.
-- **Five DJs,** each with one idea, who line up songs and say why each one is there.
 - **Queues that come back.** Start another list, and the queue you were in is set aside with its song and second.
+- **Shuffle that spreads** composers, singers and titles, and leaves what you heard lately or often skip for later.
 - **Bookmarks and notes** at a moment of a song, shown on the progress bar, or for the whole song.
-- **Lyrics** that follow the song. Tamil can be shown in English letters, or both. Tap along once to give each line its time,
-  save that as an `.lrc` file, and *Sing along* with the words big on the whole screen.
-- **Volume levelling** and crossfade.
-- **A live picture of the sound:** a scrolling spectrogram with 13 colour sets. Point at it for the frequency, the note and the levels, drag back through
-  the last five minutes, and double-click to play from there. Or see the whole song at once.
-- **Visuals:** six moving pictures made from the music, such as Tunnel and Kaleidoscope. They look best on the full screen.
+- **A sleep timer** that gets quiet slowly.
+- **It goes on when the drive drops out.** The next three songs are kept in memory, and after that Oli waits for the drive.
+
+## Discover
+
+![Home, with the films released on this day and albums that were never played](screens/home.webp)
+
+- **Home** brings back what you forgot: films released on this day, albums you like and haven't played for a long time, and
+  albums you never played.
+- **Journeys:** choose two songs, and Oli finds a way from one to the other in which each song fits the one before it.
+- **Mixes** of songs like the one you pick, and an endless queue that goes on with similar songs.
+- **Five DJs,** each with one idea, who line up songs and say why each one is there.
+- **Calm or lively:** Oli can listen to 40 seconds of each song and draw a map of them. It works in parts, while you let it. Mixes and
+  journeys then use it.
+- **Guess the song:** five seconds, four answers.
+- **Your year:** a look back at what you played, page by page, with a quiz.
+
+![A journey between two songs, each step with the reason it is there](screens/journey.webp)
+
+## Know more
+
+<p align="center"><img src="screens/person.webp" width="820" alt="A page about A. R. Rahman, with the years, the people and the albums"></p>
+
+- **A page for each composer and singer:** their years, who they worked with, and the albums you have not played.
+- **The story of a film,** from its Wikipedia article, if the film details have it.
+- **Versions of a song:** the CD, the download and the vinyl of it, side by side, with their quality.
+- **Statistics** of what you listen to and when, with a calendar of your days.
+- **Point at things.** A song gets buttons for play and "Play next", and rests its details on a card, and so does an album. The progress
+  bar shows the time there, and the line that is sung if the lyrics have times.
+
+## Lyrics
+
+![Now playing: the cover, the lyrics and the queue](screens/playing.webp)
+
+**Lyrics** follow the song. Tamil can be shown in English letters, or both. Tap along once to give each line its time, save that as an
+`.lrc` file, and *Sing along* with the words big on the whole screen.
+
+## Sound
+
+![The live view: a spectrogram that scrolls while the song plays, with the equaliser below it](screens/sound.webp)
+
+- **A live picture of the sound:** a scrolling spectrogram with 13 colour sets. Point at it for the frequency, the note and the levels,
+  drag back through the last five minutes, and double-click to play from there. Or see the whole song at once.
+- **Visuals:** six moving pictures made from the music. They look best on the full screen.
 - **Meters:** a stereo scope, loudness, balance and correlation of what you hear.
 - **The song's waveform** in the progress bar, coloured by its sound: red is bass, yellow is the middle with the voice, blue
   is high. Its loudness, true peak and tempo are in Details. If the file has a BPM tag, that is the tempo shown.
-- **Sound tools:** a 10 or 15 band equaliser with presets, skipping silence, and joining songs without a
-  gap.
-- **It goes on when the drive drops out.** The next three songs are kept in memory, and after that Oli waits for the drive.
-- **Statistics** of what you listen to and when, with a calendar of your days, a sleep timer that gets quiet slowly, a mini player that stays on top, and full screen, which is the same view without the browser.
-- **Ctrl+K** finds a song, an album or a person, and does nearly everything Oli can do, from "Stop after this song" to any setting.
-- **Point at things.** A song gets buttons for play and "Play next", and rests its details on a card, and so does an album. The progress bar shows the time there,
-  and the line that is sung if the lyrics have times.
-- **Right-click** works on songs, albums, names, filters, playlists and the player bar. A name can also be left out: everyone but one composer, for example.
-  What the menu of a song holds is yours to choose.
-- **A look of your own:** light, dark or black, your own colour or the colour of the cover, its light along the edges or behind the whole page, density,
-  corners, and the buttons of the player bar.
-- **Keyboard and mouse wheel** for nearly everything. The keys can be changed. Press `?` for help.
+- **Sound tools:** a 10 or 15 band equaliser with presets, volume levelling, crossfade, skipping silence, and joining songs without a gap.
+
+| Kaleidoscope | Ribbons |
+|---|---|
+| ![](screens/kaleidoscope.webp) | ![](screens/ribbons.webp) |
+| **Rain** | **Starburst** |
+| ![](screens/rain.webp) | ![](screens/starburst.webp) |
+
+## Make it yours
+
+![The wall of albums in the light look](screens/light.webp)
+
+- **A look of your own:** light, dark or black, your own colour or the colour of the cover, its light along the edges or behind the whole
+  page, density, corners, and the buttons of the player bar.
+- **Panels you arrange yourself.** Drag them, stack them, resize them, and keep several arrangements as tabs. Full screen shows the same
+  view without the browser.
+- **Right-click** works on songs, albums, names, filters, playlists and the player bar. A name can also be left out: everyone but one
+  composer, for example. What the menu of a song holds is yours to choose.
+- **Keyboard and mouse wheel** for nearly everything. The keys are shown on a picture of the keyboard, and each can be changed.
+- **Help that shows the way.** Press `?`, type a word such as "queue", and *Show me* lights the place in Oli.
+
+| Help | Keys |
+|---|---|
+| ![Help: topics, a search box and "Show me"](screens/help.webp) | ![The keys, on a picture of the keyboard](screens/keys.webp) |
 
 ## Start
 
@@ -129,6 +184,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | `history.py` | songs you played before Oli, matched to the library |
 | `info.py` | your equaliser presets, and film details and lyrics from an optional database |
 | `desktop.py`, `oli.ico` | `Update Oli.cmd` and the shortcut |
+| `screens/` | the pictures on this page |
 | `page/` | the page. The build joins `page.html`, `style.css` and the numbered scripts into one file |
 | `page/7a-analysis.js` | the measuring: transforms, loudness by the standard, true peak, tempo. `tests/reference/` holds reference numbers for it |
 | `tests/` | `python tests/run.py` runs everything in Chrome, and the sound, graphics and saving groups in Edge too (`--browser both` for all); add group names such as `songs` to run only those |

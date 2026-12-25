@@ -379,8 +379,6 @@ def test_keys(page):
     page.wait("HD.live.stats().columns > 300")
     page.press("ArrowLeft")  # with the picture in focus they move through its history
     page.wait("HD.live.parked != null")
-    names = page.js("[...document.querySelectorAll('#keylist dt')].map(e => e.textContent)")
-    assert {"Full-screen picture", "Freeze the live view", "Hold the average in the live view"} <= set(names)
 
 
 def test_sound_tools_start_again(page):

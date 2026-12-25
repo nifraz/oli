@@ -393,68 +393,6 @@ def test_the_app_is_called_oli(page):
     assert page.js("document.documentElement.scrollWidth <= innerWidth")
 
 
-def opened(page):
-    return page.js("[...document.querySelectorAll('dialog[open]')].map(d => d.id)")
-
-
-def test_about(page):
-    page.click("#app")
-    assert opened(page) == ["about"]
-    text = page.js("document.querySelector('#about').innerText")
-    assert "Nifraz Navahz" in text and "Version 2" in text and page.errors == []
-    assert page.js("[...document.querySelectorAll('#about a')].map(a => [a.textContent, a.href, a.target, a.rel])") == [
-        ["github.com/nifraz/oli", "https://github.com/nifraz/oli", "_blank", "noopener noreferrer"], ["nifraz@live.com", "mailto:nifraz@live.com", "", ""]]
-    songs, albums = page.js("[HD.songs.length, HD.albums.length]")
-    figures = page.js("[...document.querySelectorAll('#about .figures div')].map(d => [d.children[1].textContent, d.children[0].textContent])")
-    assert figures[:2] == [["Songs", str(songs)], ["Albums", str(albums)]] and [f[0] for f in figures[2:]] == ["Hours", "Updated"]
-    assert all(f[1] for f in figures)
-    page.js("document.querySelector('#about .tohelp').click()")
-    assert opened(page) == ["help"]
-    page.click("#help .toabout")
-    page.js("document.querySelector('#about .tokeys').click()")
-    assert opened(page) == ["keys"]
-
-
-@pytest.mark.parametrize("width,height", [(1366, 700), (360, 640)])
-def test_about_fits(page, width, height):
-    """Nothing is cut off or scrolls sideways, and the figures keep to the lines."""
-    page.size(width, height)
-    page.click("#app")
-    assert page.js("(d => [d.scrollWidth <= d.clientWidth, d.getBoundingClientRect().left >= 0])(document.querySelector('#about'))") == [True, True]
-    assert page.js("[...document.querySelectorAll('#about .figures *, #about dd')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)") == []
-    if width > 1000:
-        assert page.js("(d => d.scrollHeight <= d.clientHeight)(document.querySelector('#about'))")
-
-
-def test_help(page):
-    page.js(f"HD.play({AASAI}, 0); HD.audio.pause()")
-    page.key("?")
-    assert opened(page) == ["help"] and page.js("document.querySelector('#help').scrollTop") == 0
-    page.key("n")  # the player's keys rest while a window is open
-    assert page.js("HD.state.pos") == 0
-    page.js("document.querySelector('#help .toabout').click()")
-    assert opened(page) == ["about"]
-    page.js("document.querySelector('#about .shut').click()")
-    assert opened(page) == []
-    page.click("#bh")
-    assert opened(page) == ["help"]
-    page.js("document.querySelector('#help').click()")  # beside the window
-    assert opened(page) == []
-
-
-def test_help_names_every_key(page):
-    keys = page.js("[...document.querySelectorAll('#help kbd')].map(k => k.textContent)")
-    assert {"Space", "N", "P", "F", "L", "Q", "/", "?", "←", "→", "↑", "↓", "Enter", "Delete"} <= set(keys)
-
-
-def test_help_fits_a_narrow_window(page):
-    page.size(360, 640)
-    page.click("#bh")
-    assert page.js("(r => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('#help').getBoundingClientRect())")
-    assert page.js("document.querySelector('#help').scrollWidth <= document.querySelector('#help').clientWidth")
-    assert page.js("document.documentElement.scrollWidth <= innerWidth")
-
-
 def wheel(page, selector, dy, **more):
     x, y = page.at(selector)
     page.send("Input.dispatchMouseEvent", type="mouseWheel", x=x, y=y, deltaX=0, deltaY=dy, **more)

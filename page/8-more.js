@@ -69,20 +69,6 @@ paintSleep();$('sleep').onpointerenter=paintSleep;
 $('sleep').onclick=()=>{menuUnder($('sleep'),[{t:'Off',on:!sleepAt,f:()=>HD.sleep(null)},null,...[15,30,60].map(m=>({t:m+' minutes',f:sleepIn(m)})),...Object.entries(SLEEPS).map(([k,t])=>({t:'After '+t,on:sleepAt===k,f:sleepIn(k)}))])};
 const SLEEPS={end:'this song',album:'this album',songs:'3 songs'},sleepIn=m=>()=>{HD.sleep(m);HD.say('The music stops '+(m>0?'in '+m+' minutes.':'after '+SLEEPS[m]+'.'))};
 
-/* ---- the mini player ---- a small window that stays on top */
-let mini=null;
-HD.mini=async()=>{const api=window.documentPictureInPicture;if(!api)return HD.say('This browser has no mini player.');if(mini){mini.win.close();return}
-  let win;try{win=await api.requestWindow({width:380,height:150})}catch(e){return HD.say('The browser did not open the mini player.')}
-  const doc=win.document,html=doc.documentElement;for(const s of document.querySelectorAll('style'))doc.head.append(doc.importNode(s,true));doc.title='Oli';const body=doc.body;body.className='mini';let line,left;
-  mini={win,look(){html.dataset.theme=document.documentElement.dataset.theme;html.style.cssText=document.documentElement.style.cssText},
-    time(){if(!line||line.held)return;const a=A[live],d=a.duration||cur?.d||0;line.value=cur&&d?a.currentTime/d*1000:0;fill(line);left.textContent=fmt(cur?Math.floor(a.currentTime):0)+' / '+fmt(d)},
-    paint(){body.replaceChildren();if(cur)HD.cover(cur.al,96,body);const d=el('div',null,body,'t');el('b',cur?.t||'Nothing is playing',d,'cut');el('span',cur?list(cur.a):'',d,'m cut');
-      const r=el('div',null,d,'row'),b=(n,label,c,f)=>{put(el('button',null,r,'ic '+c),n,label).onclick=f};b('prev','Previous','prev',()=>HD.step(-1));b(sounding()?'pause':'play',sounding()?'Pause':'Play','pp',()=>HD.toggle());b('next','Next','next',()=>HD.step(1));if(cur?.al)heart(cur,r);left=el('span','',r,'time');
-      line=el('input',null,d);line.type='range';line.min=0;line.max=1000;line.setAttribute('aria-label','Position');line.oninput=()=>{line.held=true;fill(line)};line.onchange=()=>{const a=A[live];line.held=false;if(cur&&a.duration)a.currentTime=line.value/1000*a.duration};notches(line,n=>jump(n*5));this.time()}};
-  mini.look();mini.paint();hovers(doc);win.addEventListener('keydown',onKey);win.addEventListener('pagehide',()=>{mini=null;$('mini').setAttribute('aria-pressed',false)});$('mini').setAttribute('aria-pressed',true)};
-for(const k of['song','state'])HD.on(k,()=>mini?.paint());watchers.push(k=>k==='fav'&&mini?.paint());
-put($('mini'),'mini','Mini player').onclick=()=>HD.mini();$('mini').hidden=!window.documentPictureInPicture;
-
 /* ---- full screen ---- the same view without the browser around it. Nothing is laid out anew, so what is changed there stays, and the lists stay where they are */
 const root_=document.documentElement,wholeScreen=matchMedia('(display-mode:fullscreen)');
 HD.full=()=>document.fullscreenElement?document.exitFullscreen():wholeScreen.matches?HD.say('Press F11 to leave full screen.'):root_.requestFullscreen().catch(()=>HD.say('The browser did not allow full screen.'));

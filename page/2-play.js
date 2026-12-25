@@ -97,7 +97,7 @@ const inRanks=l=>{const at=new Map([...l].sort((p,q)=>p-q).map((x,i)=>[x,i]));re
 const queueNow=(a=0,b=queue.length)=>{const at=new Map(base.map((e,i)=>[e,i])),es=queue.slice(a,b);return{ids:es.map(e=>e.s.i),base:inRanks(es.map(e=>at.get(e))),shuffle,repeat,...es.some(e=>e.why)?{why:es.map((_,i)=>whyOf(a+i))}:{},...dj?{dj:[dj.key,dj.memory,dj.start]}:{}}};
 let saveTimer;const saveQueue=()=>{clearTimeout(saveTimer);saveTimer=null;try{HD.store.change('queue',()=>({...queueNow(),names:queue.length>1000?null:queue.map(e=>e.s.t),name:queueName}))}catch(e){}};
 const savePlace=()=>{if(!cur)return;const a=A[live];savedAt=a.readyState?a.currentTime:a.at||0;try{HD.store.change('place',()=>({pos,t:savedAt}))}catch(e){}};
-function changed(){if(!ready)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveQueue,200);savePlace();joinNext();panel();mark();keepLater()}
+function changed(){if(!ready)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveQueue,200);savePlace();joinNext();panel();mark();keepLater();mini?.next()}
 addEventListener('pagehide',()=>{if(saveTimer)saveQueue();savePlace()});
 const takeQueue=q=>{queue=q.ids.map((i,n)=>({s:HD.byId.get(i)||{i,t:q.names?.[n]||'Song no longer in the library',a:[],gone:true}}));base=[];queue.forEach((e,n)=>base[q.base?.[n]??n]=e);base=base.filter(Boolean);
   if(q.why)queue.forEach((e,n)=>q.why[n]&&Object.assign(e,because({why:q.why[n]},queue[n-1]?.s)));if(DJS[q.dj?.[0]]){callIn(q.dj[0],q.dj[1]||{});dj.start=q.dj[2]}};

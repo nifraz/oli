@@ -18,10 +18,10 @@ const finds=(all,want,n,far=()=>0)=>{const o=[];for(const x of all)if(want.every
 /* those that only sound like the words */
 const findsAlike=(all,want,n,far=()=>0)=>{const o=[],keys=want.map(soundOf);for(const x of all)if(!want.every(w=>x[0].includes(' '+w))&&alike(want,keys,x[0],x[3]??=sounds(x[0])))o.push([begins((x[4]??=sounds(x[1]).trim()),keys)+far(x),x]);return best(o,n)};
 HD.lookUp=text=>{const want=wordsIn(text),all=doings();if(palLib!==HD.songs){palLib=HD.songs;palSongs=HD.songs.map(s=>[s.x_,HD.fold(s.t),s,alikeOf(s)]);palAlbums=HD.albums.map(a=>[a.x_,HD.fold(a.t),a]);palPeople=new Map();for(const k of['c','a','l','dir','act'])for(const g of groups(k).values()){const had=palPeople.get(g.key);if(!had)palPeople.set(g.key,[index([g.name]),HD.fold(g.name),{k,key:g.key,name:g.name}])}palPeople=[...palPeople.values()]}
-  if(!want.length)return{songs:[],alike:[],albums:[],people:[],acts:all.slice(0,12)};
+  if(!want.length)return{songs:[],alike:[],albums:[],people:[],help:[],acts:all.slice(0,12)};
   /* one line for all versions of a song */
   const once=new Set(),first=(l,n)=>l.map(x=>x[2]).filter(s=>{const k=versionKey(s);return!once.has(k)&&once.add(k)}).slice(0,n),songs=first(finds(palSongs,want,60),6),both=(l,n,far)=>{const o=finds(l,want,n,far);return(o.length<n?[...o,...findsAlike(l,want,n-o.length,far)]:o).map(x=>x[2])};
-  return{songs,alike:first(findsAlike(palSongs,want,60),Math.max(2,6-songs.length)),albums:both(palAlbums,4),people:both(palPeople,4,x=>({c:0,a:.1,l:.2,dir:.3,act:.4})[x[2].k]),acts:finds(all.map(d=>[index([d[1],d[2]]),HD.fold(d[1]),d]),want,6).map(x=>x[2])}};
+  return{songs,alike:first(findsAlike(palSongs,want,60),Math.max(2,6-songs.length)),albums:both(palAlbums,4),people:both(palPeople,4,x=>({c:0,a:.1,l:.2,dir:.3,act:.4})[x[2].k]),acts:finds(all.map(d=>[index([d[1],d[2]]),HD.fold(d[1]),d]),want,6).map(x=>x[2]),help:finds(HELP.flatMap(([t,xs])=>xs.map(x=>[index([x[0],x[3]]),HD.fold(x[0]),{t,x}])),want,2).map(x=>x[2])}};
 let palOpen=new Set(),palSung;
 function paintPal(stay){const r=HD.lookUp(palWords.value),typed_=palWords.value.trim(),at=stay===true?[...palBox.querySelectorAll('button')].findIndex(b=>b.getAttribute('aria-selected')==='true'):0,y=stay===true?palBox.scrollTop:0;palBox.replaceChildren();if(stay!==true)palOpen=new Set();
   const part=(title,xs,draw)=>{if(!xs.length)return;el('h3',title,palBox);for(const x of xs){const b=el('button',null,palBox);b.tabIndex=-1;b.setAttribute('role','option');const f=draw(x,b);b.onclick=e=>{pal.close();f(e)};b.onpointermove=()=>palAt(b)}},line=(b,t,more)=>{const d=el('span',null,b,'cut');d.append(t);if(more)el('span',' · '+more,d,'m')};
@@ -36,6 +36,7 @@ function paintPal(stay){const r=HD.lookUp(palWords.value),typed_=palWords.value.
     /* the lyrics are a big file, so they are read when the typing rests for the first time */
     else{el('p','Looking in the lyrics…',palBox,'m wait_');palSung=setTimeout(()=>readSung(()=>{if(pal.open)paintPal(true)}),400)}}
   part('Do',r.acts,(d,b)=>{b.append(ic(d[0]));line(b,d[1]);const k=d[4]&&HD.KEYS[d[4]];if(k)el('kbd',keyName(k),b);return d[3]});
+  part('Help',r.help,({t,x},b)=>{b.append(ic('help'));line(b,x[0],t);return()=>{info('help',t);const p=helpPage.querySelectorAll('.point')[HELP.find(h=>h[0]===t)[1].indexOf(x)];p.classList.add('at');p.scrollIntoView({block:'center'})}});
   if(typed_)part('In the lists',[typed_],(t,b)=>{b.append(ic('find'));line(b,'Show every song with “'+t+'”');return()=>HD.setWords(t)});palAt([...palBox.querySelectorAll('button')].at(at)||palBox.querySelector('button'));palBox.scrollTop=y}
 function palAt(b){for(const x of palBox.querySelectorAll('[aria-selected=true]'))x.setAttribute('aria-selected',false);b?.setAttribute('aria-selected',true)}
 HD.palette=(text='')=>{if(pal.open)return pal.close();if(!LIB||document.querySelector('dialog[open]'))return;closeMenu();tipLeave();cardLeave();$('set').hidden=true;palWords.value=text;pal.showModal();paintPal();palWords.focus();palWords.select()};

@@ -1,4 +1,4 @@
-"""Mixes, the endless queue, the sleep timer, the mini player, full screen, and choosing the keys."""
+"""Mixes, the endless queue, the sleep timer and full screen."""
 import json
 
 import pytest
@@ -136,36 +136,6 @@ def test_sleep_menu(page):
     assert page.js("said.at(-1)") == "The music stops in 30 minutes." and "30 min" in page.js("document.querySelector('#sleep').tip")
 
 
-def test_mini(page):
-    page.js(f"HD.audio.loop=true;HD.play({AASAI},0)")
-    page.wait("HD.audio.currentTime>.1")
-    page.tap("#mini")
-    page.wait("!!documentPictureInPicture.window?.document.querySelector('b')")
-    page.js("window.w=documentPictureInPicture.window.document;1")
-    assert page.js("w.querySelector('b').textContent") == "Pulveli" and page.js("w.querySelectorAll('.cov,.hrt,.prev,.pp,.next,input[type=range]').length") == 6
-    page.js("w.querySelector('.next').dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}))")
-    page.wait("w.querySelector('#tipname span')?.textContent==='Next'")  # in its own window, and in Oli's look
-    page.js("w.querySelector('.hrt').click()")
-    assert page.js("HD.store.get('fav').length") == 1 and page.js("w.querySelector('.hrt').getAttribute('aria-pressed')") == "true"
-    page.js("w.querySelector('.next').click()")
-    page.wait("w.querySelector('b').textContent==='Meenamma'&&!HD.audio.paused")
-    page.js("w.querySelector('.pp').click()")
-    page.wait("HD.audio.paused")
-    page.js("w.body.dispatchEvent(new KeyboardEvent('keydown',{key:' ',bubbles:true,cancelable:true}))")
-    page.wait("!HD.audio.paused")
-    page.js("documentPictureInPicture.window.close()")
-    page.wait("!documentPictureInPicture.window")
-    assert not page.js("HD.audio.paused")
-    page.js("HD.step(1)")  # nothing is left behind that still wants to paint
-
-
-def test_no_mini(library, open_page):
-    page = open_page(library)
-    page.send("Page.addScriptToEvaluateOnNewDocument", source="delete window.documentPictureInPicture")
-    page.reload()
-    assert page.js("document.querySelector('#mini').hidden") and page.js("typeof HD.mini") == "function"
-
-
 def layout(page):
     return page.js("[[...document.querySelectorAll('#tabs [aria-selected=true]')].map(b=>b.textContent)[0]??null,HD.ui.grid().flat()]")
 
@@ -208,53 +178,6 @@ def test_the_button_knows_the_full_screen_of_the_browser(page):
     assert page.js("said.at(-1)") == "Press F11 to leave full screen."
     page.send("Browser.setWindowBounds", windowId=window, bounds={"windowState": "normal"})
     page.wait("document.querySelector('#full').getAttribute('aria-pressed') === 'false'")
-
-
-def keys(page):
-    return page.js("[...document.querySelectorAll('#keys .key')].map(b=>[b.dataset.a,b.textContent])")
-
-
-def choose(page, action, key):
-    page.js(f"document.querySelector('#keys .key[data-a={action}]').click()")
-    page.key(key, "#keys")
-
-
-def test_shortcuts(page):
-    page.js("document.querySelector('#keysb').click()")
-    page.wait("document.querySelector('#keys').open")
-    assert dict(keys(page))["next"] == "N" and dict(keys(page))["play"] == "Space"
-    choose(page, "next", "x")
-    assert dict(keys(page))["next"] == "X" and page.js("HD.store.get('settings').keys") == {"next": "x"}
-    page.js("document.querySelector('#keys').close();window.steps=0;const step=HD.step;HD.step=k=>steps+=k")
-    page.key("n"), page.key("x")
-    assert page.js("steps") == 1
-    page.reload()
-    page.js("window.steps=0;HD.step=k=>steps+=k")
-    page.key("n"), page.key("x")
-    assert page.js("steps") == 1
-    page.key("?")
-    assert "X" in page.text("#help kbd")
-
-
-def test_a_key_moves_to_its_new_action(page):
-    page.js("document.querySelector('#keysb').click()")
-    choose(page, "next", "F")
-    assert dict(keys(page))["next"] == "F" and dict(keys(page))["favourite"] == "–"
-    assert page.js("said.at(-1)") == "F was for Favourite, which has no key now."
-    page.js("document.querySelector('#keys').close();window.steps=0;const step=HD.step;HD.step=k=>steps+=k")
-    page.key("f")
-    assert page.js("[steps,HD.store.get('fav',[]).length]") == [1, 0]
-    page.js("document.querySelector('#keysb').click();document.querySelector('#keys .reset').click()")
-    assert dict(keys(page))["next"] == "N" and dict(keys(page))["favourite"] == "F"
-
-
-def test_keys_that_cannot_be_chosen(page):
-    page.js("document.querySelector('#keysb').click()")
-    for key in ("Tab", "Enter", "Shift", "Control"):
-        choose(page, "next", key)
-    assert dict(keys(page))["next"] == "Press a key…"  # still waiting
-    page.key("Escape", "#keys")
-    assert dict(keys(page))["next"] == "N" and page.js("document.querySelector('#keys').open") and "keys" not in page.js("HD.store.get('settings',{})")
 
 
 def test_similar_songs_are_looked_for_after_the_song_starts(crowd):
