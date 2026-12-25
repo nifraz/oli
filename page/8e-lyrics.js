@@ -9,7 +9,7 @@ let lyricsAsked=null;const withLyrics=then=>{if(window.LYRICS)return then();if(l
 /* ---- which letters ---- */
 const WHO={'ஆண்':'Male','பெண்':'Female','ஆண்கள்':'Men','பெண்கள்':'Women','குழு':'Chorus','இருவர்':'Both','மற்றும்':'and','வசனம்':'spoken','பாடகர்':'Singer','பாடகி':'Singer','பாடகர்கள்':'Singers','இசை':'Music','அமைப்பாளர்':'by','இசையமைப்பாளர்':'Music by','பாடலாசிரியர்':'Lyrics by'};
 const spelled=t=>t.split('\n').map(l=>TAMIL.test(l)?HD.latin(l.replace(/^[^:]{1,40}:/,h=>h.match(/[\u0b82-\u0bff]+/g)?.every(w=>WHO[w])?h.replace(/[\u0b82-\u0bff]+/g,w=>WHO[w]):h)).replace(/\p{L}/u,c=>c.toUpperCase()):l).join('\n');
-const letters=()=>setting('letters','own'),words=(e,t)=>{if(!TAMIL.test(t)||letters()==='own')e.append(t);else if(letters()==='latin')e.append(spelled(t));else{el('div',t,e,'own');el('div',spelled(t),e,'latin')}return e};
+const letters=()=>setting('letters','own')||'own',words=(e,t)=>{if(!TAMIL.test(t)||letters()==='own')e.append(t);else if(letters()==='latin')e.append(spelled(t));else{el('div',t,e,'own');el('div',spelled(t),e,'latin')}return e};
 const letterChoice=par=>{const s=el('select',null,par);s.setAttribute('aria-label','Letters');for(const[v,t]of[['own','Tamil'],['latin','English letters'],['both','Both']])el('option',t,s).value=v;s.paint=()=>{s.value=letters();s.hidden=!cur||!TAMIL.test(window.LYRICS?.[cur.i]||'')};s.onchange=()=>{setSetting('letters',s.value);lyricsOf=null;HD.refresh('lyrics');paintSing()};s.paint();return s};
 
 /* ---- tapping the times ---- a tap comes a little late, so .15 s is taken off */

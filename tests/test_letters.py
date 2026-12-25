@@ -179,7 +179,7 @@ def test_a_long_list_in_filter(page):
 def test_it_can_be_turned_off(page):
     page.js("HD.settings('library')")
     page.click("#letters")
-    assert strip(page) == "" and page.js("HD.store.get('settings').letters") is False
+    assert strip(page) == ""
     page.click("#letters")
     assert strip(page).startswith("#AB")
     assert page.errors == []

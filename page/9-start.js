@@ -95,7 +95,7 @@ pickLook('black','black',false,[[false,'Dark'],[true,'Black']]);pickLook('lights
 options('density',[['compact','Compact'],['normal','Normal'],['roomy','Roomy']],()=>Object.keys(DENSITY).find(k=>DENSITY[k][0]===rowH()&&DENSITY[k][1]===setting('fs',13)),v=>{const[row,fs]=DENSITY[v];HD.store.change('settings',s=>({...s,row,fs}),{});look();HD.refresh()});look();
 for(const[i,k]of[['rowh','row'],['fsz','fs']])$(i).oninput=()=>{setSetting(k,+$(i).value);look();HD.refresh()};for(const i of['hue','waveh'])$(i).oninput=()=>{setSetting(i,+$(i).value);look()};
 $('hid').checked=setting('hidden',false);$('hid').onchange=()=>{setSetting('hidden',$('hid').checked);sel.clear();choose();HD.refresh()};
-$('letters').checked=setting('letters',true);$('letters').onchange=()=>{setSetting('letters',$('letters').checked?undefined:false);HD.refresh()};
+$('letters').checked=setting('letterStrip',true);$('letters').onchange=()=>{setSetting('letterStrip',$('letters').checked?undefined:false);HD.refresh()};
 $('start').value=setting('start','home');$('start').onchange=()=>setSetting('start',$('start').value);
 $('reset').onclick=()=>HD.ui.reset();
 

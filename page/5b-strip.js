@@ -37,7 +37,7 @@ HD.strip=(L,{word,first=()=>L.top(),row=i=>i,changed,land})=>{const s=el('div',n
   const here=()=>{if(s.hidden)return;const t=top(),now=M.findLastIndex(m=>m.n&&m.i<=t),at=now<0?M.reduce((a,m,i)=>m.n&&(a<0||m.i<M[a].i)?i:a,-1):now;if(at!==on){cells[on]?.classList.remove('on');on=at;cells[on]?.classList.add('on');label()}if(flyOf===let_)for(const b of fly.querySelectorAll('button'))b.classList.toggle('on',b.from<=t&&t<b.to)};
   const go=i=>{L.go(row(i));aim=[i,sc.scrollTop];here()};
   /* not for a list that is short, or fits on the screen, or is too low for the letters */
-  const fit=()=>{const yes=setting('letters',true)&&size>50&&M.filter(m=>m.n).length>2&&sc.scrollHeight>sc.clientHeight+1&&sc.clientHeight/M.length>4.5;if(yes===s.hidden){s.hidden=!yes;if(!yes&&flyOf===let_)shutFly();changed?.(yes?s.offsetWidth:0)}if(yes)label();here()};
+  const fit=()=>{const yes=setting('letterStrip',true)&&size>50&&M.filter(m=>m.n).length>2&&sc.scrollHeight>sc.clientHeight+1&&sc.clientHeight/M.length>4.5;if(yes===s.hidden){s.hidden=!yes;if(!yes&&flyOf===let_)shutFly();changed?.(yes?s.offsetWidth:0)}if(yes)label();here()};
   const let_=()=>{for(const e of cells)e.classList.remove('at')};
   const parts=i=>{const m=M[i];if(!m.n)return shutFly();flyOut('parts',s,cells[i],box=>{el('div',m.say+' · '+many(m.n,word),box,'m');for(const x of m.sub){const b=el('button',null,box);b.tabIndex=-1;el('b',x.k.endsWith('.')?x.k.slice(0,-1)+' …':x.k,b);el('span',m.at?.(x.i)||'',b,'cut m');el('span',count(x.n),b,'m num');b.from=x.i;b.to=x.i+x.n;b.onclick=()=>go(x.i)}
       box.onpointerenter=()=>clearTimeout(flySoon);box.onpointerleave=()=>flySoon=setTimeout(shutFly,250)});flyOf=let_;cells[i].classList.add('at');here()};
@@ -54,7 +54,7 @@ HD.strip=(L,{word,first=()=>L.top(),row=i=>i,changed,land})=>{const s=el('div',n
   sc.addEventListener('scroll',here);for(const t of['pointerdown','focusin'])sc.addEventListener(t,()=>stripNow=self);let tall=0;new ResizeObserver(()=>{if(tall!==sc.clientHeight){tall=sc.clientHeight;fit()}}).observe(sc);
   const self={fit,shown:()=>s.isConnected&&!s.hidden,
     /* n things in the list, and their marks, which are only worked out for a list that is long enough */
-    set(n,marks){if(fly&&flyAt===s)shutFly();size=n;M=n>50&&setting('letters',true)?marks():[];on=-1;aim=null;s.replaceChildren();s.classList.toggle('wide',M.some(m=>m.k.length>2));cells=M.map(m=>el('span','',s,m.n?'':'no'));if(!s.hidden)changed?.(s.offsetWidth);fit()},
+    set(n,marks){if(fly&&flyAt===s)shutFly();size=n;M=n>50&&setting('letterStrip',true)?marks():[];on=-1;aim=null;s.replaceChildren();s.classList.toggle('wide',M.some(m=>m.k.length>2));cells=M.map(m=>el('span','',s,m.n?'':'no'));if(!s.hidden)changed?.(s.offsetWidth);fit()},
     key(c){const i=M.findIndex(m=>m.k===c);if(i<0||!M[i].n)return;const to=further(i);if(sc.contains(document.activeElement))land?.(to)}};return self};
 /* Shift and a letter. Without a strip they are what the letter is alone, as they are with caps lock */
 function stripKey(e){if(!e.shiftKey||!isLetter(e.key)||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented||document.querySelector('dialog[open]')||$('menu')||/^(SELECT|TEXTAREA|INPUT)$/.test(e.target.tagName))return false;

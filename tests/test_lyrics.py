@@ -63,6 +63,18 @@ def test_choose_the_letters(page):
     assert page.js(f"document.querySelector('{choice}').hidden") and page.js("document.querySelector('#lyr').innerText.trim()") == PLAIN
 
 
+def test_the_strip_of_letters_leaves_them_alone(page):
+    """It once had the same setting."""
+    choice = ".pane[data-k=lyrics] select"
+    play(page, 1)
+    page.set(choice, "latin")
+    page.js("HD.settings('library')")
+    for _ in "off", "on":
+        page.click("#letters")
+        page.js("HD.refresh('lyrics');1")
+        assert page.js(f"document.querySelector('{choice}').value") == "latin" and page.text("#lyr .own") == []
+
+
 # ---- times
 
 CLOCK = ".pane[data-k=lyrics] .clock"
