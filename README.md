@@ -12,8 +12,8 @@ no server, no account and nothing to install, and it works without the internet.
   albums you never played.
 - **Your year:** a look back at what you played, page by page, with a quiz.
 - **Panels you arrange yourself.** Drag them, stack them, resize them, and keep several arrangements as tabs.
-- **Search that forgives spelling.** "kadhal" also finds "Kaadhal"; songs that only sound the same come after the exact ones. In Ctrl+K, a line you
-  remember finds its song by the lyrics, in Tamil or in English letters.
+- **Search that forgives spelling.** "kadhal" also finds "Kaadhal"; songs that only sound the same come after the exact ones. A line you
+  remember finds its song by the lyrics, in Tamil or in English letters, in the search box and in Ctrl+K.
 - **Versions of a song:** the CD, the download and the vinyl of it, side by side, with their quality.
 - **A page for each composer and singer:** their years, who they worked with, and the albums you have not played.
 - **The story of a film,** from its Wikipedia article, if the film details have it.

@@ -43,7 +43,7 @@ def test_exact_first_then_the_same_sound(page):
     page.set("#q", "kadhal")
     assert titles(page)[:3] == ["Kadhal", "Unakkena Iruppen", "Kiru Kiru"] and set(titles(page)[3:]) == {"Kaadhal (Reprise)", "Kaadhalikkum Pennin", "Raasaathi"}
     rows = page.js("[...document.querySelectorAll('.pane[data-k=songs] .vl > *')].map(e => e.className.split(' ')[0] === 'tr' ? e.querySelector('[data-c=t]').textContent : '— ' + e.textContent)")
-    assert rows[3] == "— Sounds the same" and len(rows) == 7
+    assert rows[3] == "— Sounds the same" and len(rows) == 8 and rows[-1] == "— Look in the lyrics too"
     page.tap(".tr", 3)
     assert page.js("HD.selected()[0].s.t") == titles(page)[3]
     page.press("ArrowUp")
@@ -54,7 +54,7 @@ def test_only_the_same_sound(page):
     page.set("#q", "rasathi")
     assert titles(page) == ["Raasaathi"] and page.text(".lh.alike")[0].startswith("Nothing is spelled like this")
     page.set("#q", "raasaathi")
-    assert titles(page) == ["Raasaathi"] and page.text(".lh.alike") == []
+    assert titles(page) == ["Raasaathi"] and page.text(".lh.alike") == ["Look in the lyrics too"]
     page.set("#q", "zzzz")
     assert titles(page) == []
 
@@ -112,3 +112,51 @@ def test_both_scripts(page):
     assert sorted(page.js("HD.sungIn('nenjukul peythidum mamazhai').songs.map(x => x.s.i)")) == ["s2", "s6"]
     assert sorted(page.js("HD.sungIn('நெஞ்சுக்குள்').songs.map(x => x.s.i)")) == ["s2", "s6"]
     assert page.js("HD.sungIn('va').n") == 0 and page.errors == []
+
+
+def parts(page):
+    return page.text(".pane[data-k=songs] .lh.alike")
+
+
+def test_a_line_in_the_search_box(page):
+    page.set("#q", "மாமழை")  # as copied from the Lyrics panel
+    assert "Looking in the lyrics" in page.text(".pane[data-k=songs] .none")[0]
+    page.wait("HD.view.length === 2")
+    assert sorted(titles(page)) == ["Raasaathi", "Unakkena Iruppen"] and parts(page) == ["In the lyrics"]
+    row = "[...document.querySelectorAll('.tr [data-c=t]')].map(e => e.textContent)"
+    assert sorted(page.js(row)) == ["Raasaathi · மாமழை", "Unakkena Iruppen · Nenjukkul peidhidum maamazhai"]
+    assert page.text(".pane[data-k=songs] .info")[0].startswith("2 songs · 2 by the lyrics · ")
+    page.tap(".tr", 1)
+    assert page.js("HD.selected()[0].s.t") == titles(page)[1]
+    page.set("#q", "unakkena")
+    assert titles(page) == ["Unakkena Iruppen"] and page.js(row) == ["Unakkena Iruppen"]
+    page.set("#q", "zzzzzz")
+    assert "Nothing matches" in page.text(".pane[data-k=songs] .none")[0] and page.errors == []
+
+
+def test_names_first_and_the_lyrics_when_asked(page):
+    page.set("#q", "munbe vaa")
+    page.wait("HD.view.length === 2")
+    page.js("HD.byId.get('s3').x_ += ' munbe vaa'; HD.setWords('munbe  vaa'); 1")
+    assert titles(page) == ["Kiru Kiru"] and parts(page) == ["Show 2 more songs with this in the lyrics"]
+    page.click(".lh.alike button")
+    assert titles(page)[0] == "Kiru Kiru" and sorted(titles(page)[1:]) == ["Kaadhal (Reprise)", "Kadhal"] and parts(page) == ["In the lyrics"]
+    page.set("#q", "")
+    page.set("#q", "munbe vaa")
+    assert titles(page) == ["Kiru Kiru"]
+
+
+def test_the_lyrics_are_read_when_asked(page):
+    page.set("#q", "kadhal")
+    assert parts(page) == ["Sounds the same", "Look in the lyrics too"] and page.js("!window.LYRICS")
+    page.click(".lh.alike button")
+    page.wait("!!window.LYRICS")
+    assert page.errors == []
+
+
+def test_names_in_tamil_letters(page):
+    page.set("#q", "காதல்")
+    assert "Kadhal" in titles(page)
+    page.wait("HD.view.length > 0 && !!window.LYRICS")
+    write(page, "காதலன்")
+    assert any(t.startswith("Kaadhalan") for t in page.text(f"{ROWS} .cut"))

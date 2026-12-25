@@ -102,6 +102,7 @@ def test_search(page):
         got = titles(page)
         assert (got if isinstance(want, list) else len(got)) == want, words
         if not got:
+            page.wait("!document.querySelector('.pane:is([data-k=songs],[data-k=albums]) .none:not([hidden])').textContent.includes('Looking')")  # first it looks in the lyrics
             assert page.text(".pane[data-k=songs] .none:not([hidden]) p") == [f"Nothing matches “{words}”."]
 
 
