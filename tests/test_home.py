@@ -110,7 +110,8 @@ def test_details_line(at_home):
     page = at_home([album("A")], heard=heard(3, *ids("A", 1)))
     page.js("HD.about(HD.songs[0]);1")
     text = " ".join(page.text("#det"))
-    assert f"before Oli on {page.js(f'new Date({ago(3)}*1000).toLocaleDateString()')}" in text
+    day = page.js(f"new Date({ago(3)}*1000).toLocaleDateString('en-GB', {{day: 'numeric', month: 'long', year: 'numeric'}})")
+    assert f"before Oli on {day}" in text
     page.js("HD.about(HD.songs[1]);1")
     assert "before Oli" not in " ".join(page.text("#det"))
 
@@ -206,11 +207,11 @@ def test_rows(at_home):
                    heard={**heard(400, *[i for t in old for i in ids(t, 1, 2, 3)]), **heard(1, *[i for t in FILMS for i in ids(t, 1)])})
     assert page.js(ROWS) == ["On this day, 24 December", "Not played for a long time", "Never played"]
     assert page.text("#home h3")[:2] == ["Start something", "On this day, 24 December"]
-    assert tiles(page, "day") == FILMS[:5:-1]
+    assert tiles(page, "day") == FILMS[:4:-1]
     assert page.text("#home [data-r=day] .al .m")[0] == "2013, 13 years ago"
     page.click("#home [data-r=day] .all")
     assert tiles(page, "day") == FILMS[::-1]
-    assert len(tiles(page, "old")) == 6 and page.text("#home [data-r=old] .al .m")[0] == "13 months"
+    assert len(tiles(page, "old")) == 8 and page.text("#home [data-r=old] .al .m")[0] == "13 months"
     assert sorted(tiles(page, "new")) == ["New 1", "New 2"]
 
 
@@ -224,7 +225,7 @@ def test_others(at_home):
     first = tiles(page, "new")
     page.click("#home [data-r=new] .others")
     second = tiles(page, "new")
-    assert len(second) == 6 and not set(first) & set(second)
+    assert len(first) == len(second) == 9 and not set(first) & set(second)
     page.reload()
     clock(page, NOW)
     page.js("HD.refresh('home');1")
@@ -329,7 +330,7 @@ def test_day_names_the_film_and_not_the_album(at_home):
 
 
 def test_focus_stays_when_the_rows_change(at_home):
-    page = at_home(many(*[f"N{n}" for n in range(9)]), home=True)
+    page = at_home(many(*[f"N{n}" for n in range(20)]), home=True)
     page.js("document.querySelectorAll('#home .al')[2].focus();1")
     title = "document.activeElement.querySelector?.('.t')?.textContent"
     third, first = page.js(title), tiles(page, "new")[0]
@@ -358,3 +359,20 @@ def test_damaged_tab_number(at_home):
     page = at_home([album("A")])
     saved(page, [mine()], cur=7)
     assert page.js(OPEN) == "Mine"
+
+
+def test_as_many_covers_as_fit(at_home):
+    for width, n in (1900, 12), (1000, 6), (700, 6):
+        page = at_home(many(*[f"N{n}" for n in range(40)]), home=True, width=width)
+        assert len(tiles(page, "new")) >= n
+        tops = page.js("[...new Set([...document.querySelectorAll('#home [data-r=new] .al')].map(e => Math.round(e.getBoundingClientRect().top)))].length")
+        assert tops == 1 or width < 1000
+
+
+def test_new_albums(at_home):
+    albums = many(*[f"N{n}" for n in range(20)])
+    for a in albums:
+        a["m"] = ago(400)
+    albums[3]["m"], albums[7]["m"] = ago(12), ago(2)
+    page = at_home(albums, home=True)
+    assert tiles(page, "added") == ["N7", "N3"] and "New since 12 December 2026" in page.js(ROWS)

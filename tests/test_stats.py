@@ -92,7 +92,7 @@ def test_old_plays(page):
     assert page.js("HD.stats(7).top.s.map(x=>x.name)") == ["Pulveli"]
     page.js("HD.ui.show('stats')")
     page.set(f"{PANEL} select", "all")
-    day = page.js(f"new Date({start}*1000).toLocaleDateString()")
+    day = page.js(f"new Date({start}*1000).toLocaleDateString('en-GB',{{day:'numeric',month:'long',year:'numeric'}})")
     assert f"Times and hours are recorded since {day}. Earlier plays count only in these lists." in page.text(PANEL)[0]
 
 
@@ -101,7 +101,7 @@ def test_empty(page):
     assert page.text(f"{PANEL} .none p") == ["Your listening shows up here as you play songs."]
     keep(page, [[local(page, 100, 12), songs(page)["Pulveli"], 200]])
     page.set(f"{PANEL} select", "7")
-    assert page.text(f"{PANEL} .none p") == ["Nothing was played in this time."]
+    assert page.text("#stats > p") == ["Nothing was played in this time."]
 
 
 def test_panel(page):
@@ -114,7 +114,7 @@ def test_panel(page):
     tall = page.js(f"[...document.querySelectorAll('{PANEL} .hour i')].map(b=>b.getBoundingClientRect().height)")
     assert tall[21] == max(tall) and 0 < tall[9] < 6 and tall[3] == 0
     page.js(f"document.querySelectorAll('{PANEL} .hour')[21].dispatchEvent(new PointerEvent('pointerenter'))")
-    assert page.text(f"{PANEL} .tip") == [page.js("(h=>h(21)+' to '+h(22)+': ')(n=>new Date(2020,0,1,n).toLocaleTimeString([],{hour:'numeric'}))") + "1 h 2 min"]
+    assert page.text(f"{PANEL} .hours .tip") == [page.js("(h=>h(21)+' to '+h(22)+': ')(n=>new Date(2020,0,1,n).toLocaleTimeString([],{hour:'numeric'}))") + "1 h 2 min"]
     assert page.js(f"document.querySelectorAll('{PANEL} table tr').length") == 3  # a heading, and the hours with anything in them
     page.js(f"[...document.querySelectorAll('{PANEL} .top button')].find(b=>b.textContent==='Unnikrishnan').click()")
     assert page.js("HD.view.map(r=>r.s.t)") == ["Pulveli"]

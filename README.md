@@ -12,6 +12,11 @@ no server, no account and nothing to install, and it works without the internet.
   albums you never played.
 - **Your year:** a look back at what you played, page by page, with a quiz.
 - **Panels you arrange yourself.** Drag them, stack them, resize them, and keep several arrangements as tabs.
+- **Search that forgives spelling.** "kadhal" also finds "Kaadhal"; songs that only sound the same come after the exact ones. In Ctrl+K, a line you
+  remember finds its song by the lyrics, in Tamil or in English letters.
+- **Versions of a song:** the CD, the download and the vinyl of it, side by side, with their quality.
+- **A page for each composer and singer:** their years, who they worked with, and the albums you have not played.
+- **The story of a film,** from its Wikipedia article, if the film details have it.
 - **Fast on a big library.** 14,000 songs open in about two seconds, and search and filters answer as you type.
 - **Filters that combine:** composer, singer, lyricist, decade, language, genre, quality, label, rating and folder. Each list can be searched, sorted by name or by number of songs, and made taller or shorter.
   Different spellings of one name, such as "S.P." and "S. P.", count as one.
@@ -20,6 +25,9 @@ no server, no account and nothing to install, and it works without the internet.
 - **Playlists that fill themselves** from rules, such as one composer, the 1980s, not played for 90 days, 50 songs.
 - **Mixes** of songs like the one you pick, and an endless queue that goes on with similar songs.
 - **Journeys:** choose two songs, and Oli finds a way from one to the other in which each song fits the one before it.
+- **Calm or lively:** Oli can listen to 40 seconds of each song and draw a map of them. It works in parts, while you let it. Mixes and journeys then use it.
+- **Shuffle that spreads** composers, singers and titles, and leaves what you heard lately or often skip for later.
+- **Guess the song:** five seconds, four answers.
 - **Five DJs,** each with one idea, who line up songs and say why each one is there.
 - **Queues that come back.** Start another list, and the queue you were in is set aside with its song and second.
 - **Bookmarks and notes** at a moment of a song, shown on the progress bar, or for the whole song.
@@ -34,7 +42,8 @@ no server, no account and nothing to install, and it works without the internet.
   is high. Its loudness, true peak and tempo are in Details. If the file has a BPM tag, that is the tempo shown.
 - **Sound tools:** a 10 or 15 band equaliser with presets, skipping silence, and joining songs without a
   gap.
-- **Statistics** of what you listen to and when, a sleep timer, a mini player that stays on top, and full screen.
+- **It goes on when the drive drops out.** The next three songs are kept in memory, and after that Oli waits for the drive.
+- **Statistics** of what you listen to and when, with a calendar of your days, a sleep timer that gets quiet slowly, a mini player that stays on top, and full screen.
 - **Ctrl+K** finds a song, an album or a person, and does nearly everything Oli can do, from "Stop after this song" to any setting.
 - **Point at things.** A song gets buttons for play and "Play next", and rests its details on a card. The progress bar shows the time there,
   and the line that is sung if the lyrics have times.
@@ -53,6 +62,12 @@ You need Python 3.10 or later. Pillow is optional and makes the small covers (`p
 This reads the tags of your `.flac` and `.m4a` files and writes `Player.html` and the folder `_Player` into your music
 folder. The first run reads every file; later ones read only what is new or changed. Run it again after adding, moving or
 retagging music, then reload the page. If Oli itself is somewhere inside your music folder, you can leave the path out.
+
+On Windows the build also makes two files in your music folder:
+
+- `Update Oli.cmd`: double-click it to run the build again. With the sound tools on, Oli tells you when there are new folders.
+- `Oli`: a shortcut that opens Oli in a window of its own, without tabs. You can pin it to the taskbar. It uses the browser that opens your
+  `.html` files, Chrome or Edge, because your data is in that one. A shortcut you changed yourself stays as it is.
 
 If it stops because many songs are missing, check that the drive is connected. If you removed them on purpose, add
 `--accept-removals`.
@@ -81,11 +96,12 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | `film` | `id`, `title`, `year`, and if there is one, `release_date` (YYYY-MM-DD) |
 | `film_credit`, `person` | `film_id`, `person_id`, `role` (`director`, `actor`, `producer`), `ord`; `id`, `display_name` |
 | `lyric` | `id`, `track_id`, `script`, `body`, `confidence` |
+| `album_section`, if there is one | `album_id`, `wiki_title`, `heading`, `level`, `ord`, `clean_text`: the text of the Wikipedia article |
 
 ## Good to know
 
-- Favourites, ratings, playlists, play counts, bookmarks, notes and the times of lyrics are saved in the browser, not in the music folder. Settings > Your data > Export
-  makes a copy, and Import reads it on another computer. They follow the audio itself, so renaming, moving or retagging
+- Favourites, ratings, playlists, play counts, bookmarks, notes and the times of lyrics are saved in the browser, not in the music folder. Settings > Your data can keep
+  a copy by itself in a file you choose once, and bring it back. Export and Import do the same by hand. They follow the audio itself, so renaming, moving or retagging
   a file does not lose them.
 - The folder `_Player` goes along when you copy your music folder to someone, also with `heard.json`, if you have that.
 - Chrome and Edge do not play ALAC (`.m4a`). Those songs are marked and skipped.
@@ -110,6 +126,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | `covers.py` | gathers small covers into sheets, and finds the colour of each |
 | `history.py` | songs you played before Oli, matched to the library |
 | `info.py` | your equaliser presets, and film details and lyrics from an optional database |
+| `desktop.py`, `oli.ico` | `Update Oli.cmd` and the shortcut |
 | `page/` | the page. The build joins `page.html`, `style.css` and the numbered scripts into one file |
 | `page/7a-analysis.js` | the measuring: transforms, loudness by the standard, true peak, tempo. `tests/reference/` holds reference numbers for it |
 | `tests/` | `python tests/run.py` runs everything in Chrome, and the sound, graphics and saving groups in Edge too (`--browser both` for all); add group names such as `songs` to run only those |

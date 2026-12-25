@@ -131,7 +131,7 @@ def test_sleep_after_this_song(page, change):
 
 def test_sleep_menu(page):
     page.click("#sleep")
-    assert page.text("#menu button") == ["✓Off", "15 minutes", "30 minutes", "60 minutes", "After this song"]
+    assert page.text("#menu button") == ["✓Off", "15 minutes", "30 minutes", "60 minutes", "After this song", "After this album", "After 3 songs"]
     page.js("document.querySelectorAll('#menu button')[2].click()")
     assert page.js("said.at(-1)") == "The music stops in 30 minutes." and "30 min" in page.js("document.querySelector('#sleep').title")
 

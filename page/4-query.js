@@ -1,7 +1,8 @@
 const inOrder=(p,q)=>(p.al.y||9999)-(q.al.y||9999)||compare(p.al.t,q.al.t)||p.al.s.indexOf(p)-q.al.s.indexOf(q);
 const newest=(p,q)=>(q.m||0)-(p.m||0)||inOrder(p,q),played=()=>{const p=plays;return{p,list:HD.songs.filter(s=>p[s.i])}};
 const SMART={'Favourites':()=>HD.songs.filter(s=>fav.has(s.i)).sort(inOrder),'Recently added':()=>[...HD.songs].sort(newest).slice(0,100),'Recently played':()=>{const{p,list}=played();return list.sort((a,b)=>p[b.i][1]-p[a.i][1]).slice(0,100)},
-  'Most played':()=>{const{p,list}=played();return list.sort((a,b)=>p[b.i][0]-p[a.i][0]||p[b.i][1]-p[a.i][1]).slice(0,25)},'Never played':()=>HD.songs.filter(s=>!plays[s.i]).sort(inOrder),'With bookmarks or notes':()=>HD.songs.filter(s=>marks[s.i]).sort(inOrder)};
+  'Most played':()=>{const{p,list}=played();return list.sort((a,b)=>p[b.i][0]-p[a.i][0]||p[b.i][1]-p[a.i][1]).slice(0,25)},'Never played':()=>HD.songs.filter(s=>!plays[s.i]).sort(inOrder),'Often skipped':()=>HD.songs.filter(s=>skips[s.i]>1).sort((p,q)=>skips[q.i]-skips[p.i]||inOrder(p,q)),'With bookmarks or notes':()=>HD.songs.filter(s=>marks[s.i]).sort(inOrder)};
+const SKIPPED='Often skipped';
 
 /* ---- filters ---- of(song) gives the values of a song. Without "plain", spellings such as "S.P." and "S. P." count as one */
 const dirs=a=>a.dirs_??=a.p?a.p.split('/').map((_,i,all)=>all.slice(0,i+1).join('/')):[''];
@@ -10,15 +11,15 @@ const quality=q=>q&&(q==='Mixed'?'Mixed formats':q.replace('-','-bit / ')+' kHz'
 const FILTERS=HD.FILTERS={c:{name:'Composer',of:s=>s.c},a:{name:'Singer',of:s=>s.a},l:{name:'Lyricist',of:s=>s.l},dir:{name:'Director',of:s=>s.film?.d||[]},act:{name:'Actor',of:s=>s.film?.k||[]},
   dec:{name:'Decade',plain:true,order:down,of:s=>s.al.y?[s.al.y.slice(0,3)+'0s']:[]},y:{name:'Year',plain:true,order:down,of:s=>s.al.y?[s.al.y]:[]},
   lang:{name:'Language',plain:true,of:s=>{const[top,next]=s.al.p.split('/');return[top==='Other'?next||top:top||TOP]}},g:{name:'Genre',of:s=>s.g},q:{name:'Quality',plain:true,of:s=>s.al.q?[quality(s.al.q)]:[]},lab:{name:'Label',of:s=>s.al.o?[s.al.o]:[]},
-  rate:{name:'Rating',plain:true,order:(p,q)=>starsIn(q.name)-starsIn(p.name),live:true,of:s=>[rate[s.i]?'★'.repeat(rate[s.i]):'Not rated']},folder:{name:'Folder',plain:true,order:byPath,label:k=>k.split('/').pop()||TOP,of:s=>dirs(s.al)},al:{name:'Album',plain:true,label:k=>albumAt(k)?.t||k,of:s=>[s.al.p]}};
+  mood:{name:'Calm or lively',plain:true,live:true,order:(p,q)=>[...MOODS,'Not measured'].indexOf(p.name)-[...MOODS,'Not measured'].indexOf(q.name),of:s=>[moodOf(s)]},rate:{name:'Rating',plain:true,order:(p,q)=>starsIn(q.name)-starsIn(p.name),live:true,of:s=>[rate[s.i]?'★'.repeat(rate[s.i]):'Not rated']},folder:{name:'Folder',plain:true,order:byPath,label:k=>k.split('/').pop()||TOP,of:s=>dirs(s.al)},al:{name:'Album',plain:true,label:k=>albumAt(k)?.t||k,of:s=>[s.al.p]}};
 const starsIn=n=>n[0]==='★'?n.length:0;
-const known=k=>!!FILTERS[k]&&k!=='al'&&(hasFilms||k!=='dir'&&k!=='act'); // directors and actors come with the film details
+const known=k=>!!FILTERS[k]&&k!=='al'&&(hasFilms||k!=='dir'&&k!=='act')&&(k!=='mood'||Object.keys(moods).length>0); // directors and actors come with the film details
 const albumAt=p=>(groupCache.at??=new Map(every.map(a=>[a.p,a]))).get(p);
 const keysOf=(s,k)=>{if(!s.al)return[];const F=FILTERS[k];if(F.live)return F.of(s);return(s.k_??={})[k]??=F.plain?F.of(s):[...new Set(F.of(s).map(keyOf))]};
 const nameOf=(k,key)=>groups(k).get(key)?.name??key,toKey=(k,name)=>FILTERS[k].plain?name:keyOf(name);
 
 /* ---- columns ---- of(row) is what is shown, by(row) the number it sorts by. With "down", the first click puts the highest on top */
-const list=x=>x.join(', '),day=t=>t?new Date(t*1000).toLocaleDateString():'',playsOf=s=>plays[s.i]||[0,0];
+const list=x=>x.join(', '),day=t=>t?new Date(t*1000).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'',fullDay=t=>t?new Date(t*1000).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}):'',playsOf=s=>plays[s.i]||[0,0];
 const COLUMNS=HD.COLUMNS={al:{name:'Album',of:r=>r.s.al?.t||''},t:{name:'Title',of:r=>r.s.t},a:{name:'Singers',of:r=>list(r.s.a)},c:{name:'Composer',of:r=>list(r.s.c||[])},l:{name:'Lyricist',of:r=>list(r.s.l||[])},dir:{name:'Director',of:r=>list(r.s.film?.d||[])},act:{name:'Cast',of:r=>list(r.s.film?.k||[])},
   y:{name:'Year',of:r=>r.s.al?.y||''},g:{name:'Genre',of:r=>list(r.s.g||[])},d:{name:'Time',right:true,of:r=>r.s.d?fmt(r.s.d):'',by:r=>r.s.d||0},q:{name:'Quality',of:r=>quality(r.s.al?.q)||''},lab:{name:'Label',of:r=>r.s.al?.o||''},
   r:{name:'Rating',down:true,live:true,of:r=>rate[r.s.i]||'',by:r=>rate[r.s.i]||0},h:{name:'Favourite',down:true,live:true,of:r=>fav.has(r.s.i)?'♥':'',by:r=>fav.has(r.s.i)?1:0},
@@ -39,15 +40,18 @@ function ordered(){const sort=HD.query.sort;if(!sort)return rows();const[k,dir]=
   if(C.by)rank=v;else{const all=[...new Set(v)].filter(Boolean).sort().sort(compare),at=new Map(all.map((x,i)=>[x,i+1]));rank=v.map(x=>at.get(x)||0)}
   const last=Number.MAX_VALUE;return near.map((r,i)=>[rank[i]?rank[i]*dir:last,i,r]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]).map(x=>x[2])})()}
 const wordsOf=s=>s.x_??=index([s.t,...s.a]);
-/* marks the songs that match the words. "rahman" must not bring up every Balasubrahmanyam, unless nothing else matches */
+/* marks the songs that match the words, or sound like them (far_). "rahman" must not bring up every Balasubrahmanyam, unless nothing else matches */
 function search(){const words=HD.fold(HD.query.words).split(' ').filter(Boolean);if(!words.length){found=0;return}found=++hits;let any=false;
-  for(const pre of[' ','']){for(const{s}of rows())if(words.every(w=>wordsOf(s).includes(pre+w))){s.hit_=hits;any=true}if(any)return}}
+  const keys=words.map(soundOf);for(const{s}of rows())if(words.every(w=>wordsOf(s).includes(' '+w))||alike(words,keys,wordsOf(s),alikeOf(s))&&(s.far_=hits)){s.hit_=hits;any=true}
+  if(!any)for(const{s}of rows())if(words.every(w=>wordsOf(s).includes(w)))s.hit_=hits}
 /* miss_ says why a song isn't shown: "" it is, "*" for the words or several filters, or the one filter that leaves it out. One look at each song serves the list and every count */
 function sift(){search();const picks=Object.entries(HD.query.pick),nots=Object.entries(HD.query.not);for(const{s}of rows()){let miss=found&&s.hit_!==found?'*':'';if(!miss)for(const[k,want]of picks)if(!keysOf(s,k).some(x=>want.has(x))){if(miss){miss='*';break}miss=k}if(miss!=='*')for(const[k,no]of nots)if(keysOf(s,k).some(x=>no.has(x))){if(miss&&miss!==k){miss='*';break}miss=k}s.miss_=miss}}
 const passes=(s,skip)=>s.miss_===''||s.miss_===skip;
 /* a picked value stays in its list, also when no song with it is left */
 const withPicked=(k,all)=>{const here=new Set(all.map(o=>o.key)),out=[...HD.query.pick[k]||[]].filter(key=>!here.has(key)).map(key=>({key,name:nameOf(k,key),n:0})).concat(all);out.all=all.all;return out};
-Object.defineProperty(HD,'view',{get:()=>seen??=(sift(),ordered().filter(r=>r.s.miss_===''))});
+Object.defineProperty(HD,'view',{get:()=>seen??=(sift(),apart(ordered().filter(r=>r.s.miss_==='')))});
+/* songs that only sound like the words come after the others, from place "cut" on */
+const apart=l=>{if(!found||!l.some(r=>r.s.far_===found))return l;const near=l.filter(r=>r.s.far_!==found),all=[...near,...l.filter(r=>r.s.far_===found)];all.cut=near.length;return all};
 /* values of one filter, counted with the other filters applied. "all" is how many songs that is together */
 HD.counts=k=>{HD.view;const m=new Map();let all=0;for(const{s}of rows())if(passes(s,k)&&++all)for(const key of keysOf(s,k))m.set(key,(m.get(key)||0)+1);const g=groups(k),rank=key=>g.get(key)?.rank??1e9;
   const out=[...m].map(([key,n])=>({key,name:nameOf(k,key),n}));out.all=all;return out.sort(FILTERS[k].order?(p,q)=>rank(p.key)-rank(q.key):(p,q)=>q.n-p.n||rank(p.key)-rank(q.key))};

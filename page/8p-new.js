@@ -1,0 +1,9 @@
+/* ---- new music ---- once after Oli has opened, with the sound tools: folders with music that the last build did not know. Only names are read, and folders that are known are not opened */
+const NOTMUSIC=['db','docs','scripts','tamildb','logs','_player'],MOSTLOOKED=20000;
+HD.lookForNew=async()=>{if(!snd.on)return[];const known_=new Set(every.map(a=>a.p)),above=new Set();for(const p of known_){const x=p.split('/');for(let i=1;i<x.length;i++)above.add(x.slice(0,i).join('/'))}const found=[];let looked=0;
+  const songsIn_=async(h,deep)=>{let n=0;for await(const[name,x]of h.entries()){if(++looked>MOSTLOOKED)break;if(x.kind==='file')n+=/\.(flac|m4a)$/i.test(name);else if(deep<4&&!name.startsWith('.'))n+=await songsIn_(x,deep+1)}return n};
+  const walk=async(h,path)=>{for await(const[name,x]of h.entries()){if(++looked>MOSTLOOKED)return;if(x.kind!=='directory'||name.startsWith('.')||!path&&(name.startsWith('_')||NOTMUSIC.includes(name.toLowerCase())))continue;const p=path?path+'/'+name:name;if(above.has(p))await walk(x,p);else if(!known_.has(p)){const n=await songsIn_(x,0);if(n)found.push({p,n})}}};
+  try{await walk(snd.handle,'')}catch(e){return[]}return found.sort((p,q)=>compare(p.p,q.p))};
+HD.tellNew=found=>{const key=found.map(f=>f.p).join('|');if(!found.length||HD.store.get('newseen')===key)return;const n=found.reduce((n,f)=>n+f.n,0),file=folderPath('')+(folderPath('').includes('\\')?'\\':'/')+'Update Oli.cmd';
+  HD.notice('newmusic',many(found.length,'new folder')+' with '+many(n,'song')+': '+list(found.slice(0,2).map(f=>f.p.split('/').at(-1)))+(found.length>2?' and more':'')+'. Double-click “Update Oli” in your music folder, then reload this page.',['Copy its path',()=>copy(file,'Copied: '+file)],['Not now',()=>HD.store.put('newseen',key)])};
+let newSoon;HD.on('tools',()=>{clearTimeout(newSoon);if(snd.on)newSoon=setTimeout(async()=>HD.tellNew(await HD.lookForNew()),4000)});

@@ -167,4 +167,4 @@ def test_settings_line_up(page):
     for part, least in (("bar", 8), ("menus", 6), ("sound", 2)):
         page.js(f"HD.settings('{part}')")
         got = look(page, "seen('#set input[type=checkbox]').map(e => [box(e).w, box(e).h, box(e).l])")
-        assert len(got) >= least and len({x[2] for x in got}) <= 3 and len({(x[0], x[1]) for x in got}) == 1, part
+        assert len(got) >= least and len({x[2] for x in got}) <= 3 and len({(round(x[0]), round(x[1])) for x in got}) == 1, part

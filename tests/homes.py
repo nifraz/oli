@@ -40,6 +40,7 @@ def at_home(open_page, tmp_path):
         page.blank = html.with_name("blank.html")  # shares what the browser saved
         page.blank.write_text("<!doctype html>", "utf-8")
         page.js(f"HD.store.change('fav',()=>{json.dumps(list(fav))});HD.store.change('rate',()=>({json.dumps(rate or {})}));1")
+        page.js("HD.store.change('settings', o => ({...o, fresh: true}), {});1")  # a new browser, and not one that was emptied
         clock(page, now)
         page.js("HD.refresh('home');1")
         return page

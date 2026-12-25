@@ -64,7 +64,7 @@ function songMenu(x,y,all,from,play,more=[],word='Play'){const ss=all.filter(s=>
 /* a composer, a year, a folder: anything the filters know. "here" counts only what the other filters leave, as the list does */
 function nameMenu(x,y,k,key,from,here){const v=here&&HD.view,ss=(key==null?v.map(r=>r.s):here?ordered().map(r=>r.s).filter(s=>passes(s,k)&&keysOf(s,k).includes(key)):HD.songs.filter(s=>keysOf(s,k).includes(key)).sort(inOrder)).filter(s=>!s.gone),name=key==null?'All':nameOf(k,key),out=HD.query.not[k]?.has(key);
   HD.menu(x,y,[{head:name+' · '+many(ss.length,'song')},...ss.length?[{strip:[['play','Play','Play '+many(ss.length,'song'),()=>{setMode('');HD.play(ss,0)}],['shuf','Shuffle','Shuffle',()=>{setMode('songs');HD.play(ss,Math.floor(Math.random()*ss.length))}],['queue','Queue','Add to the queue',()=>queueUp(ss)]]},null,{t:'Add to a playlist',i:'tolist',sub:playlistItems(ss)}]:[],
-    ...key==null?[]:[null,{t:'Only '+name,i:'only',f:()=>HD.setOnly(k,key)},{t:(out?'Bring back ':'Leave out ')+name,i:'out',f:()=>HD.leaveOut(k,key)},null,...k!=='al'&&k!=='rate'?[{t:'Playlist that fills itself…',i:'rules',f:()=>editRule(null,{f:k,op:'is',v:k==='folder'?key:name},name)}]:[],...k==='folder'?folderItems(key).slice(1):[],{t:'Copy the name',i:'copy',f:()=>copy(name,'Copied: '+name)}]],from)}
+    ...key==null?[]:[null,...ROLES[k]?[{t:'About '+name,i:'person',f:()=>HD.openPerson(key)}]:[],{t:'Only '+name,i:'only',f:()=>HD.setOnly(k,key)},{t:(out?'Bring back ':'Leave out ')+name,i:'out',f:()=>HD.leaveOut(k,key)},null,...k!=='al'&&k!=='rate'?[{t:'Playlist that fills itself…',i:'rules',f:()=>editRule(null,{f:k,op:'is',v:k==='folder'?key:name},name)}]:[],...k==='folder'?folderItems(key).slice(1):[],{t:'Copy the name',i:'copy',f:()=>copy(name,'Copied: '+name)}]],from)}
 /* for a button that adds songs */
 HD.addMenu=(b,ss)=>menuUnder(b,[{t:'Play next',i:'after',f:()=>playAfter(ss)},{t:'Add to the queue',i:'queue',f:()=>queueUp(ss)},{t:'Add to a playlist',i:'tolist',sub:playlistItems(ss)}]);
 const present=()=>HD.view.map(r=>r.s).filter(s=>!s.gone);
@@ -75,7 +75,7 @@ HD.selected=()=>HD.view.filter(r=>sel.has(r.n));
 const playRows=i=>{const v=HD.view,s=v[i]?.s,ss=v.map(r=>r.s);if(!s)return;s===cur&&!sounding()&&!s.gone&&resumes(ss)?HD.toggle():HD.play(ss,i)};
 function playChosen(){const v=HD.view,i=v.findIndex(r=>sel.has(r.n)&&!r.s.gone);if(v.length)HD.play(v.map(r=>r.s),i<0?v.findIndex(r=>!r.s.gone):i)}
 /* columns that take what they need, in letters. The others share the rest */
-const SNUG={y:3.2,d:3.3,r:4.6,h:1.9,pl:4,n:5,ad:6.2,last:7};
+const SNUG={y:3.2,d:3.3,r:4.6,h:1.9,pl:4,n:5,ad:6.6,last:7};
 const cols=()=>{const few=narrow.matches?UI.cols.filter(c=>['t','a','d','r'].includes(c[0])):[];return few.length?few:UI.cols};
 const goodCols=()=>{const had=new Set();UI.cols=UI.cols.filter(([k])=>COLUMNS[k]&&!had.has(k)&&had.add(k));if(!UI.cols.length)UI.cols=[['t',25],['a',24]];if(!COLUMNS[UI.sort[0]])UI.sort=['al',1]};goodCols();
 HD.panel('songs','Songs',(body,tools)=>{goodCols();const info=el('span','',tools,'m cut info'),off=[],act=(n,label,c,f)=>{const b=action(tools,c,n,label,()=>f(b,present()));off.push(b)};
@@ -97,9 +97,11 @@ HD.panel('songs','Songs',(body,tools)=>{goodCols();const info=el('span','',tools
         const flex=UI.cols.map((c,j)=>[c,wide[j]]).filter(([c])=>!SNUG[c[0]]),k=flex.reduce((s,[c])=>s+c[1],0)/flex.reduce((s,[,w])=>s+w,0);for(const[c,w]of flex)c[1]=w*k;const give=(c,w)=>SNUG[c[0]]?c[2]=w/em:c[1]=w*k;
         g.onpointermove=v=>{const w=Math.max(.08*px,Math.min(.92*px,wide[i]+v.clientX-o));give(c,w);give(n,px-w);const t=hd.style.gridTemplateColumns=grid();L.each(r=>r.style.gridTemplateColumns=t)};g.onpointerup=g.onpointercancel=()=>{g.onpointermove=null;saveUI()}}}})};
   const paintRow=(e,r,i)=>{e.classList.toggle('sel',sel.has(r.n));e.setAttribute('aria-selected',sel.has(r.n));e.classList.toggle('now',r.s===cur);beats(e,r.s===cur);e.classList.toggle('bad',bad.has(r.s.i))};
-  const L=HD.rows(body,rowH,(r,i)=>{const s=r.s,e=el('div',null,null,'tr'+(i%2?' odd':'')+(s.gone?' gone':''));e.style.gridTemplateColumns=grid();e.setAttribute('role','option');e.at=i;e.song=s;
+  /* a line of text stands before the songs that only sound like the words. Everything else counts the songs without it */
+  let cut=-1;const past=i=>cut>=0&&i>=cut?i+1:i,R=HD.rows(body,rowH,(r,j)=>{if(r.head)return el('div',r.head,null,'lh alike');const i=cut>=0&&j>cut?j-1:j,s=r.s,e=el('div',null,null,'tr'+(i%2?' odd':'')+(s.gone?' gone':''));e.style.gridTemplateColumns=grid();e.setAttribute('role','option');e.at=i;e.song=s;
     for(const[k]of cols()){const d=el('div',null,e);d.dataset.c=k;if(k==='r'||k==='h'){if(!s.gone)k==='r'?stars(s,d):heart(s,d);continue}const v=String(COLUMNS[k].of(r));if(k==='al'){d.className='ta';HD.cover(s.al,Math.min(34,rowH()-4),d);el('span',v,d,'cut').title=v}else{d.textContent=v;d.className='cut'+(COLUMNS[k].right?' r num':'');d.title=k==='t'&&s.gone?v+' (no longer in the library)':v}}
     e.onpointerdown=v=>{if(v.target.closest('button'))return;if(!(v.button===2&&sel.has(r.n)))pick(i,v.shiftKey,v.ctrlKey||v.metaKey,true);if(HD.query.source.kind==='list')dragRow(v,L.sc,L,i,(a,b)=>{if(ownOrder())moveTo(a,b)})};e.ondblclick=v=>v.target.closest('button')||playRows(i);e.oncontextmenu=v=>{v.preventDefault();if(!sel.has(r.n))pick(i,false,false,true);rowMenu(v.clientX,v.clientY)};paintRow(e,r);return e});
+  const L={sc:R.sc,each:f=>R.each((e,r)=>r.head||f(e,r,e.at)),row:i=>R.row(past(i)),show:(i,middle)=>R.show(past(i),middle),redraw:()=>R.redraw(),set(v,stay){cut=v.cut??-1;R.set(cut<0?v:[...v.slice(0,cut),{head:cut?'Sounds the same':'Nothing is spelled like this. These sound the same:'},...v.slice(cut)],stay)}};
   L.sc.tabIndex=0;L.sc.setAttribute('role','listbox');L.sc.setAttribute('aria-label','Songs');L.sc.setAttribute('aria-multiselectable',true);
   const marks=()=>L.each(paintRow);
   const pick=(i,shift,ctrl,mouse)=>{const v=HD.view,r=v[i];if(!r)return;if(shift&&anchor>=0){sel.clear();for(let j=Math.min(anchor,i);j<=Math.max(anchor,i);j++)if(v[j])sel.add(v[j].n)}else{if(ctrl)sel.has(r.n)?sel.delete(r.n):sel.add(r.n);else{sel.clear();sel.add(r.n)}anchor=i}at=i;if(!mouse)L.show(i);marks();HD.about(r.s)};
@@ -111,7 +113,7 @@ HD.panel('songs','Songs',(body,tools)=>{goodCols();const info=el('span','',tools
   const paint=()=>{const v=HD.view,q=HD.query,key=JSON.stringify([q.source,q.words,q.sort,...[q.pick,q.not].map(o=>Object.entries(o).map(([k,x])=>[k,...x]))]),same=key===was;was=key;
     if(!same){const here=new Set(v.map(r=>r.n));for(const n of sel)if(!here.has(n))sel.delete(n);anchor=at=v.findIndex(r=>sel.has(r.n))}
     head();hd.hidden=L.sc.hidden=!v.length;v.length?none.say():none.say(...emptyState());L.set(v,same);const some=v.some(r=>!r.s.gone);for(const b of off)b.disabled=!some;info.textContent=v.length?many(v.length,'song')+' · '+long(sum(v.map(r=>r.s))):'No songs';
-    chips.replaceChildren();sourceChip(chips);for(const k in q.pick)for(const key of q.pick[k]){const b=el('button',FILTERS[k].name+': '+nameOf(k,key),chips,'chip');b.append(ic('x'));b.title='Remove this filter';b.onclick=()=>HD.setPick(k,key,true)}for(const k in q.not)for(const key of q.not[k]){const b=el('button',FILTERS[k].name+': not '+nameOf(k,key),chips,'chip');b.append(ic('x'));b.title='Bring it back';b.onclick=()=>HD.leaveOut(k,key)}};
+    chips.replaceChildren();sourceChip(chips);for(const k in q.pick)for(const key of q.pick[k]){const b=el('button',FILTERS[k].name+': '+nameOf(k,key),chips,'chip');b.append(ic('x'));b.title='Remove this filter';b.onclick=()=>HD.setPick(k,key,true);if(ROLES[k]&&HD.songs.length){const p=el('button','About '+nameOf(k,key),chips,'chip who_');p.prepend(ic('person'));p.title='Years, partners, albums, and what you have not played';p.onclick=()=>HD.openPerson(key)}}for(const k in q.not)for(const key of q.not[k]){const b=el('button',FILTERS[k].name+': not '+nameOf(k,key),chips,'chip');b.append(ic('x'));b.title='Bring it back';b.onclick=()=>HD.leaveOut(k,key)}};
   songList={L,marks,pick};return{paint}});
 /* back to the song that plays, in the list it is in now or else among all songs */
 HD.spot=()=>{if(!cur||cur.gone)return HD.say('Play a song first.');need('songs');const find=()=>HD.view.findIndex(r=>r.s===cur);let i=find();if(i<0){HD.setSource({kind:'library'});i=find()}if(i<0)return HD.say('This song is in a folder that is not shown now.');
@@ -122,7 +124,7 @@ const ownOrder=()=>{if(inList()&&!HD.query.sort&&!found&&!filtered())return true
 function moveTo(from,to){if(to<0||to>=HD.view.length)return;sel.clear();sel.add(to);anchor=at=to;HD.moveInList(HD.query.source.name,from,to);songList.L.show(to)}
 function moveRow(key){const d={ArrowUp:-1,ArrowDown:1}[key];if(!d||!inList())return false;if(at>=0&&ownOrder())moveTo(at,at+d);return true}
 function dropRows(rs){if(!inList()||!rs.length)return;const{name}=HD.query.source,old=HD.store.get('lists',[]).find(l=>l.name===name).songs;sel.clear();HD.removeFromList(name,rs.map(r=>r.n));HD.say('Removed '+what(rs.map(r=>r.s))+' from '+name+'.',()=>editList(name,l=>({...l,songs:old})))}
-const listItems=rs=>!inList()?[]:[...rs.length===1?[{t:'Move up',i:'up',f:()=>moveRow('ArrowUp')},{t:'Move down',i:'down',f:()=>moveRow('ArrowDown')}]:[],{t:'Remove from this playlist',i:'x',key:'Delete',f:()=>dropRows(rs)}];
+const listItems=rs=>HD.query.source.name===SKIPPED?[{t:'Forget the skips',i:'x',f:()=>{const old=skips;for(const r of rs)setSkips(r.s,()=>0);HD.say('Forgot the skips of '+what(rs.map(r=>r.s))+'.',()=>HD.store.change('skips',()=>old))}}]:!inList()?[]:[...rs.length===1?[{t:'Move up',i:'up',f:()=>moveRow('ArrowUp')},{t:'Move down',i:'down',f:()=>moveRow('ArrowDown')}]:[],{t:'Remove from this playlist',i:'x',key:'Delete',f:()=>dropRows(rs)}];
 function sourceChip(par){const{kind,name}=HD.query.source;if(kind==='library')return;const b=el('button',({smart:'Smart list: ',rule:'Rules: '}[kind]||'Playlist: ')+name,par,'chip src');b.append(ic('x'));b.title='Back to all songs';b.onclick=()=>HD.setSource({kind:'library'})}
 /* icon, text and buttons for the Songs and Albums panels when nothing is left */
 const allSongs=['Show all songs',()=>HD.setSource({kind:'library'})];
@@ -132,7 +134,7 @@ function emptyState(){const q=HD.query,{kind,name}=q.source,words=HD.fold(q.word
   if(kind==='library')return['note','There are no songs here. Run build_player.py to read your music folder.'];
   if(kind==='rule')return['rules',noMatch(name),['Edit the rules',()=>editRule(rules().find(r=>r.name===name))],allSongs];
   if(kind==='list')return['note','This playlist is empty. Right-click songs to add them.',allSongs];
-  return{Favourites:['heart','Press the heart on a song to keep it here.',allSongs],'Never played':['note','You have played every song.',allSongs],[MARKED]:['edit','Press T while a song plays to bookmark that moment. Such songs are kept here.',allSongs]}[name]||['note','Songs appear here after you play them.',allSongs]}
+  return{Favourites:['heart','Press the heart on a song to keep it here.',allSongs],'Never played':['note','You have played every song.',allSongs],[SKIPPED]:['next','Songs you skip twice or more, before they are half over, are listed here. They also come up less in mixes and shuffle.',allSongs],[MARKED]:['edit','Press T while a song plays to bookmark that moment. Such songs are kept here.',allSongs]}[name]||['note','Songs appear here after you play them.',allSongs]}
 
 /* ---- albums ---- */
 const byName=(p,q)=>compare(p.t,q.t)||compare(p.p,q.p),ALBUMSORTS={'A to Z':byName,'Newest first':(p,q)=>(q.y||0)-(p.y||0)||byName(p,q),'Oldest first':(p,q)=>(p.y||9999)-(q.y||9999)||byName(p,q),'Recently added':(p,q)=>(q.m||0)-(p.m||0)||byName(p,q)};
@@ -164,15 +166,17 @@ HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tab
   /* as many lines beside the cover as fit there. What is left goes below, over the whole width */
   const pack=()=>{const{cover,head,who,facts}=parts;facts.prepend(...who.childNodes);who.hidden=true;if(!cover?.isConnected||head.offsetLeft<=cover.offsetLeft)return;who.hidden=false;
     while(facts.children.length){const two=[facts.children[0],facts.children[1]];who.append(...two);if(head.offsetHeight>cover.offsetHeight+2){facts.prepend(...two);break}}who.hidden=!who.children.length};
+  const songButton=(par,q,s,h)=>{const b=el('button',null,par,'sg'+(q===s?' on':'')+(q===cur?' now':''));b.style.height=h+'px';b.title='Click for its details, double-click to play';b.onclick=()=>{last=[q,Date.now()];HD.about(q)};b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();const r=b.getBoundingClientRect();songMenu(e.clientX||r.left+20,e.clientY||r.bottom,[q],b)};return b};
   const songs=(box,s,room)=>{const all=s.al.s;if(all.length<2)return 0;const W=box.clientWidth,across=Math.max(1,Math.floor((W+16)/206)),h=Math.round(setting('fs',13)*1.4)+6,rows=Math.ceil(all.length/across),fit=Math.max(0,Math.min(rows,Math.floor((room-h-14)/h))),n=open?rows:fit;
     const o=el('section',null,box,'songs'),top=el('header',null,o);el('h4','Songs of this album',top);if(fit<rows)el('button',open?'Show fewer':'Show all '+all.length,top,'nm all').onclick=()=>{open=!open;fillUp()};
     const l=el('div',null,o,'sgs');l.style.gridTemplateColumns='repeat('+across+',minmax(0,1fr))';const from=Math.max(0,Math.min(rows-n,Math.floor(all.indexOf(s)/across)-n+1))*across;
-    all.slice(from,from+n*across).forEach((q,i)=>{const b=el('button',null,l,'sg'+(q===s?' on':'')+(q===cur?' now':''));b.style.height=h+'px';b.title='Click for its details, double-click to play';el('span',q.n||'',b,'m num');el('span',q.t,b,'cut');el('span',q.d?fmt(q.d):'',b,'m num');
-      b.onclick=()=>{last=[q,Date.now()];HD.about(q)};b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();const r=b.getBoundingClientRect();songMenu(e.clientX||r.left+20,e.clientY||r.bottom,[q],b)}});return room-o.offsetHeight-14};
+    for(const q of all.slice(from,from+n*across)){const b=songButton(l,q,s,h);el('span',q.n||'',b,'m num');el('span',q.t,b,'cut');el('span',q.d?fmt(q.d):'',b,'m num')}return room-o.offsetHeight-14};
+  const others=(box,s)=>{const all=HD.versionsOf(s);if(!all.length)return 0;const o=el('section',null,box,'versions');el('h4','Versions of this song',o);const l=el('div',null,o,'sgs'),h=Math.round(setting('fs',13)*1.4)+6;
+    for(const q of all){const b=songButton(l,q,s,h);el('span',q===cur?'♪':'',b,'m num');el('span',aboutVersion(q,all),b,'cut').title=q.t+' · '+q.al.p;el('span',q.d?fmt(q.d):'',b,'m num')}return o.offsetHeight+14};
   const more=(box,s,room)=>{const by=moreBy(s);if(!by)return;const W=box.clientWidth,n=Math.min(12,by.all.length,Math.max(1,Math.floor((W+10)/82))),o=el('section',null,box,'by'),h=el('h4','More by ',o);el('button',by.name,h,'nm').onclick=()=>HD.only(by.f,by.name);
     const l=el('div',null,o,'tiles_');for(const al of by.all.slice(0,n)){const b=albumTile(al,l,'');b.lastChild.remove();b.title=al.t+(al.y?' ('+al.y+')':'')+'\nClick for its songs';b.onclick=()=>HD.only('al',al.p)}if(o.offsetHeight+14>room)o.remove()};
   /* the songs of the album and more by the composer take only the space that is left */
-  const fillUp=()=>{if(!parts)return;const{s,w,extra}=parts,on=document.activeElement,nth=extra.contains(on)?[...extra.querySelectorAll('button')].indexOf(on):-1,y=d.scrollTop;extra.replaceChildren();pack();const pad=getComputedStyle(d),room=d.clientHeight-parseFloat(pad.paddingTop)-parseFloat(pad.paddingBottom)-w.offsetHeight;
+  const fillUp=()=>{if(!parts)return;const{s,w,extra}=parts,on=document.activeElement,nth=extra.contains(on)?[...extra.querySelectorAll('button')].indexOf(on):-1,y=d.scrollTop;extra.replaceChildren();pack();const pad=getComputedStyle(d),room=d.clientHeight-parseFloat(pad.paddingTop)-parseFloat(pad.paddingBottom)-w.offsetHeight-others(extra,s);
     const left=songs(extra,s,room);more(extra,s,left||room);size=d.clientWidth+'x'+d.clientHeight;d.scrollTop=y;if(nth>=0)extra.querySelectorAll('button')[nth]?.focus({preventScroll:true})};
   new ResizeObserver(()=>{if(parts&&d.clientWidth&&size!==d.clientWidth+'x'+d.clientHeight)fillUp()}).observe(d);
   /* after the first click the rows may have moved, so a double click plays the song that was clicked first */
@@ -180,7 +184,7 @@ HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tab
   return{paint(){const s=shownSong,same=parts&&s?.al&&parts.s.al===s.al,y=same?d.scrollTop:0,on=same&&parts.extra.contains(document.activeElement)?[...parts.extra.querySelectorAll('button')].indexOf(document.activeElement):-1;if(!same)open=false;parts=null;d.replaceChildren();if(!s){nothing(d).say('details','Click a song to see its details.');return}const w=el('div',null,d,'w'),a=s.al;let cover=null;
     w.oncontextmenu=e=>{if(!a||s.gone||e.target.closest('.nm:not(.marks .nm)')||String(getSelection()))return;e.preventDefault();songMenu(...where(e,w),[s],d)};if(a?.c&&!a.noCover){const g=cover=el('img',null,w,'big');g.alt='Cover of '+a.t;g.decoding='async';g.onerror=()=>{a.noCover=true;const c=big(a);g.replaceWith(c);if(parts?.cover===g)parts.cover=c};g.src=enc(within(a,a.c))}else if(a)w.append(cover=big(a));
     const t=el('div',null,w,'head');el('h3',s.t,t);if(s.gone){people(s.a,'a',t);el('p','This song is no longer in the library.',t,'m');return}
-    const r=el('div',null,t,'marks');el('button',a.t+(a.y?' ('+a.y+')':''),r,'nm').onclick=()=>HD.only('al',a.p);const m=el('span',null,r);stars(s,m);heart(s,m);noteButton(s,m);
+    const r=el('div',null,t,'marks');el('button',a.t+(a.y?' ('+a.y+')':''),r,'nm').onclick=()=>HD.only('al',a.p);const m=el('span',null,r);stars(s,m);heart(s,m);noteButton(s,m);if(storyKey(s))el('button','Story',r,'btn story_').onclick=()=>HD.openStory(s);
     const who=el('dl',null,t,'who'),dl=el('dl',null,w,'facts'),f=s.film,p=plays[s.i],k=Object.fromEntries(whole.rows(s)),names=(n,v,kind)=>line(dl,n,[n,v,{kind}]);
     names('Singers',s.a,'a');names('Music',s.c,'c');names('Lyrics',s.l,'l');if(f){names('Director',f.d,'dir');names('Cast',f.k,'act')}
     const film=f&&(!s.sure||HD.fold(f.t||'')!==HD.fold(a.t))?(f.t||'')+(f.y?' ('+f.y+')':''):'';
@@ -188,7 +192,7 @@ HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tab
     line(dl,'Sound',['Quality',quality(a.q)],['Length',s.d?fmt(s.d):''],['Tempo',k.Tempo]);
     line(dl,'Volume',['Levelling of the album',s.ra||s.rt?dB(s.ra)+' album':''],['Levelling of the song',s.ra||s.rt?dB(s.rt)+' song':'']);
     line(dl,'Loudness',['Loudness',k.Loudness],['True peak',k['True peak'],{pre:'peak '}]);
-    line(dl,'Played',['Played',p?many(p[0],'time')+', last on '+day(p[1]):'Never'],['Before Oli',HEARD[s.i]?day(HEARD[s.i].at(-1)):'',{pre:'before Oli on '}],['Added',day(s.m),{pre:'added '}]);
+    line(dl,'Played',['Played',p?many(p[0],'time')+', last on '+fullDay(p[1]):'Never'],['Before Oli',HEARD[s.i]?fullDay(HEARD[s.i].at(-1)):'',{pre:'before Oli on '}],['Added',fullDay(s.m),{pre:'added '}]);
     line(dl,'File',['File',s.f],['Folder',a.p,{own:true}]);
     markRows(s,w);
     if(f?.n)el('p',f.n,w,'about');if(f&&!s.sure)el('p','The film details are a best guess: only the album name was matched.',w,'m');

@@ -1,5 +1,5 @@
 /* ---- the DJs ---- each has one idea and says why it picked a song. next(last song, what the DJ remembers, a test for songs that may be used) gives {s, why}, or nothing when it has no more */
-const some_=(ss,weight=()=>1)=>{let best,most=-1;for(const s of ss){const x=Math.random()**(1/(weight(s)*(1+(fav.has(s.i)?2:0)+Math.max(0,(rate[s.i]||0)-3))));if(x>most){most=x;best=s}}return best};
+const some_=(ss,weight=()=>1)=>{let best,most=-1;for(const s of ss){const x=Math.random()**(1/(weight(s)*chanceOf(s)*(1+(fav.has(s.i)?2:0)+Math.max(0,(rate[s.i]||0)-3))));if(x>most){most=x;best=s}}return best};
 const elsewhere=(ss,last)=>{const l=ss.filter(s=>s.al!==last.al);return l.length?l:ss};
 const DJS=HD.DJS={
   biographer:{name:'The Biographer',about:'One composer, from the first years to the last.',next(last,m,ok){const{by}=choice(),told=m.told??=[];m.who??=keysOf(last,'c')[0];

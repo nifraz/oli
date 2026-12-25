@@ -12,6 +12,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
+import desktop
 import history
 import info
 from covers import lights, sheets
@@ -33,12 +34,15 @@ def build(root, accept_removals=False, progress=print, preview=False):
     for record in records:
         folders.setdefault(record["path"].rpartition("/")[0], []).append(record)
     lyrics = {r["id"]: r["lyrics"] for r in records if r["lyrics"]}
-    films, extra, trouble = _catalogue(root / "db" / "tamil-music.db", out, {r["id"] for r in records}, lyrics)
+    db = root / "db" / "tamil-music.db"
+    films, extra, trouble = _catalogue(db, out, {r["id"] for r in records}, lyrics)
     albums = [_album(folder, songs, extra) for folder, songs in folders.items()]
 
     bad_covers = _small_covers(root, albums, out)
     library = {"v": 1, "built": datetime.now().isoformat(timespec="seconds"), "albums": albums}
     write(out / "lyrics.js", f"window.LYRICS={_script({**extra, **lyrics})};\n")
+    if not trouble:  # else the stories of the last build stay
+        _stories(db, films, out / "story.js")
     heard, lost, heard_trouble = _heard(out / "heard.json", albums, root)
     about, bad_presets = _about(out / "info.js", films, heard)
     write(out / "info.js", f"window.INFO={_script(about)};\n")
@@ -97,6 +101,14 @@ def _catalogue(db, out, ids, lyrics):
     had = {s["i"] for a in info.last(out / "library.js").get("albums", ()) for s in a["s"] if s.get("ly") == 2}
     texts = info.last(out / "lyrics.js") if had else {}
     return films, {i: texts[i] for i in had & ids - set(lyrics) if i in texts}, trouble
+
+
+def _stories(db, films, file):
+    told = info.stories(db, films["films"]) if films.get("films") and db.exists() else {}
+    if told:
+        write(file, f"window.STORY={_script(told)};\n")
+    elif not films:
+        file.unlink(missing_ok=True)
 
 
 def music_folder(start=HERE):
@@ -211,6 +223,10 @@ def main():
     if done["unreadable"]:
         print(f"{len(done['unreadable'])} files have no readable tags and are listed by file name:")
         print("\n".join(f"  {path}" for path in done["unreadable"]))
+    if sys.platform == "win32" and _page_name(args.preview) == "Player.html":
+        trouble = desktop.beside(args.folder)
+        if trouble:
+            print(f"Could not make the shortcut: {trouble}")
     print(f"Open {args.folder / _page_name(args.preview)}")
     return 0
 

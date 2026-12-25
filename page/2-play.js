@@ -8,8 +8,14 @@ const sounding=()=>!!cur&&want&&(!A[live].paused||A[live].opening); // after an 
 const broken=a=>!!a.error||!!a.lost;
 const url=s=>s.al&&!s.gone?enc(within(s.al,s.f)):'';
 const mixed=list=>{list=[...list];for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]]}return list};
+/* chance alone makes clumps. Each next song is the best of 60 drawn by chance: another composer and singer than the last ones, no title of the last 60 songs, and not one heard in the last four months or often skipped, as long as there are others */
+const SPREAD=500,LATELY=120*86400;
+function spread(es,past=[]){const pool=mixed(es);if(pool.length<3)return pool;const out=past.slice(-60),from=out.length,at={c:new Map(),a:new Map(),al:new Map(),t:new Map()},since=(m,ks,most)=>{let d=most;for(const k of ks)if(k!=='chorus'&&m.has(k))d=Math.min(d,out.length-m.get(k));return d},now=HD.now()/1000;
+  const noted=(s,i)=>{for(const k of['c','a'])for(const x of keysOf(s,k))at[k].set(x,i);at.al.set(s.al,i);at.t.set(s.b_??=bare(s.t),i)};out.forEach((e,i)=>noted(e.s,i));
+  const worth=s=>since(at.c,keysOf(s,'c'),9)*2+since(at.a,keysOf(s,'a'),9)-(since(at.t,[s.b_??=bare(s.t)],61)<=60?99:0)-(since(at.al,[s.al],9)<9?6:0)-(now-(HD.timesOf(s.i).at(-1)||0)<LATELY?25:0)-20*(1-chanceOf(s))+Math.random()*3;
+  while(pool.length&&out.length-from<SPREAD){let best=0,top=-1/0;for(let i=0;i<60&&i<pool.length;i++){const v=worth(pool[i].s);if(v>top){top=v;best=i}}const[e]=pool.splice(best,1);noted(e.s,out.length);out.push(e)}return[...out.slice(from),...pool]}
 function arrange(now,past=[now]){if(!shuffle)queue=[...base];
-  else if(shuffle==='songs'){const done=new Set(past);queue=[...past,...mixed(base.filter(e=>!done.has(e)))]}
+  else if(shuffle==='songs'){const done=new Set(past);queue=[...past,...spread(base.filter(e=>!done.has(e)),past)]}
   else{const byAlbum=new Map();for(const e of base){const k=e.s.al||e.s;byAlbum.has(k)||byAlbum.set(k,[]);byAlbum.get(k).push(e)}
     const mine=now.s.al||now.s,first=byAlbum.get(mine);byAlbum.delete(mine);queue=[...first,...mixed(byAlbum.values()).flat()]}
   pos=queue.indexOf(now)}
@@ -30,12 +36,12 @@ const usable=(n,k)=>{while(queue[n]?.s.gone)n+=k;return queue[n]?n:-1};
 const follows=()=>{const n=usable(pos+1,1);return n>=0||repeat!=='all'||shuffle?n:usable(0,1)};
 let way=1;
 HD.step=(k,auto)=>{if(!queue.length)return;const a=A[live];if(k<0&&!auto&&a.currentTime>4){a.currentTime=0;return}
-  if(k>0)skipped(auto);if(k>0&&follows()<0)topUp();way=k;let n=usable(pos+k,k);if(n<0&&k<0){way=1;n=repeat==='all'?usable(queue.length-1,-1):usable(0,1)}
+  if(k>0){skipped(auto);if(!auto)passedOver()}if(k>0&&follows()<0)topUp();way=k;let n=usable(pos+k,k);if(n<0&&k<0){way=1;n=repeat==='all'?usable(queue.length-1,-1):usable(0,1)}
   if(n<0&&repeat==='all'){if(shuffle){const e=base[Math.floor(Math.random()*base.length)];arrange(shuffle==='albums'?base.find(x=>x.s.al===e.s.al):e);if(shuffle==='songs')pos=0;n=usable(shuffle==='albums'?0:pos,1)}else n=usable(0,1)}
   if(n<0){if(auto){want=false;paintState()}return}load(n,auto||want)};
 HD.toggle=()=>{clearTimeout(skipTimer);const a=A[live];if(!cur){playChosen();return}failed=0;
   if(sounding()){want=false;endFade();a.pause();if(a.opening)paintState()}else if(cur.gone)HD.step(1,true);else if(broken(a))load(pos,true);else if(a.ended){const n=follows();load(n<0?Math.max(0,usable(0,1)):n,true)}else{want=true;start(a)}};
-const start=a=>{snd.wake();snd.context?.resume();if(a.opening){paintState();return}a.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;HD.say('Press play to start.');paintState()}})};
+const start=a=>{snd.wake().then(auto.wake);snd.context?.resume();if(a.opening){paintState();return}a.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;HD.say('Press play to start.');paintState()}})};
 /* u, the link, stays the mark of which song a player holds. With the sound tools on, the song itself comes from the folder a moment later */
 const letGo=a=>{if(a.blob){URL.revokeObjectURL(a.blob);a.blob=null}};
 function attach(a,u,s,at=0){a=fitting(a,u?s:null);a.what=s;a.pause();a.u=u;a.at=at;a.lost=false;a.opening=null;a.from=0;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u)a.currentTime=at},{once:true});
@@ -46,13 +52,18 @@ function attach(a,u,s,at=0){a=fitting(a,u?s:null);a.what=s;a.pause();a.u=u;a.at=
 function rewire(make){endFade();const a=A[live],t=a.ended?0:a.readyState?a.currentTime:a.at||0;for(const x of A){for(const e of EVENTS)x[e]=null;x.pause();x.removeAttribute('src');x.load()}
   A.splice(0,2,make(),make());A.forEach(wire);live=0;tried='';let b=A[0];if(cur&&!cur.gone){b=attach(b,url(cur),cur,t);b.song=cur;last=t}volume();if(want&&cur)start(b);paintState()}
 
-function load(p,go,at=0,fade=false){note();entry=null;clearTimeout(skipTimer);if(!fade)endFade();pos=p;cur=queue[p]?.s||null;want=go&&!!cur;heard=last=0;counted=false;
+function load(p,go,at=0,fade=false){stopWaiting();rescued=null;note();entry=null;clearTimeout(skipTimer);if(!fade)endFade();pos=p;cur=queue[p]?.s||null;want=go&&!!cur;heard=last=0;counted=false;
   const other=A[1-live],u=cur?url(cur):'';let a=A[live];if(other.armed&&(other.u!==u||!a.ended))other.disarm();
   if(u&&other.u===u&&other.readyState&&!broken(other)){if(!fade)a.pause();live=1-live;a=other;if(!a.armed&&Math.abs(a.currentTime-(a.from||0))>.05)a.currentTime=a.from||0}
   else if(u&&a.u===u&&!broken(a)&&!a.opening)a.currentTime=at||a.from||0;
   else a=attach(a,u,cur,at);
   a.song=cur;tried='';volume();showNow();if(cur)tell('song',cur);if(cur&&!u){if(go)HD.step(way,true)}else if(go)start(a);changed()}
-function fail(){bad.add(cur.i);failed++;if(!want){mark();return}
+/* is it the song, or is the whole drive gone? */
+function fail(){const s=cur,t=last||A[live].at||0;if(rescue(t))return;if(!want)return giveUp();const mine=broke={};HD.driveGone().then(gone=>{if(broke!==mine||cur!==s)return;broke=null;if(!want)return giveUp();if(gone)waitForDrive(t);else giveUp()})}
+let broke=null;
+/* the sound stopped long before its end: the rest could not be read */
+const tooEarly=a=>a.currentTime>0&&cur.d-a.currentTime>5&&!bad.has(cur.i);
+function giveUp(){bad.add(cur.i);failed++;if(!want){mark();return}
   if(failed>=3){want=false;failed=0;const end=queue.slice(Math.max(0,pos-2),pos+1).map(e=>/\.\w+$/.exec(e.s.f||'')?.[0].toLowerCase());HD.say(end[0]&&end[0]!=='.flac'&&end.every(x=>x===end[0])?'This browser cannot play these '+end[0]+' songs.':'Three songs in a row would not play. Is the drive connected?');paintState();return}
   HD.say('Cannot play '+cur.t+'. Skipping it.');mark();skipTimer=setTimeout(()=>HD.step(way,true),700)}
 
@@ -62,23 +73,23 @@ HD.enough=d=>Math.min(d/2,240);
 function listen(a){const d=a.currentTime-last;last=a.currentTime;if(d>0&&d<1.5){heard||(startedAt=Date.now());heard+=d}if(!counted&&a.duration&&heard>=HD.enough(a.duration)){counted=true;tell('played',cur)}}
 let dragging=false,savedAt=0;
 /* the song has ended, or only silence is left */
-const over=()=>{way=1;if(sleepAt==='end')return sleepNow();if(repeat==='one')load(pos,true);else HD.step(1,true)};
+const over=()=>{way=1;if(lastOne())return sleepNow();sleepCount();if(repeat==='one')load(pos,true);else HD.step(1,true)};
 const EVENTS=['onplay','onpause','onplaying','onseeking','onseeked','ontimeupdate','ondurationchange','onended','onerror'];
 const wire=a=>{a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
   a.onplay=a.onpause=mine(()=>{if(a.paused){if(!a.ended)endFade();note();joinNext()}paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark()});a.onseeking=mine(()=>{last=a.currentTime;silentFrom=null});a.onseeked=mine(()=>{paintTime();paintLine()});
   a.ontimeupdate=mine(()=>{listen(a);if(endIsSilent(a)){silentFrom=null;return over()}paintTime();prepare(a);joinNext();crossfade(a);paintLine();if(Math.abs(a.currentTime-savedAt)>5)savePlace()});a.ondurationchange=mine(paintTime);
-  a.onended=mine(()=>{listen(a);note();over()});a.onerror=()=>{if(!a.u)return;if(a.flow&&!a.lost)return otherwise(a);if(a===A[live])fail();else a.u=''}};A.forEach(wire);
+  a.onended=mine(()=>{listen(a);note();if(!tooEarly(a))return over();const s=cur,t=a.currentTime;if(!rescue(t))HD.driveGone().then(gone=>{if(cur===s&&want)gone?waitForDrive(t):over()})});a.onerror=()=>{if(!a.u)return;if(a.flow&&!a.lost)return otherwise(a);if(a===A[live])fail();else a.u=''}};A.forEach(wire);
 /* volume = slider x levelling x crossfade. The page can only turn songs down, so a positive gain counts as 1. */
 let volume_=setting('volume',100),muted=false,level=setting('level','ra'),fadeFor=setting('fade',0),fading=null;
 function volume(){const x=fading?Math.min(1,(performance.now()-fading.at)/fading.ms):1;
-  for(const a of A){const gain=level&&a.song?.[level]||0,part=!fading?1:a===A[live]?Math.sin(x*Math.PI/2):Math.cos(x*Math.PI/2);a.volume=Math.min(1,Math.max(0,(snd.on?1:(volume_/100)**2)*Math.min(1,10**(gain/20))*part));a.muted=muted&&!snd.on}
-  if(snd.on)snd.master.gain.setTargetAtTime(muted?0:(volume_/100)**2,snd.context.currentTime,.02);
+  for(const a of A){const gain=level&&a.song?.[level]||0,part=!fading?1:a===A[live]?Math.sin(x*Math.PI/2):Math.cos(x*Math.PI/2);a.volume=Math.min(1,Math.max(0,(snd.on?1:hush*(volume_/100)**2)*Math.min(1,10**(gain/20))*part));a.muted=muted&&!snd.on}
+  if(snd.on)snd.master.gain.setTargetAtTime(muted?0:hush*(volume_/100)**2,snd.context.currentTime,.02);
   if(fading&&x>=1)endFade()}
 function endFade(){if(!fading)return;clearInterval(fading.timer);fading=null;const b=A[1-live];b.pause();b.u='';volume()}
 /* starts the next song while this one still sounds. Not into or out of songs shorter than two fades */
-function crossfade(a){if(!fadeFor||fading||!want||repeat==='one'||sleepAt==='end'||!a.duration||a.duration-a.currentTime>fadeFor)return;const n=follows(),e=queue[n],b=A[1-live];
+function crossfade(a){if(!fadeFor||fading||!want||repeat==='one'||lastOne()||!a.duration||a.duration-a.currentTime>fadeFor)return;const n=follows(),e=queue[n],b=A[1-live];
   if(!e||n===pos||a.duration<2*fadeFor||b.u!==url(e.s)||!b.duration||b.duration<2*fadeFor)return;
-  fading={at:performance.now(),ms:Math.max(100,(a.duration-a.currentTime)*1000)};load(n,true,0,true);fading.timer=setInterval(volume,50)}
+  fading={at:performance.now(),ms:Math.max(100,(a.duration-a.currentTime)*1000)};sleepCount();load(n,true,0,true);fading.timer=setInterval(volume,50)}
 
 /* saved so that the page can carry on after it is reopened */
 /* songs a to b of the queue. base holds their places in the order without shuffle */
@@ -86,7 +97,7 @@ const inRanks=l=>{const at=new Map([...l].sort((p,q)=>p-q).map((x,i)=>[x,i]));re
 const queueNow=(a=0,b=queue.length)=>{const at=new Map(base.map((e,i)=>[e,i])),es=queue.slice(a,b);return{ids:es.map(e=>e.s.i),base:inRanks(es.map(e=>at.get(e))),shuffle,repeat,...es.some(e=>e.why)?{why:es.map((_,i)=>whyOf(a+i))}:{},...dj?{dj:[dj.key,dj.memory,dj.start]}:{}}};
 let saveTimer;const saveQueue=()=>{clearTimeout(saveTimer);saveTimer=null;try{HD.store.change('queue',()=>({...queueNow(),names:queue.length>1000?null:queue.map(e=>e.s.t),name:queueName}))}catch(e){}};
 const savePlace=()=>{if(!cur)return;const a=A[live];savedAt=a.readyState?a.currentTime:a.at||0;try{HD.store.change('place',()=>({pos,t:savedAt}))}catch(e){}};
-function changed(){if(!ready)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveQueue,200);savePlace();joinNext();panel();mark()}
+function changed(){if(!ready)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveQueue,200);savePlace();joinNext();panel();mark();keepLater()}
 addEventListener('pagehide',()=>{if(saveTimer)saveQueue();savePlace()});
 const takeQueue=q=>{queue=q.ids.map((i,n)=>({s:HD.byId.get(i)||{i,t:q.names?.[n]||'Song no longer in the library',a:[],gone:true}}));base=[];queue.forEach((e,n)=>base[q.base?.[n]??n]=e);base=base.filter(Boolean);
   if(q.why)queue.forEach((e,n)=>q.why[n]&&Object.assign(e,because({why:q.why[n]},queue[n-1]?.s)));if(DJS[q.dj?.[0]]){callIn(q.dj[0],q.dj[1]||{});dj.start=q.dj[2]}};

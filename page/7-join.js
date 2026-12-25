@@ -76,6 +76,6 @@ function fitting(a,s){const want=joinable(s);if(!snd.on||want===!!a.flow)return 
 function otherwise(a){ordinary.add(a.what.i);const t=a.currentTime,b=attach(a,a.u,a.what,t);b.song=a.song;volume();if(b===A[live]&&want)start(b)}
 /* called while a song plays, and when the queue changes: only the song that is really next may be lined up */
 function joinNext(){const a=A[live],b=A[1-live];if(!a.flow||!b.flow)return;const n=follows(),e=queue[n];
-  if(want&&!fading&&!fadeFor&&repeat!=='one'&&sleepAt!=='end'&&e&&n!==pos&&b.u===url(e.s)&&a.duration-a.currentTime<3){if(!b.armed&&b.ready()){b.song=e.s;volume();a.join(b)}}else if(b.armed)b.disarm()}
+  if(want&&!fading&&!fadeFor&&repeat!=='one'&&!lastOne()&&e&&n!==pos&&b.u===url(e.s)&&a.duration-a.currentTime<3){if(!b.armed&&b.ready()){b.song=e.s;volume();a.join(b)}}else if(b.armed)b.disarm()}
 /* the song that waits is read again in the new way */
 HD.setJoin=v=>{joining=v;if(cur&&!fading){const b=A[1-live];b.pause();b.u=tried='';}$('join').checked=v;setSetting('join',v)};$('join').checked=joining;$('join').onchange=()=>HD.setJoin($('join').checked);

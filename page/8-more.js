@@ -39,11 +39,13 @@ function editRule(old,first,called){const d=$('rule'),box=d.querySelector('.when
 /* ---- songs like another one ---- */
 const LEFTOUT=/dialogue|theme|\bbgm\b|karaoke|instrumental|original score/i,sharedKeys=(p,q,k)=>{const other=keysOf(q,k);let n=0;for(const x of keysOf(p,k))if(x!=='chorus'&&other.includes(x))n++;return n};
 HD.likeness=(p,q)=>{const years=p.al.y&&q.al.y?Math.abs(p.al.y.slice(0,4)-q.al.y.slice(0,4)):99;
-  return 3*Math.min(2,sharedKeys(p,q,'a'))+(sharedKeys(p,q,'c')?3:0)+(sharedKeys(p,q,'l')?1:0)+(years<=3?2:years<=8?1:0)+(rate[q.i]||0)/2+(sharedKeys(p,q,'lang')?1:-3)};
+  return 3*Math.min(2,sharedKeys(p,q,'a'))+(sharedKeys(p,q,'c')?3:0)+(sharedKeys(p,q,'l')?1:0)+(years<=3?2:years<=8?1:0)+(rate[q.i]||0)/2+(sharedKeys(p,q,'lang')?1:-3)+moodFit(p,q)};
+/* songs with the same mood fit better, once both are measured */
+const moodFit=(p,q)=>{const a=rushOf(p),b=a==null?null:rushOf(q);return b==null?0:2-4*Math.abs(a-b)};
 /* some of the best, so that no two mixes are the same. A title comes only once: many songs are on several albums */
 HD.like=(song,count,out=queue.map(e=>e.s))=>{if(!song.al)return[];const ids=new Set(out.map(s=>s.i)),titles=new Set([song,...out].map(s=>HD.fold(s.t))),best=[];
-  for(const[,s]of HD.songs.filter(s=>s!==song&&!ids.has(s.i)&&!(s.d<100)&&!LEFTOUT.test(s.t)&&!LEFTOUT.test(s.al.t)).map(s=>[HD.likeness(song,s)+Math.random()*4,s]).sort((p,q)=>q[0]-p[0])){const t=HD.fold(s.t);if(titles.has(t))continue;titles.add(t);best.push(s);if(best.length>=3*count)break}
-  return mixed(best).slice(0,count)};
+  for(const[,s]of HD.songs.filter(s=>s!==song&&!ids.has(s.i)&&!(s.d<100)&&!LEFTOUT.test(s.t)&&!LEFTOUT.test(s.al.t)).map(s=>[HD.likeness(song,s)+Math.random()*4-6*(1-chanceOf(s)),s]).sort((p,q)=>q[0]-p[0])){const t=HD.fold(s.t);if(titles.has(t))continue;titles.add(t);best.push(s);if(best.length>=3*count)break}
+  return spread(mixed(best).slice(0,count).map(s=>({s})),[{s:song}]).map(e=>e.s)};
 HD.startMix=song=>{const more=HD.like(song,30,[]);if(!more.length)return HD.say('No similar songs were found.');
   lineUp([song,...more].map(s=>({s})));HD.say('A mix of songs like '+song.t+'.')};
 /* the endless queue: ten more when fewer than four are left */
@@ -52,14 +54,20 @@ HD.endless=on=>{endless=on;setSetting('endless',on);if(want)topUp();panel()};/* 
 let topUpSoon;HD.on('song',()=>{clearTimeout(topUpSoon);topUpSoon=setTimeout(()=>{if(want)topUp()},400)});
 
 /* ---- the sleep timer ---- */
-let sleepAt=null,sleepTimer;const sleepText=()=>'Sleep timer'+(sleepAt==='end'?': after this song':sleepAt?': '+Math.max(1,Math.ceil((sleepAt-Date.now())/60000))+' min left':'');
+const FADE=30; // seconds
+let sleepAt=null,sleepLeft=0,sleepTimer,hush=1;const sleepText=()=>'Sleep timer'+(sleepAt==='end'?': after this song':sleepAt==='album'?': after this album':sleepAt==='songs'?': after '+(sleepLeft>1?sleepLeft+' more songs':'this song'):sleepAt?': '+Math.max(1,Math.ceil((sleepAt-Date.now())/60000))+' min left':'');
 const paintSleep=()=>put($('sleep'),'timer',sleepText()).setAttribute('aria-pressed',!!sleepAt);
-/* minutes, or "end" for after this song, or null for off */
-HD.sleep=when=>{clearTimeout(sleepTimer);sleepAt=when>0?Date.now()+when*60000:when||null;if(when>0)sleepTimer=setTimeout(()=>{sleepAt=null;paintSleep();if(sounding()){HD.toggle();HD.say('The sleep timer stopped the music.')}},when*60000);paintSleep()};
+/* minutes, or "end" for after this song, "album" for after its album, "songs" for after so many, or null for off */
+HD.sleep=(when,n=3)=>{clearTimeout(sleepTimer);sleepAt=when>0?Date.now()+when*60000:when||null;sleepLeft=n;if(hush<1){hush=1;volume()}if(when>0){const ms=when*60000,fade=Math.min(FADE*1000,ms/2);sleepTimer=setTimeout(()=>hushDown(fade),ms-fade)}paintSleep()};
+/* it gets quiet slowly, and is silent at the time that was asked for */
+const hushDown=ms=>{const end=sleepAt,go=()=>{const x=Math.max(0,(end-Date.now())/ms);if(!sounding())hush=1;else{hush=x*x;volume()}if(x>0){sleepTimer=setTimeout(go,60);return}sleepAt=null;paintSleep();if(sounding()){HD.toggle();HD.say('The sleep timer stopped the music.')}hush=1;setTimeout(volume,200)};go()};
+/* whether the music stops when this song is over */
+const lastOne=()=>{if(sleepAt==='end')return true;if(sleepAt==='songs')return sleepLeft<=1;if(sleepAt!=='album')return false;const n=repeat==='one'?-1:follows();return n<0||queue[n].s.al!==cur?.al},sleepCount=()=>{if(sleepAt==='songs'){sleepLeft--;paintSleep()}};
 /* the song is over and nothing may follow. The next one waits for the play button */
 function sleepNow(){HD.sleep(null);const n=repeat==='one'?pos:follows();want=false;A[live].pause();n<0?paintState():load(n,false);HD.say('The sleep timer stopped the music.')}
 paintSleep();$('sleep').onpointerenter=paintSleep;
-$('sleep').onclick=()=>{const said=m=>'The music stops '+(m==='end'?'after this song.':'in '+m+' minutes.');menuUnder($('sleep'),[{t:'Off',on:!sleepAt,f:()=>HD.sleep(null)},null,...[15,30,60].map(m=>({t:m+' minutes',f:()=>{HD.sleep(m);HD.say(said(m))}})),{t:'After this song',f:()=>{HD.sleep('end');HD.say(said('end'))}}])};
+$('sleep').onclick=()=>{menuUnder($('sleep'),[{t:'Off',on:!sleepAt,f:()=>HD.sleep(null)},null,...[15,30,60].map(m=>({t:m+' minutes',f:sleepIn(m)})),...Object.entries(SLEEPS).map(([k,t])=>({t:'After '+t,on:sleepAt===k,f:sleepIn(k)}))])};
+const SLEEPS={end:'this song',album:'this album',songs:'3 songs'},sleepIn=m=>()=>{HD.sleep(m);HD.say('The music stops '+(m>0?'in '+m+' minutes.':'after '+SLEEPS[m]+'.'))};
 
 /* ---- the mini player ---- a small window that stays on top */
 let mini=null;
@@ -94,19 +102,19 @@ HD.stats=days=>{const from=days==null?-1/0:Date.now()/1000-days*86400,log=HD.sto
   return{seconds,plays:[...n.values()].reduce((x,y)=>x+y,0),songs:n.size,top,hours}};
 HD.panel('stats','Statistics',(body,tools)=>{const span=el('select',null,tools,'right'),box=el('div',null,body);box.id='stats';span.setAttribute('aria-label','How far back');for(const[v,t]of[['7','Last 7 days'],['30','Last 30 days'],['365','Last year'],['all','All time']])el('option',t,span).value=v;
   span.value=setting('span','30');if(!span.value)span.value='30';const paint=()=>{const log=HD.store.get('log',[]),every=span.value==='all',st=HD.stats(every?null:+span.value),open=box.querySelector('details')?.open,y=box.scrollTop;box.replaceChildren();draw(log,every,st);if(open&&box.querySelector('details'))box.querySelector('details').open=true;box.scrollTop=y},draw=(log,every,st)=>{
-    if(!log.length&&!Object.keys(plays).length)return nothing(box).say('bars','Your listening shows up here as you play songs.');if(!st.plays)return nothing(box).say('bars','Nothing was played in this time.',...every?[]:[['Show all time',()=>{span.value='all';span.onchange()}]]);
+    const older=allTimes().size>0,redo=()=>paint();if(!log.length&&!Object.keys(plays).length&&!older)return nothing(box).say('bars','Your listening shows up here as you play songs.');if(!st.plays){if(!older)return nothing(box).say('bars','Nothing was played in this time.',...every?[]:[['Show all time',()=>{span.value='all';span.onchange()}]]);el('p',every?'Times and hours are recorded from the next song on.':'Nothing was played in this time.',box,'m');if(!every)el('button','Show all time',box,'btn all').onclick=()=>{span.value='all';span.onchange()};return diary(box,redo)}
     const tiles=el('dl',null,box,'tiles');for(const[t,v]of[['Listened',long(st.seconds)],['Songs played',count(st.plays)],['Different songs',count(st.songs)]]){const d=el('div',null,tiles);el('dt',t,d,'m');el('dd',v,d)}
     if(st.seconds)columns(box,'Time of day',st.hours,{name:hours,said:s=>s<60?many(Math.round(s),'second'):long(s),head:['Hour','Listened'],ends:DAYTIME});
     const lists=el('div',null,box,'tops');for(const[k,t]of[['s','Songs'],['al','Albums'],['a','Singers'],['c','Composers']]){const l=st.top[k];if(!l.length)continue;const d=el('section',null,lists,'top');el('h3',t,d);const ol=el('ol',null,d);
       l.forEach((x,i)=>{const li=el('li',null,ol),b=el('button',x.name,li,'cut');b.title=k==='s'?'Play from here':'Show the songs';b.onclick=()=>k==='s'?HD.play(l.map(x=>HD.byId.get(x.key)),i):k==='al'?HD.only('al',x.key):HD.setOnly(k,x.key);el('span',many(x.n,'time'),li,'m num')})}
-    const counted=Object.values(plays).reduce((n,p)=>n+p[0],0);if(every&&counted>log.length)el('p',log.length?'Times and hours are recorded since '+day(log[0][0])+'. Earlier plays count only in these lists.':'Times and hours are recorded from the next song on. Earlier plays count only in these lists.',box,'m')};
+    const counted=Object.values(plays).reduce((n,p)=>n+p[0],0);if(every&&counted>log.length)el('p',log.length?'Times and hours are recorded since '+fullDay(log[0][0])+'. Earlier plays count only in these lists.':'Times and hours are recorded from the next song on. Earlier plays count only in these lists.',box,'m');diary(box,redo)};
   span.onchange=()=>{setSetting('span',span.value);paint()};watchers.push(k=>(k==='log'||k==='plays')&&HD.refresh('stats'));return{paint}});
 /* a column for each value. Only the highest one shows its value until the pointer is on another; the table has them all */
 const hour=n=>new Date(2020,0,1,n).toLocaleTimeString([],{hour:'numeric'}),hours=n=>hour(n)+' to '+hour(n+1);
-function columns(par,title,values,{name,said,head,ends}){const most=Math.max(...values),at=values.indexOf(most),f=el('figure',null,par,'hours');
+function columns(par,title,values,{name,said,head,ends,share=1,pick,on=null}){const most=Math.max(...values),at=values.indexOf(most),f=el('figure',null,par,'hours');
   el('figcaption',title,f);const plot=el('div',null,f,'plot'),tip=el('div','',f,'tip');plot.style.gridTemplateColumns='repeat('+values.length+',1fr)';plot.setAttribute('role','img');plot.setAttribute('aria-label',title+'. The most: '+name(at)+', '+said(most)+'. The table has the rest.');
-  values.forEach((s,n)=>{const c=el('div',null,plot,'hour'),b=el('i',null,c);b.style.height=s?'max(2px,'+s/most*100+'%)':0;c.onpointerenter=()=>point(n);c.onpointerleave=()=>point(at)});
-  const point=n=>{tip.textContent=name(n)+': '+said(values[n]);const p=f.getBoundingClientRect(),q=plot.children[n].getBoundingClientRect(),x=q.left+q.width/2-p.left;tip.style.left=Math.max(0,Math.min(p.width-tip.offsetWidth,x-tip.offsetWidth/2))+'px'};point(at);
-  const under=el('div',null,f,'m ends');under.style.gridTemplateColumns='repeat('+ends.length+',1fr)';for(const t of ends)el('span',t,under);
+  values.forEach((s,n)=>{const c=el(pick?'button':'div',null,plot,'hour'),b=el('i',null,c);if(pick){c.dataset.n='y'+n;c.disabled=!s;c.setAttribute('aria-label',name(n)+': '+said(s));c.setAttribute('aria-pressed',n===on);c.onclick=()=>pick(n);c.onfocus=()=>point(n)}b.style.height=s?'max(2px,'+s/most*100+'%)':0;c.onpointerenter=()=>point(n);c.onpointerleave=()=>point(on??at)});if(pick){plot.removeAttribute('role');plot.classList.add('picks_')}
+  const point=n=>{tip.textContent=name(n)+': '+said(values[n]);const p=f.getBoundingClientRect(),q=plot.children[n].getBoundingClientRect(),x=q.left+q.width/2-p.left;tip.style.left=Math.max(0,Math.min(p.width-tip.offsetWidth,x-tip.offsetWidth/2))+'px'};point(on??at);
+  const under=el('div',null,f,'m ends');under.style.gridTemplateColumns=share>1||pick?'repeat('+values.length+',1fr)':'repeat('+ends.length+',1fr)';ends.forEach((t,i)=>{const e=el('span',t,under);if(pick)e.style.gridColumn=i*share+1+'/span '+Math.min(share,values.length-i*share)});
   const d=el('details',null,f);el('summary','As a table',d,'m');const t=el('table',null,d),row=(tag,...x)=>{const r=el('tr',null,t);for(const v of x)el(tag,v,r)};row('th',...head);values.forEach((s,n)=>s&&row('td',name(n),said(s)))}
 const DAYTIME=[0,6,12,18].map(hour);

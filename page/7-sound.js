@@ -3,12 +3,13 @@
    given the page is fine, so the tools need that folder. The page only asks to read. The browser forgets the permission when
    it restarts, unless the user allows it on every visit, so it is asked for again at the first press of play. */
 const snd=HD.sound={on:false,handle:null,context:null,input:null,pre:null,bands:[],analyser:null,master:null};
-const folderStore=v=>new Promise((done,no)=>{const q=indexedDB.open('hdplayer',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>no(q.error);
-  q.onsuccess=()=>{const o=q.result.transaction('k',v?'readwrite':'readonly').objectStore('k'),r=v?o.put(v,'folder'):o.get('folder');r.onsuccess=()=>{done(r.result);q.result.close()};r.onerror=()=>no(r.error)}});
-async function openSong(s){let d=snd.handle;const parts=within(s.al,s.f).split('/'),file=parts.pop();for(const p of parts)d=await d.getDirectoryHandle(p);return(await d.getFileHandle(file)).getFile()}
+/* handles of files and folders the browser remembers. null takes one away */
+const handleStore=(key,v)=>new Promise((done,no)=>{const q=indexedDB.open('hdplayer',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>no(q.error);
+  q.onsuccess=()=>{let r;try{const o=q.result.transaction('k',v===undefined?'readonly':'readwrite').objectStore('k');r=v===undefined?o.get(key):v?o.put(v,key):o.delete(key)}catch(e){q.result.close();return no(e)}r.onsuccess=()=>{done(r.result);q.result.close()};r.onerror=()=>no(r.error)}}),folderStore=v=>handleStore('folder',v);
+async function openSong(s){const b=kept.get(s.i);if(b)return b;let d=snd.handle;const parts=within(s.al,s.f).split('/'),file=parts.pop();for(const p of parts)d=await d.getDirectoryHandle(p);return(await d.getFileHandle(file)).getFile()}
 snd.connect=async(h,quiet)=>{try{await h.getDirectoryHandle('_Player')}catch(e){if(!quiet)HD.say(/NotFound|TypeMismatch/.test(e.name)?'That is not the music folder. Choose the one that holds Player.html.':'The browser could not read that folder. '+e.message);return false}
   snd.handle=h;snd.saved=folderStore(h).catch(()=>{});if(snd.on)return true;
-  const c=snd.context=new AudioContext({latencyHint:'playback'});snd.input=c.createGain();snd.tap=c.createAnalyser();snd.tap.fftSize=16384;snd.input.connect(snd.tap);snd.pre=c.createGain();snd.input.connect(snd.pre);snd.analyser=c.createAnalyser();snd.analyser.fftSize=8192;snd.analyser.smoothingTimeConstant=.5;snd.master=c.createGain();snd.master.gain.value=muted?0:(volume_/100)**2;
+  const c=snd.context=new AudioContext({latencyHint:'playback'});snd.input=c.createGain();snd.tap=c.createAnalyser();snd.tap.fftSize=16384;snd.input.connect(snd.tap);snd.pre=c.createGain();snd.input.connect(snd.pre);snd.analyser=c.createAnalyser();snd.analyser.fftSize=8192;snd.analyser.smoothingTimeConstant=.5;snd.master=c.createGain();snd.master.gain.value=muted?0:hush*(volume_/100)**2;
   chain();snd.analyser.connect(snd.master).connect(c.destination);snd.on=true;
   rewire(element);tell('tools');return true};
 /* the browser can take its permission back while the page is open. Then the songs come from links again */

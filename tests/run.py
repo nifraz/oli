@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 NO_PAGE = {"tags", "scan", "history"}  # these never open a browser, so once is enough
-EDGE = {"sound", "sound_basics", "tools", "join", "live", "meters", "whole", "visuals", "saving"}  # sound, graphics and saving
+EDGE = {"sound", "sound_basics", "tools", "join", "live", "meters", "whole", "visuals", "saving", "safe", "mood"}  # sound, graphics and saving
 parser = argparse.ArgumentParser()
 parser.add_argument("groups", nargs="*")
 parser.add_argument("--browser", choices=["chrome", "edge", "both"], help="this one for all groups")

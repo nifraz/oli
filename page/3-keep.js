@@ -16,6 +16,10 @@ watchers.push(k=>{if(k==='rate'){rate=HD.store.get('rate',{});spoil('r');delete 
 /* ---- play counts: [times, last time] ---- */
 let plays=HD.store.get('plays',{});
 watchers.push(k=>{if(k==='plays'){plays=HD.store.get('plays',{});spoil('pl');spoil('last')}});
+/* ---- skips ---- how often a song was left before it counted as played. Each play takes one back. They count only where Oli chooses: in mixes, for DJs and in shuffle */
+let skips=HD.store.get('skips',{});const chanceOf=s=>1/(1+(skips[s.i]||0)),setSkips=(s,n)=>HD.store.change('skips',o=>{const x={...o},v=Math.max(0,n(x[s.i]||0));if(v)x[s.i]=v;else delete x[s.i];return x},{});
+const passedOver=()=>{if(cur&&!cur.gone&&!counted&&heard>=2)setSkips(cur,n=>n+1)};HD.on('played',s=>skips[s.i]&&setSkips(s,n=>n-1));
+watchers.push(k=>{if(k==='skips'){skips=HD.store.get('skips',{});if(HD.query.source.name===SKIPPED)reread(true)}});
 /* ---- playlists: each song keeps its title, so it can still be named if it leaves the library ---- */
 const free=(name,taken)=>{let n=name,k=2;while(taken.some(x=>x.name===n))n=name+' ('+k+++')';return n};
 const keep=s=>({id:s.i,t:s.t,a:s.a}),editList=(name,fn)=>HD.store.change('lists',ls=>ls.map(l=>l.name===name?fn(l):l),[]);
@@ -30,11 +34,11 @@ HD.m3u8=name=>{let base=decodeURIComponent(location.pathname).replace(/[^/]*$/,'
 HD.save=(name,text)=>{const a=el('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
 
 /* ---- export and import ---- */
-const OLDVIEWS=['albums','songs','a','c','l','y','g','folders','lists','smart'],EMPTY={fav:[],plays:{},lists:[],smart:[],rate:{},rules:[],presets:[],log:[],timed:{},marks:{}};
+const OLDVIEWS=['albums','songs','a','c','l','y','g','folders','lists','smart'],EMPTY={fav:[],plays:{},lists:[],smart:[],rate:{},rules:[],presets:[],log:[],timed:{},marks:{},skips:{},mood:{}};
 const text=x=>typeof x==='string',listOf=(x,ok)=>Array.isArray(x)&&x.every(ok),mapOf=(x,ok)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.values(x).every(ok),numbers=x=>listOf(x,Number.isFinite);
 const SHAPE={fav:x=>listOf(x,text),plays:x=>mapOf(x,v=>numbers(v)&&v.length===2),lists:x=>listOf(x,l=>l&&text(l.name)&&listOf(l.songs,s=>s&&text(s.id)&&text(s.t)&&listOf(s.a,text))),
   smart:x=>listOf(x,l=>l&&text(l.name)&&OLDVIEWS.includes(l.view)&&text(l.sort)&&text(l.q)&&[l.pick,l.not].every(o=>o==null||mapOf(o,p=>listOf(p,text)))),rate:x=>mapOf(x,n=>[1,2,3,4,5].includes(n)),
-  rules:x=>listOf(x,r=>r&&text(r.name)&&listOf(r.when,w=>w&&text(w.f)&&text(w.op))),presets:x=>listOf(x,p=>p&&text(p.name)&&levels(p.bands)),log:x=>listOf(x,e=>Array.isArray(e)&&e.length===3&&Number.isFinite(e[0])&&text(e[1])&&Number.isFinite(e[2])),timed:x=>mapOf(x,o=>o&&Number.isFinite(o.n)&&listOf(o.at,t=>t===null||Number.isFinite(t))),marks:x=>mapOf(x,l=>listOf(l,e=>Array.isArray(e)&&e.length===2&&(e[0]===null||Number.isFinite(e[0]))&&text(e[1]))),
+  rules:x=>listOf(x,r=>r&&text(r.name)&&listOf(r.when,w=>w&&text(w.f)&&text(w.op))),presets:x=>listOf(x,p=>p&&text(p.name)&&levels(p.bands)),log:x=>listOf(x,e=>Array.isArray(e)&&e.length===3&&Number.isFinite(e[0])&&text(e[1])&&Number.isFinite(e[2])),timed:x=>mapOf(x,o=>o&&Number.isFinite(o.n)&&listOf(o.at,t=>t===null||Number.isFinite(t))),marks:x=>mapOf(x,l=>listOf(l,e=>Array.isArray(e)&&e.length===2&&(e[0]===null||Number.isFinite(e[0]))&&text(e[1]))),skips:x=>mapOf(x,n=>Number.isInteger(n)&&n>0),mood:x=>mapOf(x,v=>numbers(v)&&v.length===2),
   ui:x=>x==null||goodUI(x),eq:x=>x==null||typeof x==='object'&&numbers(x.bands)};
 HD.exportData=()=>{flushUI();return{app:'hd-player',v:2,made:new Date().toISOString(),...Object.fromEntries(KEEP.map(k=>[k,HD.store.get(k,EMPTY[k])])),ui:HD.store.get(UIKEY,null),eq:HD.store.get('eq',null)}};
 /* "Replace" leaves alone what an older file does not know about */
@@ -44,7 +48,7 @@ HD.importData=(data,mode)=>{if(!data||data.app!=='hd-player')return'This is not 
   if(mode==='replace'){const old=['fav','plays','lists','smart'];for(const k of KEEP)if(old.includes(k)||k in data)HD.store.change(k,()=>d[k]);for(const k of['ui','eq'])if(k in data)HD.store.put(k==='ui'?UIKEY:k,d[k]);if('ui'in data)HD.ui.reload();if('eq'in data)readEq()}
   else{const join=body=>(old,add)=>{const out=[...old],plain=n=>n.replace(/ \(\d+\)$/,'');for(const l of add)if(!out.some(o=>plain(o.name)===plain(l.name)&&body(o)===body(l)))out.push({...l,name:free(l.name,out)});return out},but=l=>{const{name,...rest}=l;return JSON.stringify(Object.entries(rest).sort())};
     HD.store.change('fav',f=>[...new Set([...f,...d.fav])],[]);HD.store.change('rate',r=>({...d.rate,...r}),{});HD.store.change('plays',p=>{const o={...p};for(const k in d.plays)o[k]=[Math.max(o[k]?.[0]||0,d.plays[k][0]),Math.max(o[k]?.[1]||0,d.plays[k][1])];return o},{});
-    HD.store.change('lists',ls=>join(l=>l.songs.map(s=>s.id).join())(ls,d.lists),[]);HD.store.change('smart',ls=>join(l=>JSON.stringify([l.view,l.sort,l.q,l.pick,l.not]))(ls,d.smart),[]);for(const k of['rules','presets'])HD.store.change(k,ls=>join(but)(ls,d[k]),[]);HD.store.change('timed',t=>({...d.timed,...t}),{});HD.store.change('marks',m=>{const o={...m};for(const i in d.marks){const had=o[i]||[];o[i]=inPlace([...had,...d.marks[i].filter(e=>!had.some(x=>sameSpot(x[0],e[0])))])}return o},{});
+    HD.store.change('lists',ls=>join(l=>l.songs.map(s=>s.id).join())(ls,d.lists),[]);HD.store.change('smart',ls=>join(l=>JSON.stringify([l.view,l.sort,l.q,l.pick,l.not]))(ls,d.smart),[]);for(const k of['rules','presets'])HD.store.change(k,ls=>join(but)(ls,d[k]),[]);for(const k of['timed','mood'])HD.store.change(k,t=>({...d[k],...t}),{});HD.store.change('skips',o=>{const x={...o};for(const i in d.skips)x[i]=Math.max(x[i]||0,d.skips[i]);return x},{});HD.store.change('marks',m=>{const o={...m};for(const i in d.marks){const had=o[i]||[];o[i]=inPlace([...had,...d.marks[i].filter(e=>!had.some(x=>sameSpot(x[0],e[0])))])}return o},{});
     HD.store.change('log',l=>[...new Map([...d.log,...l].map(e=>[e[0]+e[1],e])).values()].sort((p,q)=>p[0]-q[0]).slice(-20000),[])}
   const rated=Object.keys(d.rate).length;return'Imported '+many(d.fav.length,'favourite')+(rated?', '+many(rated,'rating'):'')+', '+many(d.lists.length,'playlist')+', '+many(d.smart.length,'saved search').replace(/searchs$/,'searches')+' and plays for '+many(Object.keys(d.plays).length,'song')+'.'};
 HD.importFile=async file=>{let data=null;try{data=JSON.parse(await file.text())}catch(e){}let mode='merge';if(data?.app==='hd-player'){mode=await dialog('Add to what you have here, or replace it?',null,['Add','Replace']);if(!mode)return}

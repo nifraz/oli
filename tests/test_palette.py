@@ -59,6 +59,10 @@ def test_people_albums_and_accents(page):
     assert page.js("[...document.querySelectorAll('#pal h3')].map(h => h.textContent)") == ["Songs", "Albums", "People", "In the lists"]
     n = len(found(page)) - 1 - found(page)[::-1].index("A. R. Rahman")
     page.tap(ROWS, n)
+    assert page.text("#person h2") == ["A. R. Rahman"]
+    page.press("Escape")
+    write(page, "rahman")
+    page.tap(ROWS, n, shift=True)
     assert page.js("[...HD.query.pick.c]") == ["a r rahman"]
     write(page, "emile")
     assert found(page)[0] == "Émile’s Tune"

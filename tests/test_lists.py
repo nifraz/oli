@@ -126,7 +126,7 @@ def test_search_in_a_list(many):
     find(many, "composer 7")
     assert rows(many) == [("Composer 7", "8")] and len(rows(many, 1)) == 3
     many.key("Enter", ".sec input")
-    assert many.text("#chips button") == ["Composer: Composer 7"] and rows(many) == [("Composer 7", "8")]
+    assert many.text("#chips button:not(.who_)") == ["Composer: Composer 7"] and rows(many) == [("Composer 7", "8")]
     find(many, "nobody")
     assert rows(many) == [] and many.text(".sec .none:not([hidden])") == ["No composer matches."]
     many.key("Escape", ".sec input")
@@ -227,9 +227,9 @@ def test_messages_are_in_the_middle(page):
 
 def test_no_listening_in_this_time(page):
     page.js("HD.store.change('log', () => [[Date.now() / 1000 - 40 * 86400, HD.songs[0].i, 200]]); HD.ui.show('stats')")
-    assert message(page, "stats") == ["Nothing was played in this time.", ["Show all time"]]
-    page.click(".pane[data-k=stats] .none button")
-    assert message(page, "stats") is None and page.js("document.querySelector('.pane[data-k=stats] select').value") == "all"
+    assert page.text("#stats > p") == ["Nothing was played in this time."] and page.text("#stats .dayof .q b") == [page.js("HD.songs[0].t")]
+    page.click("#stats > .btn")
+    assert page.text("#stats > p") == [] and page.js("document.querySelector('.pane[data-k=stats] select').value") == "all"
 
 
 def test_first_playlist_from_the_list(page):

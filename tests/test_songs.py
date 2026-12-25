@@ -313,7 +313,7 @@ def test_album_names_and_people_filter(page):
     page.js("[...document.querySelectorAll('#now .nm')].find(b => b.textContent === 'Aasai').click()")
     assert len(cells(page)) == 3
     page.js("[...document.querySelectorAll('#det .nm')].find(b => b.textContent === 'Deva').click()")
-    assert page.text("#chips button") == ["Composer: Deva"]
+    assert page.text("#chips button") == ["Composer: Deva", "About Deva"]
 
 
 def hearts(page, where):

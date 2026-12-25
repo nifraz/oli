@@ -246,7 +246,7 @@ def test_nothing_left(at_home):
 
 def test_home_row(at_home):
     page = pretend(at_home(ERAS, fav=ids("Film 1995", 2), home=True))
-    assert page.text("#home [data-r=start] button") == ["Journey", "Pick a DJ", "Surprise me"]
+    assert page.text("#home [data-r=start] button") == ["Journey", "Pick a DJ", "Surprise me", "Guess the song", "Calm or lively"]
     page.click("#home [data-r=start] button", 1)
     assert [t for t in page.text("#djs .pick b")] == page.js("Object.values(HD.DJS).map(d=>d.name)")
     page.click("#djs .pick", 2)

@@ -217,7 +217,7 @@ def test_smart_lists(page):
     ids = [song(page, t) for t in ("Pulveli", "Meenamma", "Snehithane")]
     page.js(f"HD.store.change('plays', () => ({{ {ids[0]!r}: [5, {now - 50}], {ids[1]!r}: [9, {now - 90}], {ids[2]!r}: [1, {now}] }}))")
     page.js("HD.favourite(HD.songs.find(s => s.t === 'Pachai Nirame')); HD.ui.show('lists')")
-    assert names(page) == ["Favourites", "Recently added", "Recently played", "Most played", "Never played", "With bookmarks or notes", "New playlist…"]
+    assert names(page) == ["Favourites", "Recently added", "Recently played", "Most played", "Never played", "Often skipped", "With bookmarks or notes", "New playlist…"]
     want = {"Favourites": ["Pachai Nirame"], "Most played": ["Meenamma", "Pulveli", "Snehithane"], "Recently played": ["Snehithane", "Pulveli", "Meenamma"]}
     for name, titles in want.items():
         open_list(page, name)
@@ -252,7 +252,7 @@ def test_saved_search_with_filters(page):
     page.js("HD.setSource({kind: 'library'})")
     page.reload()
     open_list(page, "My nineties")
-    assert len(cells(page)) == 3 and sorted(page.text("#chips button")) == ["Composer: A. R. Rahman", "Composer: Deva", "Decade: 1990s"]
+    assert len(cells(page)) == 3 and sorted(page.text("#chips button:not(.who_)")) == ["Composer: A. R. Rahman", "Composer: Deva", "Decade: 1990s"]
     open_list(page, "My nineties", button="right")
     choose(page, "Delete")
     assert page.js("HD.store.get('smart', [])") == []

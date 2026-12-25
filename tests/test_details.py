@@ -52,7 +52,7 @@ def test_groups_share_a_line(page):
     about(page)
     assert lines(page, "")[3:] == [
         ["Cast", "Arjun, Bhanupriya"], ["Film", "Soundtrack · produced by R. B. Choudary · Lahari Audio"], ["Sound", "16-bit / 44.1 kHz · 3:21"], ["Volume", "−6.5 dB album · −5.7 dB song"],
-        ["Played", "Never · added " + page.js("new Date(1.75e12).toLocaleDateString()")], ["File", "01 - Song 1.flacTamil/1990s/Gokulam (1993) - ACD"]]
+        ["Played", "Never · added " + page.js("new Date(1.75e12).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})")], ["File", "01 - Song 1.flacTamil/1990s/Gokulam (1993) - ACD"]]
     got = facts(page)
     assert (got["Genre"], got["Label"], got["Producer"], got["Length"], got["Folder"]) == ("Soundtrack", "Lahari Audio", "R. B. Choudary", "3:21", "Tamil/1990s/Gokulam (1993) - ACD")
     about(page, "Alone")

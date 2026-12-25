@@ -2,7 +2,10 @@
 function showNow(){const n=$('now'),r=$('marks');n.replaceChildren();r.replaceChildren();document.title=cur?cur.t+' – Oli':'Oli';if(!cur){const c=el('div',null,n,'cov');c.style.width=c.style.height='70px';c.append(ic('note'));el('span','Pick a song to start.',n,'m');paintState();paintTime();return}
   HD.cover(cur.al,70,n);const d=el('div',null,n);el('b',cur.t,d,'cut').title=cur.t;people(cur.a,'a',d,'m s cut').title=list(cur.a);if(cur.al){const song=cur;const from=el('div',null,d,'m s cut');el('button',cur.al.t,from,'nm').onclick=()=>HD.only('al',song.al.p);if(cur.al.y)from.append(' · '+cur.al.y.slice(0,4));if(cur.c.length){const by=people(cur.c,'c',d,'m s cut by_');by.prepend('Music: ');by.title=list(cur.c)}stars(cur,r);heart(cur,r)}paintState();paintTime()}
 HD.on('song',()=>look());
-function paintState(){document.body.classList.toggle('sounding',sounding());put($('pp'),sounding()?'pause':'play',sounding()?'Pause':'Play');mark();tell('state')}
+/* two tabs of Oli should not sound together: the one that starts tells the others, and they pause */
+const ME=Math.random();let told=false;const tellTabs=()=>{const on=sounding();if(on&&!told)try{localStorage.setItem('hdplayer:playing',JSON.stringify([ME,Date.now()]))}catch(e){}told=on};
+addEventListener('storage',e=>{if(e.key!=='hdplayer:playing'||!e.newValue||!sounding())return;HD.toggle();HD.say('Paused, because Oli now plays in another tab.')});
+function paintState(){document.body.classList.toggle('sounding',sounding());tellTabs();put($('pp'),sounding()?'pause':'play',sounding()?'Pause':'Play');mark();tell('state')}
 function paintTime(){const a=A[live],d=a.duration||cur?.d||0;$('t1').textContent=fmt(d);if(dragging)return paintWave();$('t0').textContent=fmt(cur?Math.floor(a.currentTime):0);$('seek').value=cur&&d?a.currentTime/d*1000:0;fill($('seek'));paintWave();mini?.time()}
 $('seek').oninput=()=>{dragging=true;$('t0').textContent=fmt($('seek').value/1000*(A[live].duration||0));fill($('seek'));paintWave()};$('seek').onchange=()=>{dragging=false;const a=A[live];if(cur&&a.duration)a.currentTime=$('seek').value/1000*a.duration};
 for(const t of['pointerup','pointercancel','blur'])$('seek').addEventListener(t,()=>setTimeout(()=>dragging=false));
@@ -56,13 +59,13 @@ function info(i){for(const d of document.querySelectorAll('.sheet'))d.close();$(
     b[3].textContent=LIB?day.toLocaleDateString([],{dateStyle:'medium'}):'–';b[3].title=LIB?day.toLocaleString([],{dateStyle:'full',timeStyle:'short'}):''}
   $(i).showModal();$(i).scrollTop=0}
 for(const d of document.querySelectorAll('.sheet')){put(d.querySelector('.shut'),'x','Close').onclick=()=>d.close();if(d.id!=='rule')d.onclick=e=>{if(e.target===d)d.close()}}
-put($('bh'),'help','Help (?)').onclick=()=>info('help');$('app').onclick=()=>info('about');$('help').querySelector('.toabout').onclick=()=>info('about');$('about').querySelector('.tohelp').onclick=()=>info('help');$('about').querySelector('.tokeys').onclick=()=>info('keys');
+put($('person').querySelector('.prior'),'left','Back');put($('bh'),'help','Help (?)').onclick=()=>info('help');$('app').onclick=()=>info('about');$('help').querySelector('.toabout').onclick=()=>info('about');$('about').querySelector('.tohelp').onclick=()=>info('help');$('about').querySelector('.tokeys').onclick=()=>info('keys');
 
 /* ---- settings ---- */
 /* a window beside which Oli stays in sight, so that every change is seen at once */
 const SECTIONS={look:'Look',bar:'Player bar',menus:'Menus',library:'Library',sound:'Sound',data:'Your data'};let section='look';
 const setNav=$('set').querySelector('nav');for(const k in SECTIONS){const b=el('button',SECTIONS[k],setNav);b.dataset.s=k;b.onclick=()=>HD.settings(k)}
-HD.settings=(k=section)=>{section=SECTIONS[k]?k:'look';for(const b of setNav.children)b.setAttribute('aria-pressed',b.dataset.s===section);for(const x of $('set').querySelectorAll('section'))x.hidden=x.dataset.s!==section;$('sett').textContent=SECTIONS[section];const was=$('set').hidden;$('set').hidden=false;$('set').querySelector('.pg').scrollTop=0;if(was)setNav.querySelector('[aria-pressed=true]').focus({preventScroll:true})};
+HD.settings=(k=section)=>{section=SECTIONS[k]?k:'look';paintMood();for(const b of setNav.children)b.setAttribute('aria-pressed',b.dataset.s===section);for(const x of $('set').querySelectorAll('section'))x.hidden=x.dataset.s!==section;$('sett').textContent=SECTIONS[section];const was=$('set').hidden;$('set').hidden=false;$('set').querySelector('.pg').scrollTop=0;if(was)setNav.querySelector('[aria-pressed=true]').focus({preventScroll:true})};
 put($('bs'),'gear','Settings').onclick=()=>$('set').hidden?HD.settings():$('set').hidden=true;put($('set').querySelector('.shut'),'x','Close (Esc)').onclick=()=>$('set').hidden=true;
 addEventListener('pointerdown',e=>{if(!$('set').hidden&&!e.target.closest('#set,#bs,#dlg,#msg,#menu,#submenu'))$('set').hidden=true},true);
 /* a row of choices: [[value, name]]. now() tells which one it is */

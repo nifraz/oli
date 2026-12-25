@@ -207,6 +207,35 @@ def test_catalogue_in_trouble(catalogue, trouble, capsys, monkeypatch):
     assert "The film details are those of the last build" in capsys.readouterr().out
 
 
+SECTIONS = """CREATE TABLE album_section (album_id INTEGER, film_id INTEGER, wiki_title TEXT, heading TEXT, heading_norm TEXT, level INTEGER, ord INTEGER, clean_text TEXT);"""
+
+
+def test_stories(catalogue):
+    c = catalogue
+    c.run(SECTIONS)
+    c.many("INSERT INTO album_section VALUES (?, NULL, ?, ?, '', ?, ?, ?)", [
+        (1, "Aasai (film)", "Plot", 2, 2, "He </script> wins."), (1, "Aasai (film)", "(lead)", 1, 1, "Aasai ( ) is a film."), (1, "Aasai (film)", "Empty", 2, 3, " "), (2, None, "Plot", 2, 1, "")])
+    build(c.root, **quiet)
+    found = c.data("info")
+    key = found["songs"][c.ids["Meenamma"]][0]
+    assert found["films"][key]["w"] == 1 and "w" not in found["films"][found["songs"][c.ids["Snehithane"]][0]]
+    assert c.data("story") == {key: ["Aasai (film)", [[1, "", "Aasai is a film."], [2, "Plot", "He </script> wins."]]]} and "</script" not in c._text("story")
+    c.file.write_bytes(b"junk" * 2000)
+    before = c._text("story")
+    build(c.root, **quiet)
+    assert c._text("story") == before  # a catalogue that can't be read takes nothing away
+
+
+@pytest.mark.parametrize("notes, shown", [("https://en.wikipedia.org/wiki/Aasai", False), ("Phase 2 backfill 2026-08-19: added", False), ("Other\\ Phase 2 backfill: x", False),
+                                          ("Single for Valentine's Day", True), ("Recreated in Phase 2 of the series", True)])
+def test_working_notes_stay_out(catalogue, notes, shown):
+    c = catalogue
+    c.many("UPDATE album SET notes = ? WHERE id = ?", [(notes, 1)])
+    build(c.root, **quiet)
+    found = c.data("info")
+    assert found["films"][found["songs"][c.ids["Meenamma"]][0]].get("n") == (notes if shown else None)
+
+
 def test_no_catalogue_at_all(lib):
     done = build(lib, **quiet)
     assert "films" not in data(lib) and done["catalogue"] == ""

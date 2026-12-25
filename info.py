@@ -2,6 +2,7 @@
 import contextlib
 import json
 import math
+import re
 import sqlite3
 from datetime import date
 from pathlib import Path
@@ -11,6 +12,7 @@ from scan import write
 LOUDEST = 15  # dB, either way
 SURE, SURE_LYRICS = .8, .9
 CAST, NOTES = 10, 600  # people, letters
+WORKING = re.compile(r"\s*(https?://|\S*\s*Phase \d+ )", re.I)  # notes on how the catalogue was made, not about the film
 
 
 def presets(file):
@@ -59,12 +61,14 @@ def films(db, ids):
             names = credits.setdefault((film, role), [])
             if name and name not in names:
                 names.append(name)
+        told = _told(c)
         dated = any(column[1] == "release_date" for column in c.execute("PRAGMA table_info(film)"))
         for album, film, title, year, notes, day in c.execute(
                 f"SELECT a.id, a.film_id, coalesce(f.title, a.title), coalesce(f.year, a.year), a.notes, {'f.release_date' if dated else 'NULL'} "
                 "FROM album a LEFT JOIN film f ON f.id = a.film_id"):
             about = {"d": credits.get((film, "director")), "k": credits.get((film, "actor"), [])[:CAST],
-                     "p": credits.get((film, "producer")), "n": _cut((notes or "").strip()), "r": _day(day, year)}
+                     "p": credits.get((film, "producer")), "n": "" if WORKING.match(notes or "") else _cut((notes or "").strip()),
+                     "r": _day(day, year), "w": int(album in told)}
             about = {k: v for k, v in about.items() if v}
             if about:
                 albums[album] = {"t": title, "y": year, **about}
@@ -75,6 +79,29 @@ def films(db, ids):
                 songs[song] = [str(album)] if (sure or 0) >= SURE else [str(album), 1]
                 found[str(album)] = albums[album]
     return {"songs": songs, "films": found}
+
+
+def _told(c):
+    """The albums with the text of an article."""
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE name = 'album_section'").fetchone():
+        return set()
+    return {a for a, in c.execute("SELECT DISTINCT album_id FROM album_section WHERE trim(clean_text) <> ''")}
+
+
+def stories(db, films):
+    """{key: [title of the article, [[level, heading or "", text], ...]]} for the films that have one."""
+    out, wanted = {}, {int(k) for k, f in films.items() if f.get("w")}
+    if not wanted:
+        return out
+    with connect(db) as c:
+        for album, title, level, heading, text in c.execute("SELECT album_id, wiki_title, level, heading, clean_text FROM album_section ORDER BY album_id, ord"):
+            if album not in wanted:
+                continue
+            text = re.sub(r"\s*\([\s;,]*\)", "", (text or "").strip())  # what is left of a name in Tamil letters
+            story = out.setdefault(str(album), [title or films[str(album)]["t"], []])
+            if text:
+                story[1].append([level, "" if heading == "(lead)" else heading, text])
+    return out
 
 
 def extra_lyrics(db, ids):
