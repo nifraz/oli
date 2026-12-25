@@ -35,14 +35,14 @@ def scan(root, cache_file, accept_removals=False, progress=print, known=None):
     try:
         for n, (path, stat, cover) in enumerate(found, 1):
             entry = old.get(path)
-            if not entry or entry["size"] != stat.st_size or entry["mtime"] != stat.st_mtime_ns or "bpm" not in entry["song"]:
+            if not entry or entry["size"] != stat.st_size or entry["mtime"] != stat.st_mtime_ns or "sound" not in entry["song"]:
                 song = read_audio(root / path)
                 song["added"] = added.setdefault(song["id"], created(stat))
                 files[path] = {"size": stat.st_size, "mtime": stat.st_mtime_ns, "song": song}
                 unsaved += 1
                 if unsaved % SAVE_EVERY == 0:
                     _save(cache_file, files)
-            files[path]["song"].update(path=path, cover=cover)
+            files[path]["song"].update(path=path, cover=cover, size=stat.st_size)
             if n % SAVE_EVERY == 0:
                 progress(f"{n:,} of {len(found):,} files")
     except OSError as e:

@@ -38,24 +38,23 @@ def parts(page, width):
     return look(page, "Object.fromEntries(['#bar', '#now', '#pp', '#shuf', '#rep', '#line', '#seek', '#t0', '#t1', '#volb', '#vol', '#marks .st', '#marks .hrt', '#be', '#full'].map(q => [q, box(q)]))")
 
 
-@pytest.mark.parametrize("width", [1920, 1619, 1481])
-def test_player_bar_is_one_row(page, width):
-    b = parts(page, width)
-    row = ["#now", "#shuf", "#pp", "#rep", "#volb", "#vol", "#t0", "#line", "#t1", "#marks .st", "#marks .hrt", "#be", "#full"]
-    assert all(b[p]["r"] <= b[q]["l"] + 1 for p, q in zip(row, row[1:]))
-    assert max(b[q]["y"] for q in row) - min(b[q]["y"] for q in row) <= 2
-    assert b["#line"]["h"] == b["#seek"]["h"] == 68 and b["#bar"]["h"] <= 90 and b["#line"]["w"] > 250
-
-
-@pytest.mark.parametrize("width", [1480, 1366, 1201])
-def test_a_narrower_bar_puts_two_things_on_top_of_two(page, width):
+@pytest.mark.parametrize("width", [1920, 1619, 1400])
+def test_player_bar_puts_two_things_on_top_of_two(page, width):
     b = parts(page, width)
     assert b["#volb"]["t"] >= b["#pp"]["b"] - 1 and b["#be"]["t"] >= b["#marks .hrt"]["b"] - 1
     assert b["#now"]["r"] < b["#shuf"]["l"] and b["#rep"]["r"] < b["#t0"]["l"] and b["#t1"]["r"] < b["#be"]["l"]
-    assert b["#line"]["h"] == 68 and b["#bar"]["h"] <= 90 and b["#line"]["w"] > 250
+    assert b["#line"]["h"] == b["#seek"]["h"] == 70 and b["#bar"]["h"] == 88 and b["#line"]["w"] >= 300
 
 
-@pytest.mark.parametrize("width", [1200, 1000, 830])
+def test_player_bar_in_one_row(page):
+    page.js("HD.barStyle('row')")
+    b = parts(page, 1920)
+    row = ["#now", "#shuf", "#pp", "#rep", "#volb", "#vol", "#t0", "#line", "#t1", "#marks .st", "#marks .hrt", "#be", "#full"]
+    assert all(b[p]["r"] <= b[q]["l"] + 1 for p, q in zip(row, row[1:]))
+    assert max(b[q]["y"] for q in row) - min(b[q]["y"] for q in row) <= 2
+
+
+@pytest.mark.parametrize("width", [930, 830])
 def test_a_narrow_bar_has_two_rows(page, width):
     b = parts(page, width)
     assert b["#pp"]["t"] >= b["#now"]["b"] and abs(b["#line"]["y"] - b["#pp"]["y"]) <= 1 and b["#marks .hrt"]["b"] <= b["#pp"]["t"]
@@ -114,7 +113,7 @@ def test_buttons_have_one_size(page):
 
 def test_actions_are_icons_with_a_name(page):
     page.js("HD.ui.show('lists'); HD.play(HD.songs, 0)")
-    got = look(page, "seen('.pane>header button, #bar button:not(.nm):not(.st button)').map(e => [e.className, !!e.querySelector('svg path, svg circle'), e.textContent.trim(), e.getAttribute('aria-label') || '', e.tip])")
+    got = look(page, "seen('.pane>header button, #bar button:not(.nm, .time):not(.st button)').map(e => [e.className, !!e.querySelector('svg path, svg circle'), e.textContent.trim(), e.getAttribute('aria-label') || '', e.tip])")
     assert {"addfilter", "columns", "endless", "clear", "rules", "new", "more"} <= {c for x in got for c in x[0].split()}
     for name, icon, text, label, title in got:
         assert icon and text in ("", "1") and len(label) > 3 and title, name

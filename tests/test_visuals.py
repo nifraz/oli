@@ -46,7 +46,7 @@ def test_colours_of_the_bar(page):
     page.wait(f"(l=>l[0]&&l[0][0]>l[0][1]*1.6)({COLOURS})")
     low, middle, high = page.js(COLOURS)
     assert low[0] > 1.5 * max(low[1:]) and middle[0] > middle[2] * 1.5 and middle[1] > middle[2] * 1.5 and high[2] > 1.4 * high[0]
-    page.js("document.getElementById('tinted').click()")
+    page.js("document.querySelector('#bartint input').click()")
     page.wait(f"(l=>l[0].join()===l[1].join())({COLOURS})")
     assert page.js("HD.store.get('settings').tinted") is False
 

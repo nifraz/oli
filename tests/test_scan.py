@@ -65,13 +65,13 @@ def test_second_run_reads_nothing(many, tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-def test_songs_read_before_tempo_was_are_read_again(many, tmp_path, monkeypatch):
+def test_songs_read_before_bitrates_were_are_read_again(many, tmp_path, monkeypatch):
     cache = tmp_path / "c.json"
     monkeypatch.setattr(scanner, "created", lambda stat: 1000)
     first = scan(many, cache, **quiet)
     kept = json.loads(cache.read_text("utf-8"))
     for entry in kept["files"].values():
-        del entry["song"]["bpm"]
+        del entry["song"]["sound"]
     cache.write_text(json.dumps(kept), "utf-8")
     monkeypatch.setattr(scanner, "created", lambda stat: 9000)
     assert scan(many, cache, **quiet) == first  # with the date they were added

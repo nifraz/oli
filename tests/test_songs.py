@@ -544,5 +544,5 @@ def test_long_title_leaves_room_in_the_player_bar(page, width):
     page.wait("!!document.querySelector('#now b')")
     found = page.js("""(() => { const box = q => document.querySelector(q).getBoundingClientRect(), apart = (a, b) => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
         const heart = box('#marks .hrt'), words = box('#now>div:not(.cov)'), marks = box('#marks');
-        return [...['#mid', '#end'].map(q => apart(heart, box(q))), words.right <= marks.left + 1, words.width > 40, heart.width > 20] })()""")
+        return [...['#btns', '#end'].map(q => apart(heart, box(q))), words.right <= marks.left + 1, words.width > 40, heart.width > 20] })()""")
     assert found == [True] * 5

@@ -416,6 +416,7 @@ def test_joined_songs(page):
 
 def test_boxes_look_the_same_in_full_screen(page):
     """The whole page in full screen: what opens then can sit beside the body, and needs its letters and colour all the same."""
+    page.size(1619, 928)
     page.tap("#full")
     page.wait("!!document.fullscreenElement && HD.ui.shown('spectrum')")
     page.click(".pane[data-k=spectrum] [aria-label='Settings of the live view']")

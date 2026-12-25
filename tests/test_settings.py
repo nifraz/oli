@@ -138,15 +138,6 @@ def test_the_light_is_behind_everything(page):
     assert page.js("HD.selected().length") == 1
 
 
-def test_height_of_the_waveform(page):
-    before = page.js("document.querySelector('#line').offsetHeight")
-    page.js("HD.settings('bar')")
-    page.set("#waveh", "30")
-    assert page.js("document.querySelector('#line').offsetHeight") == 30 < before
-    page.reload()
-    assert page.js("[document.querySelector('#line').offsetHeight, +document.querySelector('#waveh').value]") == [30, 30]
-
-
 def test_wrong_values_do_no_harm(page):
     page.js("HD.store.change('settings', s => ({...s, menuoff: 5, baroff: 'be', light: 'x', corner: 'y', black: 1, acc: 99, hue: null}), {})")
     page.reload()

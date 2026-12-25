@@ -154,21 +154,28 @@ def _known(library):
 
 def _album(folder, records, extra=()):
     records = sorted(records, key=lambda r: (r["disc"], r["track"], r["path"]))
-    formats = {f"{r['bits']}-{r['rate'] / 1000:g}" for r in records if r["ok"]}
+    formats = {_format(r) for r in records if r["ok"]}
     people = _common(tuple(r["albumartist"]) for r in records) or _common(tuple(r["composer"]) for r in records) or ()
     return _full({
         "p": folder, "t": _common(r["album"] for r in records) or folder.rpartition("/")[2] or "Loose songs",
         "y": _common(r["year"] for r in records), "o": _common(r["label"] for r in records),
         "by": list(people), "c": records[0]["cover"],
         "q": "Mixed" if len(formats) > 1 else "".join(formats),
-        "m": max(r["added"] for r in records), "s": [_song(r, extra) for r in records]})
+        "m": max(r["added"] for r in records), "s": [_song(r, extra, len(formats) > 1) for r in records]})
 
 
-def _song(r, extra):
+def _format(r):
+    return f"{r['bits']}-{r['rate'] / 1000:g}"
+
+
+def _song(r, extra, mixed=False):
+    """z: size in KB, r: kilobits a second, q: its format, where the album has several."""
     return _full({
         "i": r["id"], "f": r["path"].rpartition("/")[2], "t": r["title"], "a": r["artist"], "c": r["composer"],
         "l": r["lyricist"], "g": r["genre"], "n": r["track"], "k": r["disc"] if r["disc"] != 1 else 0,
         "d": r["seconds"], "rt": r["gain_track"], "ra": r["gain_album"], "b": r["bpm"], "m": r["added"],
+        "z": round(r["size"] / 1024), "r": round(r["sound"] / 125 / r["seconds"]) if r["seconds"] else 0,
+        "q": _format(r) if mixed and r["ok"] else "",
         "ly": 1 if r["lyrics"] else 2 if r["id"] in extra else 0, "x": 0 if r["ok"] else 1})
 
 

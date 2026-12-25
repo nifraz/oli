@@ -168,13 +168,13 @@ def test_waveform_bar(page):
 def test_bar_can_be_turned_off(page):
     play(page, 1)
     page.wait(ON, 40)
-    page.js("document.getElementById('wavebar').click()")
-    assert page.js(ON) is False and page.js("HD.store.get('settings').wavebar") is False
+    page.js("HD.setWavebar(false)")
+    assert page.js(ON) is False and page.js("HD.store.get('settings').bar.prog") == "line"
     again(page)
     play(page, 1)
     figures(page, 1)
-    assert page.js(ON) is False and page.js("document.getElementById('wavebar').checked") is False
-    page.js("document.getElementById('wavebar').click()")
+    assert page.js(ON) is False and page.js("document.querySelector('#bar_prog [aria-pressed=true]').textContent") == "Line"
+    page.js("HD.setWavebar(true)")
     page.wait(ON, 40)
 
 

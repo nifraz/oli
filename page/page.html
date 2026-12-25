@@ -12,10 +12,11 @@
 <main id="ws"></main>
 <div id="remind" hidden><span>Your favourites and playlists exist only in this browser. Save a copy?</span><button class="btn" id="remindyes">Export</button><button class="btn" id="remindno">Not now</button></div>
 <footer id="bar"><div id="now"></div>
-<div id="mid"><div id="btns"><button class="ic" id="shuf"></button><button class="ic" id="prev"></button><button id="pp"></button><button class="ic" id="next"></button><button class="ic" id="rep"></button></div><div id="volu"><button class="ic" id="volb"></button><input type="range" id="vol" min="0" max="100" value="100" aria-label="Volume"></div></div>
-<div id="pos"><span class="time" id="t0">0:00</span><span id="line"><canvas id="wave" aria-hidden="true"></canvas><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position"><span id="ticks"></span></span><span class="time" id="t1">0:00</span></div>
+<div id="btns"><button class="ic" id="shuf"></button><button class="ic" id="bback"></button><button class="ic" id="prev"></button><button id="pp"></button><button class="ic" id="next"></button><button class="ic" id="ahead"></button><button class="ic" id="rep"></button></div>
+<div id="volu"><button class="ic" id="volb"></button><input type="range" id="vol" min="0" max="100" value="100" aria-label="Volume"></div>
+<div id="pos"><span class="time" id="t0">0:00</span><span id="line"><canvas id="wave" aria-hidden="true"></canvas><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position"><span id="ticks"></span></span><button class="time" id="t1">0:00</button></div>
 <div id="marks" class="marks"></div>
-<div id="end"><button class="ic" id="be"></button><button class="ic" id="bf"></button><span class="split"></span><button class="ic" id="bl"></button><button class="ic" id="bd"></button><button class="ic" id="bq"></button><span class="split"></span><button class="ic" id="sleep"></button><button class="ic" id="mini" aria-pressed="false"></button><button class="ic" id="full" aria-pressed="false"></button></div></footer>
+<div id="end"><button class="ic" id="be"></button><button class="ic" id="bf"></button><span class="split" id="l1"></span><button class="ic" id="bl"></button><button class="ic" id="bd"></button><button class="ic" id="bq"></button><span class="split" id="l2"></span><button class="ic" id="sleep"></button><button class="ic" id="mini" aria-pressed="false"></button><button class="ic" id="full" aria-pressed="false"></button><button class="ic" id="bm"></button><button class="ic" id="bsing"></button><button class="ic" id="barmore" hidden></button></div></footer>
 <div id="set" role="dialog" aria-labelledby="sett" hidden><nav></nav><div class="pg"><header><h2 id="sett"></h2><button class="ic shut"></button></header>
 <section data-s="look"><div class="ln"><span>Theme</span><select id="theme" aria-label="Theme"><option value="">Same as computer</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
 <div class="ln"><span>Dark background</span><div class="ops" id="black"></div></div>
@@ -25,10 +26,7 @@
 <div class="ln"><span>Density</span><div class="ops" id="density"></div></div>
 <label class="ln"><span>Row height</span><input type="range" id="rowh" min="22" max="46"></label><label class="ln"><span>Text size</span><input type="range" id="fsz" min="11" max="17"></label>
 <div class="ln"><span>Corners</span><div class="ops" id="corners"></div></div></section>
-<section data-s="bar"><div class="ln top"><span>Buttons at the right<br><span class="m s">What you hide keeps its key</span></span><div class="ticks_" id="barticks"></div></div>
-<label class="ln"><span>Height of the waveform</span><input type="range" id="waveh" min="24" max="68"></label>
-<label class="c"><input type="checkbox" id="wavebar"><span>Waveform in the progress bar<br><span class="m s">Drawn once a song has played for some seconds. Needs the sound tools</span></span></label>
-<label class="c"><input type="checkbox" id="tinted"><span>Colours of its sound<br><span class="m s">In the waveform: red is bass, yellow is the middle with the voice, blue is high</span></span></label></section>
+<section data-s="bar"></section>
 <section data-s="menus"><div class="ln top"><span>In the menu of a song<br><span class="m s">Play, the queue, stars and heart are always there</span></span><div class="ticks_" id="menuticks"></div></div></section>
 <section data-s="library"><div class="ln"><span>Open Oli on</span><select id="start" aria-label="Open Oli on"><option value="home">Home</option><option value="last">The tab I left</option></select></div>
 <label class="c"><input type="checkbox" id="letters"><span>Letters beside long lists<br><span class="m s">A strip from A to Z, to go to a place in the songs, the albums and the lists of Filter</span></span></label>

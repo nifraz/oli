@@ -29,7 +29,9 @@ def test_albums_and_songs(lib):
     song = aasai["s"][1]
     assert (song["t"], song["f"], song["a"], song["c"], song["n"], song["d"], song["rt"], song["ra"]) == (
         "Meenamma", "02 - s.flac", ["S. P. Balasubrahmanyam", "K. S. Chithra"], ["Deva"], 2, 1, -6, -3)
-    assert "k" not in song and "ly" not in song and "x" not in song
+    assert "k" not in song and "ly" not in song and "x" not in song and "q" not in song
+    size = (lib / aasai["p"] / song["f"]).stat().st_size
+    assert song["z"] == round(size / 1024) and 0 < song["r"] < size * 8 / 1000
 
 
 def test_tempo(make_flac, tmp_path):

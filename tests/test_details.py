@@ -131,7 +131,7 @@ def test_details_button(page):
     assert page.js(on) == [False, "false"]
     page.key("i")
     assert page.js(on) == [True, "true"]
-    assert look(page, "seen('#end>*').map(e => e.id || '|')") == ["be", "bf", "|", "bl", "bd", "bq", "|", "sleep", "mini", "full"]
+    assert look(page, "seen('#end>*').map(e => e.id)") == ["be", "bf", "l1", "bl", "bd", "bq", "l2", "sleep", "mini", "full"]
 
 
 @pytest.mark.parametrize("width,most", [(1919, 140), (1619, 140), (1100, 110)])
@@ -143,9 +143,9 @@ def test_volume_bar_is_short(page, width, most):
 
 def test_wheel_on_every_slider(page):
     page.size(1619, 928)
-    for part, slider, notch in [("look", "#rowh", 1), ("look", "#fsz", 1), ("bar", "#waveh", 2), ("sound", "#fade", 1)]:
+    for part, slider, notch in [("look", "#rowh", 1), ("look", "#fsz", 1), ("bar", "#barhigh", 4), ("sound", "#fade", 1)]:
         page.js(f"HD.settings('{part}')")
-        page.js(f"(e => {{ e.value = +e.min + 3; e.dispatchEvent(new Event('input', {{bubbles: true}})) }})(document.querySelector('{slider}')); new Promise(r => setTimeout(r, 300))")
+        page.js(f"(e => {{ e.value = +e.min + {3 * notch}; e.dispatchEvent(new Event('input', {{bubbles: true}})) }})(document.querySelector('{slider}')); new Promise(r => setTimeout(r, 300))")
         start = page.js(f"+document.querySelector('{slider}').value")
         wheel(page, slider, -100)
         assert page.js(f"+document.querySelector('{slider}').value") == start + notch, slider

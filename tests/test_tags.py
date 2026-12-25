@@ -104,7 +104,7 @@ def test_id3_prefix(make_flac, tmp_path):
     plain = read_audio(f)
     f.write_bytes(b"ID3\x03\x00\x00\x00\x00\x00\x64" + bytes(100) + f.read_bytes())
     assert read_audio(f) == plain
-    assert plain["title"] == "Vaa"
+    assert plain["title"] == "Vaa" and 0 < plain["sound"] < f.stat().st_size - 110
 
 
 def test_damaged(make_flac, tmp_path):

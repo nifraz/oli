@@ -66,7 +66,7 @@ const lastOne=()=>{if(sleepAt==='end')return true;if(sleepAt==='songs')return sl
 /* the song is over and nothing may follow. The next one waits for the play button */
 function sleepNow(){HD.sleep(null);const n=repeat==='one'?pos:follows();want=false;A[live].pause();n<0?paintState():load(n,false);HD.say('The sleep timer stopped the music.')}
 paintSleep();$('sleep').onpointerenter=paintSleep;
-$('sleep').onclick=()=>{menuUnder($('sleep'),[{t:'Off',on:!sleepAt,f:()=>HD.sleep(null)},null,...[15,30,60].map(m=>({t:m+' minutes',f:sleepIn(m)})),...Object.entries(SLEEPS).map(([k,t])=>({t:'After '+t,on:sleepAt===k,f:sleepIn(k)}))])};
+const sleepItems=()=>[{t:'Off',on:!sleepAt,f:()=>HD.sleep(null)},null,...[15,30,60].map(m=>({t:m+' minutes',f:sleepIn(m)})),...Object.entries(SLEEPS).map(([k,t])=>({t:'After '+t,on:sleepAt===k,f:sleepIn(k)}))];$('sleep').onclick=()=>menuUnder($('sleep'),sleepItems());
 const SLEEPS={end:'this song',album:'this album',songs:'3 songs'},sleepIn=m=>()=>{HD.sleep(m);HD.say('The music stops '+(m>0?'in '+m+' minutes.':'after '+SLEEPS[m]+'.'))};
 
 /* ---- full screen ---- the same view without the browser around it. Nothing is laid out anew, so what is changed there stays, and the lists stay where they are */

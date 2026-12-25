@@ -98,7 +98,9 @@ to install. It only ever reads your music files. The pictures here are from a li
 ![The wall of albums in the light look](screens/light.webp)
 
 - **A look of your own:** light, dark or black, your own colour or the colour of the cover, its light along the edges or behind the whole
-  page, density, corners, and the buttons of the player bar.
+  page, density and corners.
+- **Six styles for the player bar,** from a slim line to a waveform across the window. Choose its height, the names on it, the format and
+  bitrate of the file, the shape of the progress, and which buttons it has, in your order.
 - **Panels you arrange yourself.** Drag them, stack them, resize them, and keep several arrangements as tabs. Full screen shows the same
   view without the browser.
 - **Right-click** works on songs, albums, names, filters, playlists and the player bar. A name can also be left out: everyone but one

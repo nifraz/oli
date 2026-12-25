@@ -1,13 +1,11 @@
-/* ---- player bar ---- */
-function showNow(){const n=$('now'),r=$('marks');n.replaceChildren();r.replaceChildren();document.title=cur?cur.t+' – Oli':'Oli';if(!cur){const c=el('div',null,n,'cov');c.style.width=c.style.height='70px';c.append(ic('note'));el('span','Pick a song to start.',n,'m');paintState();paintTime();return}
-  HD.cover(cur.al,70,n);const d=el('div',null,n);el('b',cur.t,d,'cut');people(cur.a,'a',d,'m s cut');if(cur.al){const song=cur;const from=el('div',null,d,'m s cut');el('button',cur.al.t,from,'nm').onclick=()=>HD.only('al',song.al.p);if(cur.al.y)from.append(' · '+cur.al.y.slice(0,4));if(cur.c.length){const by=people(cur.c,'c',d,'m s cut by_');by.prepend('Music: ');}stars(cur,r);heart(cur,r)}paintState();paintTime()}
+/* ---- playing, on the player bar ---- */
 HD.on('song',()=>look());
 /* two tabs of Oli should not sound together: the one that starts tells the others, and they pause */
 const ME=Math.random();let told=false;const tellTabs=()=>{const on=sounding();if(on&&!told)try{localStorage.setItem('hdplayer:playing',JSON.stringify([ME,Date.now()]))}catch(e){}told=on};
 addEventListener('storage',e=>{if(e.key!=='hdplayer:playing'||!e.newValue||!sounding())return;HD.toggle();HD.say('Paused, because Oli now plays in another tab.')});
 function paintState(){document.body.classList.toggle('sounding',sounding());tellTabs();put($('pp'),sounding()?'pause':'play',sounding()?'Pause':'Play');mark();tell('state')}
-function paintTime(){const a=A[live],d=a.duration||cur?.d||0;$('t1').textContent=fmt(d);if(dragging)return paintWave();$('t0').textContent=fmt(cur?Math.floor(a.currentTime):0);$('seek').value=cur&&d?a.currentTime/d*1000:0;fill($('seek'));paintWave();mini?.time()}
-$('seek').oninput=()=>{dragging=true;$('t0').textContent=fmt($('seek').value/1000*(A[live].duration||0));fill($('seek'));paintWave()};$('seek').onchange=()=>{dragging=false;const a=A[live];if(cur&&a.duration)a.currentTime=$('seek').value/1000*a.duration};
+function paintTime(){const a=A[live],d=a.duration||cur?.d||0;if(dragging)return paintWave();paintRight(cur?a.currentTime:0,d);$('t0').textContent=fmt(cur?Math.floor(a.currentTime):0);$('seek').value=cur&&d?a.currentTime/d*1000:0;fill($('seek'));paintWave();mini?.time()}
+$('seek').oninput=()=>{dragging=true;const d=A[live].duration||0,at=$('seek').value/1000*d;$('t0').textContent=fmt(at);paintRight(at,d);fill($('seek'));paintWave()};$('seek').onchange=()=>{dragging=false;const a=A[live];if(cur&&a.duration)a.currentTime=$('seek').value/1000*a.duration};
 for(const t of['pointerup','pointercancel','blur'])$('seek').addEventListener(t,()=>setTimeout(()=>dragging=false));
 put($('prev'),'prev','Previous (P)').onclick=()=>HD.step(-1);put($('next'),'next','Next (N)').onclick=()=>HD.step(1);$('pp').onclick=()=>HD.toggle();
 $('shuf').onclick=()=>{HD.setShuffle({'':'songs',songs:'albums',albums:''}[shuffle]);HD.say($('shuf').tip)};$('rep').onclick=()=>{HD.setRepeat({'':'all',all:'one',one:''}[repeat]);HD.say($('rep').tip)};
@@ -56,15 +54,6 @@ const setNav=$('set').querySelector('nav');for(const k in SECTIONS){const b=el('
 HD.settings=(k=section)=>{section=SECTIONS[k]?k:'look';paintMood();for(const b of setNav.children)b.setAttribute('aria-pressed',b.dataset.s===section);for(const x of $('set').querySelectorAll('section'))x.hidden=x.dataset.s!==section;$('sett').textContent=SECTIONS[section];const was=$('set').hidden;$('set').hidden=false;$('set').querySelector('.pg').scrollTop=0;if(was)setNav.querySelector('[aria-pressed=true]').focus({preventScroll:true})};
 put($('bs'),'gear','Settings').onclick=()=>$('set').hidden?HD.settings():$('set').hidden=true;put($('set').querySelector('.shut'),'x','Close (Esc)').onclick=()=>$('set').hidden=true;
 addEventListener('pointerdown',e=>{if(!$('set').hidden&&!e.target.closest('#set,#bs,#dlg,#msg,#menu,#submenu,#came'))$('set').hidden=true},true);
-/* a row of choices: [[value, name]]. now() tells which one it is */
-const options=(id,all,now,set)=>{const box=$(id);box.setAttribute('role','group');box.setAttribute('aria-label',box.previousElementSibling.textContent);for(const[v,t]of all){const b=el('button',t,box);b.onclick=()=>{set(v);box.paint()};b.v=v}box.paint=()=>{const n=now();for(const b of box.children)b.setAttribute('aria-pressed',b.v===n)};box.paint()};
-const tickList=(id,all,has,set)=>{for(const[k,t]of all){const l=el('label',null,$(id)),i=el('input',null,l);i.type='checkbox';i.dataset.k=k;i.checked=has(k);el('span',t,l);i.onchange=()=>set(k,i.checked)}};
-/* the buttons of the player bar */
-const barButtons=()=>[['be','Equaliser','eq'],['bf','Spectrum','spectrum'],['bl','Lyrics','lyrics'],['bd','Details','details'],['bq','Playing','queue'],['sleep','Sleep timer'],['mini','Mini player'],['full','Full screen']].filter(([i,,k])=>(!k||P[k])&&(i!=='mini'||window.documentPictureInPicture)),barOff=()=>{const o=setting('baroff',[]);return Array.isArray(o)?o:[]};
-/* a line between two groups goes when one of them is empty */
-const paintButtons=()=>{const off=barOff(),can=new Set(barButtons().map(b=>b[0]));let seen=false,line=null;for(const e of $('end').children){if(e.className==='split'){e.hidden=true;if(seen)line=e;continue}e.hidden=!can.has(e.id)||off.includes(e.id);if(!e.hidden){if(line)line.hidden=false;line=null;seen=true}}for(const i of $('barticks').querySelectorAll('input'))i.checked=!off.includes(i.dataset.k)};
-const showButton=(i,yes)=>{const off=barOff().filter(x=>x!==i);if(!yes)off.push(i);setSetting('baroff',off.length?off:undefined);paintButtons();paintWave()};
-tickList('barticks',barButtons(),()=>true,showButton);paintButtons();
 tickList('menuticks',Object.entries(MENUPARTS),k=>!menuOff().includes(k),(k,yes)=>{const off=menuOff().filter(x=>x!==k);if(!yes)off.push(k);setSetting('menuoff',off.length?off:undefined)});
 const theme=()=>document.documentElement.dataset.theme=$('theme').value=setting('theme','');$('theme').onchange=()=>{setSetting('theme',$('theme').value);theme();look()};theme();
 const ACCENTS=[['From the cover'],['Peacock','#0a6170','#56c4d2'],['Marigold','#735200','#efb93f'],['Leaf','#27662f','#82cc7e'],['Indigo','#3e4fae','#a0b0ff'],['Lotus','#9f2a63','#f492c0'],['Vermilion','#a03418','#ff9474']]; // for light and dark
@@ -72,8 +61,8 @@ const OWN=ACCENTS.push(['Your own'])-1,CORNERS={square:1,round:8,rounder:15},DEN
 /* "oli" is sound and light: the page takes its colour from the cover of the song that plays */
 function look(){const n=setting('acc',0),own=n===OWN,a=n&&!own&&ACCENTS[n]||ACCENTS[1],root=document.documentElement,r=root.style,h=own?setting('hue',200):!n&&cur?.al?.h,light=setting('light','soft');
   document.body.classList.toggle('lit',!!h&&light!=='off');document.body.classList.toggle('whole',light==='whole'&&!!cur?.al);root.classList.toggle('black',!!setting('black',false));
-  r.setProperty('--h',h||0);r.setProperty('--acc',h||own?'light-dark(oklch(.44 .1 '+(h||0)+'),oklch(.8 .1 '+(h||0)+'))':'light-dark('+a[1]+','+a[2]+')');r.setProperty('--fs',setting('fs',13)+'px');r.setProperty('--rad',(CORNERS[setting('corner','round')]||8)+'px');r.setProperty('--wh',setting('waveh',68)+'px');
-  for(const[i,v]of[['rowh',rowH()],['fsz',setting('fs',13)],['hue',setting('hue',200)],['waveh',setting('waveh',68)]]){$(i).value=v;fill($(i))}$('hueline').hidden=!own;[...$('accents').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===n));for(const i of['black','lights','density','corners'])$(i).paint?.();paintLight();paintWave();mini?.look()}
+  r.setProperty('--h',h||0);r.setProperty('--acc',h||own?'light-dark(oklch(.44 .1 '+(h||0)+'),oklch(.8 .1 '+(h||0)+'))':'light-dark('+a[1]+','+a[2]+')');r.setProperty('--fs',setting('fs',13)+'px');r.setProperty('--rad',(CORNERS[setting('corner','round')]||8)+'px');
+  for(const[i,v]of[['rowh',rowH()],['fsz',setting('fs',13)],['hue',setting('hue',200)]]){$(i).value=v;fill($(i))}$('hueline').hidden=!own;[...$('accents').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===n));for(const i of['black','lights','density','corners'])$(i).paint?.();paintLight();dressBar();paintWave();mini?.look()}
 /* the cover behind everything. It is blurred while it is small and then enlarged, which costs the graphics chip next to nothing */
 let lightOf=null;const lightSize=()=>$('light').style.setProperty('--k',Math.max(innerWidth,innerHeight)/120);addEventListener('resize',lightSize);lightSize();
 function paintLight(){const al=setting('light','soft')==='whole'?cur?.al||null:null,box=$('light');if(al===lightOf)return;lightOf=al;const old=[...box.children];if(al)HD.cover(al,160,box);setTimeout(()=>old.forEach(e=>e.remove()),al?600:0)}
@@ -81,7 +70,7 @@ ACCENTS.forEach(([name,light,dark],i)=>{const b=el('button',null,$('accents'));i
 const pickLook=(id,key,start,all)=>options(id,all,()=>setting(key,start),v=>{setSetting(key,v===start?undefined:v);look()});
 pickLook('black','black',false,[[false,'Dark'],[true,'Black']]);pickLook('lights','light','soft',[['off','Off'],['soft','Soft'],['whole','Whole page']]);pickLook('corners','corner','round',[['square','Square'],['round','Round'],['rounder','Very round']]);
 options('density',[['compact','Compact'],['normal','Normal'],['roomy','Roomy']],()=>Object.keys(DENSITY).find(k=>DENSITY[k][0]===rowH()&&DENSITY[k][1]===setting('fs',13)),v=>{const[row,fs]=DENSITY[v];HD.store.change('settings',s=>({...s,row,fs}),{});look();HD.refresh()});look();
-for(const[i,k]of[['rowh','row'],['fsz','fs']])$(i).oninput=()=>{setSetting(k,+$(i).value);look();HD.refresh()};for(const i of['hue','waveh'])$(i).oninput=()=>{setSetting(i,+$(i).value);look()};
+for(const[i,k]of[['rowh','row'],['fsz','fs']])$(i).oninput=()=>{setSetting(k,+$(i).value);look();HD.refresh()};$('hue').oninput=()=>{setSetting('hue',+$('hue').value);look()};
 $('hid').checked=setting('hidden',false);$('hid').onchange=()=>{setSetting('hidden',$('hid').checked);sel.clear();choose();HD.refresh()};
 $('letters').checked=setting('letterStrip',true);$('letters').onchange=()=>{setSetting('letterStrip',$('letters').checked?undefined:false);HD.refresh()};
 $('start').value=setting('start','home');$('start').onchange=()=>setSetting('start',$('start').value);

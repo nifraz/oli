@@ -15,7 +15,7 @@ def read_audio(path):
     path = Path(path)
     result = {"title": NUMBER.sub("", path.stem), "album": "", "albumartist": [], "artist": [], "composer": [],
               "lyricist": [], "genre": [], "year": "", "label": "", "track": 0, "disc": 1, "seconds": 0, "bits": 0,
-              "rate": 0, "gain_track": 0.0, "gain_album": 0.0, "bpm": 0, "lyrics": "", "id": "", "ok": False}
+              "rate": 0, "gain_track": 0.0, "gain_album": 0.0, "bpm": 0, "lyrics": "", "id": "", "sound": 0, "ok": False}
     with open(path, "rb") as f:
         try:
             info, tags = _blocks(f)
@@ -26,11 +26,12 @@ def read_audio(path):
             return result
         bits = int.from_bytes(info[10:18], "big")
         rate, samples = bits >> 44, bits & ((1 << 36) - 1)
-        checksum = info[18:34]
+        checksum, start = info[18:34], f.tell()
         if any(checksum):
             result["id"] = checksum.hex()[:16]
         else:
             result["id"] = _hash(f"{samples} {rate}".encode(), f.read(HEAD))
+        result["sound"] = f.seek(0, 2) - start  # bytes, without the tags and pictures
 
     def first(name):
         return next((v.strip() for v in tags.get(name, []) if v.strip()), "")

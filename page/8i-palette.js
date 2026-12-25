@@ -9,7 +9,8 @@ const doings=()=>{const icons={play:'play',next:'next',prev:'prev',favourite:'he
     ['queues','Earlier queues','back',()=>HD.openQueues()],['bin','Clear the queue','empty',()=>{const undo=HD.clearQueue();HD.say('Cleared the queue.',undo)}],['endless',endless?'Endless: turn it off':'Endless: similar songs when the queue runs low','queue',()=>HD.endless(!endless)],
     ['plus','New playlist','',()=>newList([])],['rules','New playlist from rules','smart fills itself',()=>editRule()],
     ...UI.layouts.flatMap((l,i)=>visible(l)?[['panels','Tab: '+l.name,'layout go',()=>HD.ui.use(i)]]:[]),...['home','filter','songs','albums','lists','meters','stats'].filter(k=>P[k]).map(k=>['panels',P[k].title+': show or hide','panel',()=>HD.ui.toggle(k)]),
-    ...Object.entries(SECTIONS).map(([k,t])=>['gear','Settings: '+t.toLowerCase(),{look:'theme colour accent dark light black corners density text size',bar:'buttons waveform',menus:'right-click',library:'start hidden folders reset',sound:'crossfade levelling silence gap',data:'export import backup copy automatic'}[k]||'',()=>HD.settings(k)]),
+    ...Object.entries(BARSTYLES).map(([k,[t]])=>['panels','Player bar: '+t.toLowerCase(),'style look',()=>HD.barStyle(k)]),
+    ...Object.entries(SECTIONS).map(([k,t])=>['gear','Settings: '+t.toLowerCase(),{look:'theme colour accent dark light black corners density text size',bar:'buttons waveform style height progress bitrate',menus:'right-click',library:'start hidden folders reset',sound:'crossfade levelling silence gap',data:'export import backup copy automatic'}[k]||'',()=>HD.settings(k)]),
     ['gear','Light or dark page','theme black white',()=>{$('theme').value=isDark()?'light':'dark';$('theme').onchange()}],['gear','Export your data','backup save copy',()=>$('export').click()]]};
 let palSongs=null,palAlbums=null,palPeople=null,palLib=null;
 /* the words must begin words of the text. A title that begins with them comes first */
