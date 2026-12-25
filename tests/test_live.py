@@ -320,7 +320,7 @@ def test_hold_average(page):
 
 
 def test_settings_are_saved_and_reset(page):
-    page.click(".pane[data-k=spectrum] [title='Settings of the live view']")
+    page.click(".pane[data-k=spectrum] [aria-label='Settings of the live view']")
     assert page.js("[...document.querySelectorAll('#looks [data-k]')].map(e => e.dataset.k).sort()") == sorted(LOOK)
     for key, value in {"colours": "Magma", "scale": "log", "top": "8000", "levels": "90", "curve": "line", "channels": "ms", "speed": "60", "detail": "balanced", "fall": "200"}.items():
         page.set(f"#looks [data-k={key}]", value)
@@ -333,7 +333,7 @@ def test_settings_are_saved_and_reset(page):
     assert page.js("HD.live.look") == want
     page.connect()
     page.tab("Sound")
-    page.click(".pane[data-k=spectrum] [title='Settings of the live view']")
+    page.click(".pane[data-k=spectrum] [aria-label='Settings of the live view']")
     page.click("#looks .btn")
     assert page.js("HD.live.look") == LOOK and page.js("document.querySelector('#looks [data-k=colours]').value") == "Turbo"
     page.js("document.querySelector('#looks select').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
@@ -420,7 +420,7 @@ def test_boxes_look_the_same_in_full_screen(page):
     """The whole page in full screen: what opens then can sit beside the body, and needs its letters and colour all the same."""
     page.tap("#full")
     page.wait("!!document.fullscreenElement && HD.ui.shown('spectrum')")
-    page.click(".pane[data-k=spectrum] [title='Settings of the live view']")
+    page.click(".pane[data-k=spectrum] [aria-label='Settings of the live view']")
     page.js("HD.say('Hello', () => 0)")
     style = "(e => [getComputedStyle(e).fontFamily, getComputedStyle(e).fontSize])"
     for box in ("#looks", "#looks select", "#msg", "#msg button"):

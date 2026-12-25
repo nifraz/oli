@@ -326,7 +326,7 @@ def test_neglected_shows_the_pressing_that_was_played(at_home):
 def test_day_names_the_film_and_not_the_album(at_home):
     page = at_home([album("Two Films, One Album")], films=[(["Deepavali", "Two Films, One Album"], "2007-12-24")], home=True)
     assert tiles(page, "day") == ["Deepavali"]
-    assert "Two Films, One Album" in page.js("document.querySelector('#home [data-r=day] .t').title")
+    assert "Two Films, One Album" in page.js("document.querySelector('#home [data-r=day] .t').hint")
 
 
 def test_focus_stays_when_the_rows_change(at_home):

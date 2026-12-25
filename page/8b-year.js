@@ -15,7 +15,7 @@ HD.years=()=>{const n=new Map();for(const[i,l]of allTimes())if(HD.byId.has(i))fo
 
 /* ---- its window ---- one thing on each page. It says songs, not plays, since that is what is counted */
 const songsOf=n=>many(n,'song'),MONTH=n=>new Date(2020,n,1).toLocaleDateString('en-GB',{month:'long'});
-const tally=(par,l)=>{const box=el('div',null,par);for(const x of l){const d=el('div',null,box,'tally');el('b',x.name,d,'cut').title=x.name;const t=el('span',null,d,'bar');el('i',null,t).style.width=x.n/l[0].n*100+'%';el('span',count(x.n),d,'num')}};
+const tally=(par,l)=>{const box=el('div',null,par);for(const x of l){const d=el('div',null,box,'tally');el('b',x.name,d,'cut');const t=el('span',null,d,'bar');el('i',null,t).style.width=x.n/l[0].n*100+'%';el('span',count(x.n),d,'num')}};
 HD.openYear=y=>{const d=$('year'),box=d.querySelector('.page'),prior=d.querySelector('.prior'),onward=d.querySelector('.onward'),pick=d.querySelector('.years'),Y=HD.year(y),years=HD.years(),pages=[],answers=new Map();let at=0,quiet=0,questions=0;
   d.querySelector('h2').textContent='Your '+y;pick.hidden=years.length<2;pick.replaceChildren();for(const x of years)el('option',x,pick).value=x;pick.value=y;pick.onchange=()=>HD.openYear(+pick.value);
   const h=t=>el('h3',t,box),p=(t,c)=>el('p',t,box,c),big=t=>p(t,'big'),button=(t,f)=>el('button',t,box,'btn').onclick=f,play=(ss,i)=>{d.close();HD.play(ss,i)};

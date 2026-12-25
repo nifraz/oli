@@ -28,11 +28,11 @@ function paintPal(stay){const r=HD.lookUp(palWords.value),typed_=palWords.value.
   const play=s=>e=>e.shiftKey?playAfter([s]):HD.play(s.al.s,s.al.s.indexOf(s));
   /* the other versions open under it, with the arrow key or a click on how many they are */
   const withOthers=l=>l.flatMap(s=>{const all=HD.versionsOf(s),k=versionKey(s);return[{s,k,n:all.length-1},...palOpen.has(k)?all.filter(q=>q!==s).map(q=>({s:q,k,all})):[]]}),row=({s,k,n,all},b)=>{HD.cover(s.al,28,b);if(all)b.classList.add('ver');line(b,s.t,all?aboutVersion(s,all):[s.al.t,list(s.a)].filter(Boolean).join(' · '));el('span','Shift: next',b,'m s hint');
-    if(n>0){b.others=on=>{if(on===palOpen.has(k))return false;on?palOpen.add(k):palOpen.delete(k);paintPal(true);return true};const c=el('span',(palOpen.has(k)?'− ':'+ ')+many(n,'version'),b,'m s many_');c.title='Show or hide them (→ and ←)';c.onclick=e=>{e.stopPropagation();palAt(b);b.others(!palOpen.has(k))}}return play(s)};
+    if(n>0){b.others=on=>{if(on===palOpen.has(k))return false;on?palOpen.add(k):palOpen.delete(k);paintPal(true);return true};const c=el('span',(palOpen.has(k)?'− ':'+ ')+many(n,'version'),b,'m s many_');c.hint='Show or hide them (→ and ←)';c.onclick=e=>{e.stopPropagation();palAt(b);b.others(!palOpen.has(k))}}return play(s)};
   part('Songs',withOthers(r.songs),row);part(r.songs.length?'Sounds the same':'Songs that sound the same',withOthers(r.alike),row);
   part('Albums',r.albums,(a,b)=>{HD.cover(a,28,b);line(b,a.t,[a.y,list(a.by)].filter(Boolean).join(' · '));return()=>HD.only('al',a.p)});
   part('People',r.people,(p,b)=>{b.append(ic('person'));line(b,p.name,FILTERS[p.k].name);el('span','Shift: songs',b,'m s hint');return e=>e.shiftKey?HD.setOnly(p.k,p.key):HD.openPerson(p.key)});
-  clearTimeout(palSung);if(longEnough(typed_)){if(sungIndex)part('In the lyrics',HD.sungIn(typed_).songs,({s,line:l},b)=>{HD.cover(s.al,28,b);line(b,l,s.t+' · '+s.al.t);if(TAMIL.test(l))b.querySelector('.cut').title=HD.latin(l);el('span','Shift: next',b,'m s hint');return play(s)});
+  clearTimeout(palSung);if(longEnough(typed_)){if(sungIndex)part('In the lyrics',HD.sungIn(typed_).songs,({s,line:l},b)=>{HD.cover(s.al,28,b);line(b,l,s.t+' · '+s.al.t);if(TAMIL.test(l))b.querySelector('.cut').hint=HD.latin(l);el('span','Shift: next',b,'m s hint');return play(s)});
     /* the lyrics are a big file, so they are read when the typing rests for the first time */
     else{el('p','Looking in the lyrics…',palBox,'m wait_');palSung=setTimeout(()=>readSung(()=>{if(pal.open)paintPal(true)}),400)}}
   part('Do',r.acts,(d,b)=>{b.append(ic(d[0]));line(b,d[1]);const k=d[4]&&HD.KEYS[d[4]];if(k)el('kbd',keyName(k),b);return d[3]});

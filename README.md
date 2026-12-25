@@ -45,9 +45,9 @@ no server, no account and nothing to install, and it works without the internet.
 - **Sound tools:** a 10 or 15 band equaliser with presets, skipping silence, and joining songs without a
   gap.
 - **It goes on when the drive drops out.** The next three songs are kept in memory, and after that Oli waits for the drive.
-- **Statistics** of what you listen to and when, with a calendar of your days, a sleep timer that gets quiet slowly, a mini player that stays on top, and full screen.
+- **Statistics** of what you listen to and when, with a calendar of your days, a sleep timer that gets quiet slowly, a mini player that stays on top, and full screen, which is the same view without the browser.
 - **Ctrl+K** finds a song, an album or a person, and does nearly everything Oli can do, from "Stop after this song" to any setting.
-- **Point at things.** A song gets buttons for play and "Play next", and rests its details on a card. The progress bar shows the time there,
+- **Point at things.** A song gets buttons for play and "Play next", and rests its details on a card, and so does an album. The progress bar shows the time there,
   and the line that is sung if the lyrics have times.
 - **Right-click** works on songs, albums, names, filters, playlists and the player bar. A name can also be left out: everyone but one composer, for example.
   What the menu of a song holds is yours to choose.

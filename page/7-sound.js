@@ -45,7 +45,7 @@ HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('butto
   const row=el('div',null,box,'row'),pick=el('select',null,row);pick.setAttribute('aria-label','Preset');const save=el('button','Save as…',row,'btn save'),del=el('button','Delete',row,'btn del'),info=el('div','',box,'m s'),bands=el('div',null,box);bands.id='bands';
   const own=()=>HD.store.get('presets',[]),theirs={...PRESETS,...window.INFO?.presets};
   pick.onchange=()=>{const v=pick.value;if(v==='Custom')return;if(v==='Flat')HD.setEq({name:v,own:false,bands:Array(eq.bands.length).fill(0)});else if(v.startsWith('own:')){const p=own().find(p=>p.name===v.slice(4));HD.setEq({on:true,name:p.name,own:true,bands:p.bands})}else HD.setEq({on:true,name:v,own:false,bands:theirs[v]});paint()};
-  on.title='Compare with and without';on.onclick=()=>{HD.setEq({on:!eq.on});paint()};
+  on.hint='Compare with and without';on.onclick=()=>{HD.setEq({on:!eq.on});paint()};
   save.onclick=async()=>{const name=await askName('Name of this preset',eq.name==='Custom'||eq.name==='Flat'?'':eq.name);if(!name)return;HD.setEq({name,own:true});HD.store.change('presets',ps=>[...ps.filter(p=>p.name!==name),{name,bands:eq.bands}],[]);HD.say('Saved '+name+'.');paint()};
   del.onclick=()=>{const old=own(),name=eq.name;HD.setEq({name:'Custom',own:false});HD.store.change('presets',ps=>ps.filter(p=>p.name!==name),[]);HD.say('Deleted '+name+'.',()=>{HD.store.change('presets',ps=>[...ps,old.find(p=>p.name===name)],[]);paint()});paint()};
   const head=()=>{info.textContent=boost()?'Turned down '+boost().toFixed(1)+' dB, so the boost does not distort.':'\u00a0'};
@@ -53,7 +53,7 @@ HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('butto
     const names=Object.keys(theirs),mine=names.filter(n=>HEADPHONES.test(n)),rest=names.filter(n=>!mine.includes(n));pick.replaceChildren();
     for(const[label,list]of[['',['Flat','Custom']],['Saved by you',own().map(p=>p.name)],['Your headphones',mine],['More',rest]]){if(!list.length)continue;const p=label?el('optgroup',null,pick):pick;if(label)p.label=label;for(const n of list.sort(label?compare:()=>0))el('option',n,p).value=label==='Saved by you'?'own:'+n:n}
     pick.value=(eq.own?'own:':'')+eq.name;if(!pick.value)pick.value='Custom';del.hidden=!pick.value.startsWith('own:');head();bands.replaceChildren();box.classList.toggle('off',!eq.on);
-    FREQUENCIES[eq.bands.length].forEach((f,i)=>{const l=el('label',null,bands),v=el('span',eq.bands[i].toFixed(1),l,'num'),r=el('input',null,l);r.type='range';r.min=-LOUDEST;r.max=LOUDEST;r.step=.1;r.dataset.notch=.5;r.value=eq.bands[i];r.title='Double-click for 0';r.setAttribute('aria-label',f+' Hz');el('span',f>=1000?f/1000+'k':f,l,'m');
+    FREQUENCIES[eq.bands.length].forEach((f,i)=>{const l=el('label',null,bands),v=el('span',eq.bands[i].toFixed(1),l,'num'),r=el('input',null,l);r.type='range';r.min=-LOUDEST;r.max=LOUDEST;r.step=.1;r.dataset.notch=.5;r.value=eq.bands[i];r.hint='Double-click for 0';r.setAttribute('aria-label',f+' Hz');el('span',f>=1000?f/1000+'k':f,l,'m');
       r.oninput=()=>{const x=+r.value;v.textContent=x.toFixed(1);HD.setEq({name:'Custom',own:false,bands:eq.bands.with(i,x)});pick.value='Custom';del.hidden=true;head()};r.ondblclick=()=>{r.value=0;r.oninput()}})};
   watchers.push(k=>k==='presets'&&HD.refresh('eq'));return{paint}});
 HD.on('tools',()=>HD.refresh('eq','spectrum'));

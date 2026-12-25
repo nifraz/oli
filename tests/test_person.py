@@ -65,6 +65,13 @@ def test_one_year(page):
     assert not page.js("document.querySelector('#person').open") and page.js("HD.state.queue.map(s => s.t)") == ["Five", "Six"]
 
 
+def test_the_highest_year_has_its_label_over_it(page):
+    """The chart is made before the window opens."""
+    open_(page, "ilaiyaraaja")
+    page.wait("""(() => {const t = document.querySelector('#person .tip').getBoundingClientRect(), b = document.querySelector('#person .hour').getBoundingClientRect();
+        return t.width > 0 && Math.abs(t.x + t.width / 2 - b.x - b.width / 2) < 2})()""")
+
+
 def test_from_one_person_to_another(page):
     open_(page, "Ilaiyaraaja")
     assert page.js("document.querySelector('#person .prior').hidden")

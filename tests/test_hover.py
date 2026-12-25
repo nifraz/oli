@@ -1,5 +1,6 @@
 """What comes up under the pointer: buttons, the card of a song, tips and the time on the progress bar."""
 import json
+import re
 
 import pytest
 
@@ -137,9 +138,8 @@ def test_tip_with_the_key(page):
     over(page, "#bq")
     page.wait("!!document.querySelector('#tipname')")
     assert page.text("#tipname span") == ["Playing"] and page.text("#tipname kbd") == ["Q"]
-    assert page.js("document.querySelector('#bq').title") == ""  # so that the browser shows no second one
     over(page, "#tabs", x=.95)
-    assert page.js("[document.querySelector('#tipname') && 1, document.querySelector('#bq').title]") == [None, "Playing (Q)"]
+    assert page.js("document.querySelector('#tipname')") is None
 
 
 def test_tip_follows_a_changed_key(page):
@@ -186,3 +186,97 @@ def test_less_motion(page):
     assert page.js(f"getComputedStyle(document.querySelector('{ROW}')).transitionDuration") == "0s"
     page.send("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}])
     assert page.js(f"getComputedStyle(document.querySelector('{ROW}')).transitionDuration").startswith("0.12s")
+
+
+CUT = f"[...document.querySelectorAll('{ROW} [data-c=t]')]"
+
+
+def test_nothing_is_left_to_the_browser(page):
+    """No title anywhere: the browser's own hover comes late and looks different."""
+    from build_player import page_text
+    text = page_text()
+    assert " title=" not in text and set(re.findall(r"([\w.]+)\.title ?=(?!=)", text)) <= {"document", "doc"}
+    none = "document.querySelectorAll('[title]').length"
+    page.js(f"HD.play({ALAI}.s, 0); HD.audio.pause()")
+    for tab in ("Home", "Library", "Albums", "Now playing", "Sound"):
+        page.tab(tab)
+        assert page.js(none) == 0, tab
+    for panel in ("stats", "meters", "lists"):
+        page.js(f"HD.ui.show('{panel}')")
+        assert page.js(none) == 0, panel
+    page.js("HD.settings('look')")
+    page.tap("#bs")
+    page.js(f"HD.openPerson('deva')")
+    assert page.js(none) == 0 and page.errors == []
+
+
+def test_a_cut_name_goes_on_in_place(page):
+    page.js(f"HD.songs.find(s => s.t === 'Meenamma').t = 'Meenamma {'and so on ' * 30}'; HD.refresh('songs')")
+    page.wait(f"{CUT}.some(e => e.scrollWidth > e.clientWidth)")
+    i = page.js(f"{CUT}.findIndex(e => e.scrollWidth > e.clientWidth)")
+    over(page, f"{ROW} [data-c=t]", i, x=.2)
+    page.wait("!!document.querySelector('#tipname')")
+    assert page.text("#tipname span")[0].startswith("Meenamma and so on")
+    page.js("Promise.all(document.querySelector('#tipname').getAnimations().map(a => a.finished)).then(() => 1)")
+    left, top = page.js(f"""(() => {{const a = document.querySelector('#tipname span').getBoundingClientRect(), c = {CUT}[{i}], r = c.getBoundingClientRect(), t = document.createRange();
+        t.selectNodeContents(c); const b = t.getBoundingClientRect(); return [a.left - b.left, a.top - b.top]}})()""")
+    assert abs(left) < 1.5 and abs(top) < 2.5
+    over(page, f"{ROW} [data-c=t]", 0 if i else 1, x=.2)  # this one can be read
+    page.js("new Promise(r => setTimeout(r, 600))")
+    assert page.js("document.querySelector('#tipname')") is None
+
+
+def test_a_name_in_a_cut_line_shows_the_line(page):
+    page.js(f"HD.songs.find(s => s.t === 'Meenamma').a = Array.from({{length: 9}}, (_, i) => 'Singer number ' + i); HD.play({AASAI}.s, 1); HD.audio.pause()")
+    page.wait("document.querySelectorAll('#now .nm').length > 8")
+    over(page, "#now .one .nm")
+    page.wait("document.querySelector('#tipname span')?.textContent.endsWith('Singer number 8')")
+    page.js("HD.about(HD.songs.find(s => s.t === 'Meenamma'))")
+    over(page, "#det .part .nm")
+    page.wait("document.querySelector('#tipname')?.textContent === 'Singers'")
+
+
+def test_what_a_click_does_comes_later(page):
+    over(page, ".pane[data-k=songs] .hd button", 1)
+    page.js("new Promise(r => setTimeout(r, 450))")
+    assert page.js("document.querySelector('#tipname')") is None
+    page.wait("document.querySelector('#tipname')?.textContent === 'Click to sort, drag to move, right-click for more'")
+    over(page, ".pane[data-k=songs] header .more")  # a button in the title of a panel does not tell how to move the panel
+    page.js("new Promise(r => setTimeout(r, 1200))")
+    assert page.text("#tipname") == ["Songs panel: move or hide"]
+
+
+def test_a_click_ends_it(page):
+    over(page, "#shuf")
+    page.wait("!!document.querySelector('#tipname')")
+    page.tap("#shuf")
+    page._mouse("mouseMoved", *page.at("#shuf", 0, .3, .3))
+    page.js("new Promise(r => setTimeout(r, 500))")
+    assert page.js("document.querySelector('#tipname')") is None
+
+
+def test_card_of_an_album(page):
+    page.tab("Albums")
+    page.js("HD.setPick('al', null)")
+    i = page.js("[...document.querySelectorAll('.al')].findIndex(b => b.album.t === 'Alai Payuthey')")
+    over(page, ".al .cov", i, y=.2)
+    page.wait("!!document.querySelector('#card')")
+    assert page.text("#card b") == ["Alai Payuthey"] and "3 songs" in page.text("#card .t")[0] and page.text("#card li") == ["Snehithane", "Pachai Nirame", "Endrendrum Punnagai"]
+    page.wait("document.querySelector('#card p')?.textContent === 'Click for its songs, double-click to play'")
+    over(page, ".over_ .play")
+    assert page.js("document.querySelector('#card')") is None
+    page.wait("document.querySelector('#tipname')?.textContent === 'Play'")
+    assert page.errors == []
+
+
+def test_with_the_tab_key(page):
+    def tab():
+        for kind in ("keyDown", "keyUp"):
+            page.send("Input.dispatchKeyEvent", type=kind, key="Tab", code="Tab", windowsVirtualKeyCode=9)
+    page.js("document.querySelector('#shuf').focus()")
+    page.js("new Promise(r => setTimeout(r, 500))")
+    assert page.js("document.querySelector('#tipname')") is None  # not when the page moves the focus itself
+    tab()
+    page.wait("document.querySelector('#tipname span')?.textContent === 'Previous'")
+    page.press("Escape")
+    assert page.js("document.querySelector('#tipname')") is None

@@ -79,14 +79,17 @@ HD.mini=async()=>{const api=window.documentPictureInPicture;if(!api)return HD.sa
     paint(){body.replaceChildren();if(cur)HD.cover(cur.al,96,body);const d=el('div',null,body,'t');el('b',cur?.t||'Nothing is playing',d,'cut');el('span',cur?list(cur.a):'',d,'m cut');
       const r=el('div',null,d,'row'),b=(n,label,c,f)=>{put(el('button',null,r,'ic '+c),n,label).onclick=f};b('prev','Previous','prev',()=>HD.step(-1));b(sounding()?'pause':'play',sounding()?'Pause':'Play','pp',()=>HD.toggle());b('next','Next','next',()=>HD.step(1));if(cur?.al)heart(cur,r);left=el('span','',r,'time');
       line=el('input',null,d);line.type='range';line.min=0;line.max=1000;line.setAttribute('aria-label','Position');line.oninput=()=>{line.held=true;fill(line)};line.onchange=()=>{const a=A[live];line.held=false;if(cur&&a.duration)a.currentTime=line.value/1000*a.duration};notches(line,n=>jump(n*5));this.time()}};
-  mini.look();mini.paint();win.addEventListener('keydown',onKey);win.addEventListener('pagehide',()=>{mini=null;$('mini').setAttribute('aria-pressed',false)});$('mini').setAttribute('aria-pressed',true)};
+  mini.look();mini.paint();hovers(doc);win.addEventListener('keydown',onKey);win.addEventListener('pagehide',()=>{mini=null;$('mini').setAttribute('aria-pressed',false)});$('mini').setAttribute('aria-pressed',true)};
 for(const k of['song','state'])HD.on(k,()=>mini?.paint());watchers.push(k=>k==='fav'&&mini?.paint());
 put($('mini'),'mini','Mini player').onclick=()=>HD.mini();$('mini').hidden=!window.documentPictureInPicture;
 
-/* ---- full screen ---- shows Now playing, and the layout from before when it is left */
-HD.full=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>HD.say('The browser did not allow full screen.'));
-document.addEventListener('fullscreenchange',()=>{const on=document.fullscreenElement===document.documentElement,name='Now playing';if(!LIB)return;P.spectrum.root?.classList.remove('idle');(document.fullscreenElement||document.body).append(message);$('looks')?.remove();if(!on&&!guest)return;guest=on?UI.layouts.find(l=>l.name===name)||standard().find(l=>l.name===name):null;$('full').setAttribute('aria-pressed',on);tabs();layout(false)});
-put($('full'),'full','Full screen').onclick=()=>HD.full();
+/* ---- full screen ---- the same view without the browser around it. Nothing is laid out anew, so what is changed there stays, and the lists stay where they are */
+const root_=document.documentElement,wholeScreen=matchMedia('(display-mode:fullscreen)');
+HD.full=()=>document.fullscreenElement?document.exitFullscreen():wholeScreen.matches?HD.say('Press F11 to leave full screen.'):root_.requestFullscreen().catch(()=>HD.say('The browser did not allow full screen.'));
+/* F11 gives the same view, so the button is lit then too */
+const paintFull=()=>{const f=document.fullscreenElement,on=f===root_||!f&&wholeScreen.matches;put($('full'),'full',on?'Leave full screen':'Full screen').setAttribute('aria-pressed',on)};
+document.addEventListener('fullscreenchange',()=>{P.spectrum?.root?.classList.remove('idle');(document.fullscreenElement||document.body).append(message);$('looks')?.remove();paintFull()});
+wholeScreen.onchange=paintFull;paintFull();$('full').onclick=()=>HD.full();
 
 /* ---- statistics ---- "log" holds [when it started, song, seconds heard] for each song that counted as played. The last one grows while it plays */
 const LOGSIZE=20000;let entry=null;
@@ -106,7 +109,7 @@ HD.panel('stats','Statistics',(body,tools)=>{const span=el('select',null,tools,'
     const tiles=el('dl',null,box,'tiles');for(const[t,v]of[['Listened',long(st.seconds)],['Songs played',count(st.plays)],['Different songs',count(st.songs)]]){const d=el('div',null,tiles);el('dt',t,d,'m');el('dd',v,d)}
     if(st.seconds)columns(box,'Time of day',st.hours,{name:hours,said:s=>s<60?many(Math.round(s),'second'):long(s),head:['Hour','Listened'],ends:DAYTIME});
     const lists=el('div',null,box,'tops');for(const[k,t]of[['s','Songs'],['al','Albums'],['a','Singers'],['c','Composers']]){const l=st.top[k];if(!l.length)continue;const d=el('section',null,lists,'top');el('h3',t,d);const ol=el('ol',null,d);
-      l.forEach((x,i)=>{const li=el('li',null,ol),b=el('button',x.name,li,'cut');b.title=k==='s'?'Play from here':'Show the songs';b.onclick=()=>k==='s'?HD.play(l.map(x=>HD.byId.get(x.key)),i):k==='al'?HD.only('al',x.key):HD.setOnly(k,x.key);el('span',many(x.n,'time'),li,'m num')})}
+      l.forEach((x,i)=>{const li=el('li',null,ol),b=el('button',x.name,li,'cut');b.hint=k==='s'?'Play from here':'Show the songs';b.onclick=()=>k==='s'?HD.play(l.map(x=>HD.byId.get(x.key)),i):k==='al'?HD.only('al',x.key):HD.setOnly(k,x.key);el('span',many(x.n,'time'),li,'m num')})}
     const counted=Object.values(plays).reduce((n,p)=>n+p[0],0);if(every&&counted>log.length)el('p',log.length?'Times and hours are recorded since '+fullDay(log[0][0])+'. Earlier plays count only in these lists.':'Times and hours are recorded from the next song on. Earlier plays count only in these lists.',box,'m');diary(box,redo)};
   span.onchange=()=>{setSetting('span',span.value);paint()};watchers.push(k=>(k==='log'||k==='plays')&&HD.refresh('stats'));return{paint}});
 /* a column for each value. Only the highest one shows its value until the pointer is on another; the table has them all */
@@ -114,7 +117,8 @@ const hour=n=>new Date(2020,0,1,n).toLocaleTimeString([],{hour:'numeric'}),hours
 function columns(par,title,values,{name,said,head,ends,share=1,pick,on=null}){const most=Math.max(...values),at=values.indexOf(most),f=el('figure',null,par,'hours');
   el('figcaption',title,f);const plot=el('div',null,f,'plot'),tip=el('div','',f,'tip');plot.style.gridTemplateColumns='repeat('+values.length+',1fr)';plot.setAttribute('role','img');plot.setAttribute('aria-label',title+'. The most: '+name(at)+', '+said(most)+'. The table has the rest.');
   values.forEach((s,n)=>{const c=el(pick?'button':'div',null,plot,'hour'),b=el('i',null,c);if(pick){c.dataset.n='y'+n;c.disabled=!s;c.setAttribute('aria-label',name(n)+': '+said(s));c.setAttribute('aria-pressed',n===on);c.onclick=()=>pick(n);c.onfocus=()=>point(n)}b.style.height=s?'max(2px,'+s/most*100+'%)':0;c.onpointerenter=()=>point(n);c.onpointerleave=()=>point(on??at)});if(pick){plot.removeAttribute('role');plot.classList.add('picks_')}
-  const point=n=>{tip.textContent=name(n)+': '+said(values[n]);const p=f.getBoundingClientRect(),q=plot.children[n].getBoundingClientRect(),x=q.left+q.width/2-p.left;tip.style.left=Math.max(0,Math.min(p.width-tip.offsetWidth,x-tip.offsetWidth/2))+'px'};point(on??at);
+  /* a chart can be made before its window is open, and only then has a width */
+  let last=on??at;const point=n=>{last=n;tip.textContent=name(n)+': '+said(values[n]);const p=f.getBoundingClientRect(),q=plot.children[n].getBoundingClientRect(),x=q.left+q.width/2-p.left;tip.style.left=Math.max(0,Math.min(p.width-tip.offsetWidth,x-tip.offsetWidth/2))+'px'};point(last);new ResizeObserver(()=>point(last)).observe(plot);
   const under=el('div',null,f,'m ends');under.style.gridTemplateColumns=share>1||pick?'repeat('+values.length+',1fr)':'repeat('+ends.length+',1fr)';ends.forEach((t,i)=>{const e=el('span',t,under);if(pick)e.style.gridColumn=i*share+1+'/span '+Math.min(share,values.length-i*share)});
   const d=el('details',null,f);el('summary','As a table',d,'m');const t=el('table',null,d),row=(tag,...x)=>{const r=el('tr',null,t);for(const v of x)el(tag,v,r)};row('th',...head);values.forEach((s,n)=>s&&row('td',name(n),said(s)))}
 const DAYTIME=[0,6,12,18].map(hour);

@@ -140,9 +140,9 @@ def test_pause_while_a_song_opens(page):
     page.connect()
     page.js(SLOW)
     page.js("HD.play(HD.songs, 0)")
-    assert page.js("document.querySelector('#pp').title") == "Pause"
+    assert page.js("document.querySelector('#pp').tip") == "Pause"
     page.js("HD.toggle(); new Promise(r => setTimeout(r, 500))")
-    assert page.js("HD.audio.paused") is True and page.js("document.querySelector('#pp').title") == "Play"
+    assert page.js("HD.audio.paused") is True and page.js("document.querySelector('#pp').tip") == "Play"
     page.js("HD.toggle()")
     ticking(page)
 

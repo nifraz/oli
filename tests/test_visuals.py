@@ -103,6 +103,7 @@ def test_stops_when_not_needed(page):
 
 def test_turns_and_choice(page):
     play(page, 2)
+    page.wait(f"!!document.querySelector({json.dumps(CHOICE + ' option')})")
     assert page.text(CHOICE + " option") == ["All by turns", *KINDS]
     page.wait("HD.visuals.stats().frames>5", 40)
     first = page.js("HD.visuals.stats().name")

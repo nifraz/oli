@@ -126,7 +126,7 @@ def test_nothing_sticks_out(page, width, height):
 def test_details_button(page):
     page.size(1619, 928)
     on = "[HD.ui.shown('details'), document.querySelector('#bd').getAttribute('aria-pressed')]"
-    assert page.js(on) == [True, "true"] and page.js("document.querySelector('#bd').title") == "Details (I)"
+    assert page.js(on) == [True, "true"] and page.js("document.querySelector('#bd').tip") == "Details (I)"
     page.click("#bd")
     assert page.js(on) == [False, "false"]
     page.key("i")

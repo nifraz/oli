@@ -89,7 +89,7 @@ def test_the_dot_says_that_the_equaliser_works(page):
     page.js("HD.setEq({on: true, name: 'Warm'})")
     assert page.js(dot) is False  # without the sound tools it changes nothing
     page.connect()
-    assert page.js(dot) and page.js("document.querySelector('#be').title") == "Equaliser (E): on, Warm"
+    assert page.js(dot) and page.js("document.querySelector('#be').tip") == "Equaliser (E): on, Warm"
     page.js("HD.setEq({on: false})")
     assert page.js(dot) is False
 
@@ -114,7 +114,7 @@ def test_buttons_have_one_size(page):
 
 def test_actions_are_icons_with_a_name(page):
     page.js("HD.ui.show('lists'); HD.play(HD.songs, 0)")
-    got = look(page, "seen('.pane>header button, #bar button:not(.nm):not(.st button)').map(e => [e.className, !!e.querySelector('svg path, svg circle'), e.textContent.trim(), e.getAttribute('aria-label') || '', e.title])")
+    got = look(page, "seen('.pane>header button, #bar button:not(.nm):not(.st button)').map(e => [e.className, !!e.querySelector('svg path, svg circle'), e.textContent.trim(), e.getAttribute('aria-label') || '', e.tip])")
     assert {"addfilter", "columns", "endless", "clear", "rules", "new", "more"} <= {c for x in got for c in x[0].split()}
     for name, icon, text, label, title in got:
         assert icon and text in ("", "1") and len(label) > 3 and title, name
@@ -122,7 +122,7 @@ def test_actions_are_icons_with_a_name(page):
 
 def test_icons_are_one_set(page):
     page.js("HD.play(HD.songs, 0)")
-    got = page.js("[...document.querySelectorAll('button svg')].filter(s => s.getClientRects().length).map(s => [s.closest('button').title, getComputedStyle(s).fill, getComputedStyle(s).strokeLinecap, s.querySelector('path')?.getBBox().width > 1])")
+    got = page.js("[...document.querySelectorAll('button svg')].filter(s => s.getClientRects().length).map(s => [s.closest('button').tip, getComputedStyle(s).fill, getComputedStyle(s).strokeLinecap, s.querySelector('path')?.getBBox().width > 1])")
     assert len(got) > 20
     for title, fill, cap, drawn in got:
         assert fill == "none" and cap == "round" and drawn, title

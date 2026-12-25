@@ -545,13 +545,3 @@ def test_a_new_search_still_starts_at_the_top(long_lists):
     page.tab("Now playing")
     page.js("HD.setWords('song 1')")
     assert page.js("document.querySelector('.pane[data-k=songs] .vs').scrollTop") == 0
-
-
-def test_full_screen_does_not_offer_to_change_another_layout(page):
-    page.js("document.querySelector('#panels').click()")
-    assert "Delete this layout" in page.text("#menu button")
-    page.key("Escape")
-    page.tap("#full")
-    page.wait("HD.ui.shown('lyrics')")
-    page.js("document.querySelector('#panels').click()")
-    assert not {"Rename this layout…", "Reset this layout", "Delete this layout"} & set(page.text("#menu button"))

@@ -133,7 +133,7 @@ def test_sleep_menu(page):
     page.click("#sleep")
     assert page.text("#menu button") == ["✓Off", "15 minutes", "30 minutes", "60 minutes", "After this song", "After this album", "After 3 songs"]
     page.js("document.querySelectorAll('#menu button')[2].click()")
-    assert page.js("said.at(-1)") == "The music stops in 30 minutes." and "30 min" in page.js("document.querySelector('#sleep').title")
+    assert page.js("said.at(-1)") == "The music stops in 30 minutes." and "30 min" in page.js("document.querySelector('#sleep').tip")
 
 
 def test_mini(page):
@@ -143,6 +143,8 @@ def test_mini(page):
     page.wait("!!documentPictureInPicture.window?.document.querySelector('b')")
     page.js("window.w=documentPictureInPicture.window.document;1")
     assert page.js("w.querySelector('b').textContent") == "Pulveli" and page.js("w.querySelectorAll('.cov,.hrt,.prev,.pp,.next,input[type=range]').length") == 6
+    page.js("w.querySelector('.next').dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}))")
+    page.wait("w.querySelector('#tipname span')?.textContent==='Next'")  # in its own window, and in Oli's look
     page.js("w.querySelector('.hrt').click()")
     assert page.js("HD.store.get('fav').length") == 1 and page.js("w.querySelector('.hrt').getAttribute('aria-pressed')") == "true"
     page.js("w.querySelector('.next').click()")
@@ -168,27 +170,44 @@ def layout(page):
     return page.js("[[...document.querySelectorAll('#tabs [aria-selected=true]')].map(b=>b.textContent)[0]??null,HD.ui.grid().flat()]")
 
 
-@pytest.mark.parametrize("deleted", [False, True])
-def test_full_screen(page, deleted):
-    if deleted:
-        page.js("HD.ui.remove([...document.querySelectorAll('#tabs .tab')].findIndex(b => b.textContent === 'Now playing'))")
-    was, stored = layout(page), page.js("HD.exportData().ui?.layouts.length")
+def test_full_screen_is_the_same_view(page):
+    page.tab("Albums")
+    was = layout(page)
+    page.js("window.kept = document.querySelector('.pane[data-k=songs]')")
     page.tap("#full")
     page.wait("!!document.fullscreenElement")
-    page.wait("HD.ui.shown('lyrics')&&!HD.ui.shown('filter')")
-    assert layout(page) == [None if deleted else "Now playing", ["details", "lyrics", "spectrum", "queue"]]
-    page.js("document.exitFullscreen()")
-    page.wait("HD.ui.shown('filter')")
-    assert layout(page) == was and page.js("HD.exportData().ui?.layouts.length") == stored
-
-
-def test_another_layout_in_full_screen_stays(page):
+    assert layout(page) == was and page.js("kept.isConnected") is True  # not even drawn again
+    page.wait("document.querySelector('#full').getAttribute('aria-pressed') === 'true'")
+    assert page.js("document.querySelector('#full').tip") == "Leave full screen"
     page.tap("#full")
-    page.wait("HD.ui.shown('lyrics')")
+    page.wait("!document.fullscreenElement && document.querySelector('#full').getAttribute('aria-pressed') === 'false'")
+    assert layout(page) == was and page.js("kept.isConnected") is True and page.errors == []
+
+
+def test_what_is_changed_in_full_screen_stays(page):
+    page.tap("#full")
+    page.wait("!!document.fullscreenElement")
     page.tab("Albums")
+    page.js("HD.ui.hide('details');HD.setPick('c', 'deva')")
+    changed = layout(page)
     page.js("document.exitFullscreen()")
     page.wait("!document.fullscreenElement")
-    assert layout(page)[0] == "Albums"
+    assert changed[0] == "Albums" and "details" not in changed[1] and layout(page) == changed
+    page.wait("HD.exportData().ui?.cur === 2")
+    page.reload()
+    assert layout(page) == changed
+
+
+def test_the_button_knows_the_full_screen_of_the_browser(page):
+    """F11 does not tell the page, but its size does."""
+    window = page.send("Browser.getWindowForTarget")["windowId"]
+    page.send("Browser.setWindowBounds", windowId=window, bounds={"windowState": "fullscreen"})
+    page.wait("matchMedia('(display-mode:fullscreen)').matches")
+    page.wait("document.querySelector('#full').getAttribute('aria-pressed') === 'true'")
+    page.tap("#full")
+    assert page.js("said.at(-1)") == "Press F11 to leave full screen."
+    page.send("Browser.setWindowBounds", windowId=window, bounds={"windowState": "normal"})
+    page.wait("document.querySelector('#full').getAttribute('aria-pressed') === 'false'")
 
 
 def keys(page):

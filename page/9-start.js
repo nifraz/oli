@@ -1,6 +1,6 @@
 /* ---- player bar ---- */
 function showNow(){const n=$('now'),r=$('marks');n.replaceChildren();r.replaceChildren();document.title=cur?cur.t+' – Oli':'Oli';if(!cur){const c=el('div',null,n,'cov');c.style.width=c.style.height='70px';c.append(ic('note'));el('span','Pick a song to start.',n,'m');paintState();paintTime();return}
-  HD.cover(cur.al,70,n);const d=el('div',null,n);el('b',cur.t,d,'cut').title=cur.t;people(cur.a,'a',d,'m s cut').title=list(cur.a);if(cur.al){const song=cur;const from=el('div',null,d,'m s cut');el('button',cur.al.t,from,'nm').onclick=()=>HD.only('al',song.al.p);if(cur.al.y)from.append(' · '+cur.al.y.slice(0,4));if(cur.c.length){const by=people(cur.c,'c',d,'m s cut by_');by.prepend('Music: ');by.title=list(cur.c)}stars(cur,r);heart(cur,r)}paintState();paintTime()}
+  HD.cover(cur.al,70,n);const d=el('div',null,n);el('b',cur.t,d,'cut');people(cur.a,'a',d,'m s cut');if(cur.al){const song=cur;const from=el('div',null,d,'m s cut');el('button',cur.al.t,from,'nm').onclick=()=>HD.only('al',song.al.p);if(cur.al.y)from.append(' · '+cur.al.y.slice(0,4));if(cur.c.length){const by=people(cur.c,'c',d,'m s cut by_');by.prepend('Music: ');}stars(cur,r);heart(cur,r)}paintState();paintTime()}
 HD.on('song',()=>look());
 /* two tabs of Oli should not sound together: the one that starts tells the others, and they pause */
 const ME=Math.random();let told=false;const tellTabs=()=>{const on=sounding();if(on&&!told)try{localStorage.setItem('hdplayer:playing',JSON.stringify([ME,Date.now()]))}catch(e){}told=on};
@@ -10,7 +10,7 @@ function paintTime(){const a=A[live],d=a.duration||cur?.d||0;$('t1').textContent
 $('seek').oninput=()=>{dragging=true;$('t0').textContent=fmt($('seek').value/1000*(A[live].duration||0));fill($('seek'));paintWave()};$('seek').onchange=()=>{dragging=false;const a=A[live];if(cur&&a.duration)a.currentTime=$('seek').value/1000*a.duration};
 for(const t of['pointerup','pointercancel','blur'])$('seek').addEventListener(t,()=>setTimeout(()=>dragging=false));
 put($('prev'),'prev','Previous (P)').onclick=()=>HD.step(-1);put($('next'),'next','Next (N)').onclick=()=>HD.step(1);$('pp').onclick=()=>HD.toggle();
-$('shuf').onclick=()=>{HD.setShuffle({'':'songs',songs:'albums',albums:''}[shuffle]);HD.say($('shuf').title)};$('rep').onclick=()=>{HD.setRepeat({'':'all',all:'one',one:''}[repeat]);HD.say($('rep').title)};
+$('shuf').onclick=()=>{HD.setShuffle({'':'songs',songs:'albums',albums:''}[shuffle]);HD.say($('shuf').tip)};$('rep').onclick=()=>{HD.setRepeat({'':'all',all:'one',one:''}[repeat]);HD.say($('rep').tip)};
 $('vol').value=volume_;fill($('vol'));$('vol').oninput=()=>{volume_=+$('vol').value;fill($('vol'));muted=false;paintMute();volume()};$('vol').onchange=()=>setSetting('volume',volume_);
 $('level').value=level;$('level').onchange=()=>{level=$('level').value;setSetting('level',level);volume()};
 const fadeText=()=>$('fadetext').textContent=fadeFor?many(fadeFor,'second'):'off';$('fade').value=fadeFor;fill($('fade'));fadeText();$('fade').oninput=()=>{fadeFor=+$('fade').value;fadeText();setSetting('fade',fadeFor)};
@@ -21,7 +21,7 @@ const media=navigator.mediaSession;if(media){HD.on('song',s=>{const art=s.al?.c&
 
 for(const[i,k]of[['be','eq'],['bf','spectrum'],['bl','lyrics'],['bd','details'],['bq','queue']]){const f=()=>$(i).setAttribute('aria-pressed',HD.ui.shown(k));$(i).onclick=()=>HD.ui.toggle(k);HD.on('layout',f)}
 /* a dot on the button while the equaliser changes the sound */
-const paintEq=()=>{const on=eq.on&&snd.on;$('be').classList.toggle('dot',on);$('be').title='Equaliser (E)'+(on?': on, '+eq.name:'')};for(const k of['eq','tools'])HD.on(k,paintEq);paintEq();
+const paintEq=()=>{const on=eq.on&&snd.on;$('be').classList.toggle('dot',on);$('be').tip='Equaliser (E)'+(on?': on, '+eq.name:'')};for(const k of['eq','tools'])HD.on(k,paintEq);paintEq();
 
 /* ---- keys ---- */
 /* after a mouse click the keys belong to the player again, not to the button or slider that was clicked */
@@ -56,7 +56,7 @@ HD.on('played',s=>HD.store.change('plays',p=>({...p,[s.i]:[(p[s.i]?.[0]||0)+1,Ma
 /* ---- help and about ---- */
 function info(i){for(const d of document.querySelectorAll('.sheet'))d.close();$('set').hidden=true;
   if(i==='about'){const day=LIB&&new Date(LIB.built),b=[...$('about').querySelectorAll('.figures b')];[LIB&&HD.songs.length,LIB&&HD.albums.length,LIB&&Math.round(sum(HD.songs)/3600)].forEach((n,i)=>b[i].textContent=LIB?n.toLocaleString('en'):'–');
-    b[3].textContent=LIB?day.toLocaleDateString([],{dateStyle:'medium'}):'–';b[3].title=LIB?day.toLocaleString([],{dateStyle:'full',timeStyle:'short'}):''}
+    b[3].textContent=LIB?day.toLocaleDateString([],{dateStyle:'medium'}):'–';b[3].tip=LIB?day.toLocaleString([],{dateStyle:'full',timeStyle:'short'}):''}
   $(i).showModal();$(i).scrollTop=0}
 for(const d of document.querySelectorAll('.sheet')){put(d.querySelector('.shut'),'x','Close').onclick=()=>d.close();if(d.id!=='rule')d.onclick=e=>{if(e.target===d)d.close()}}
 put($('person').querySelector('.prior'),'left','Back');put($('bh'),'help','Help (?)').onclick=()=>info('help');$('app').onclick=()=>info('about');$('help').querySelector('.toabout').onclick=()=>info('about');$('about').querySelector('.tohelp').onclick=()=>info('help');$('about').querySelector('.tokeys').onclick=()=>info('keys');
@@ -89,7 +89,7 @@ function look(){const n=setting('acc',0),own=n===OWN,a=n&&!own&&ACCENTS[n]||ACCE
 /* the cover behind everything. It is blurred while it is small and then enlarged, which costs the graphics chip next to nothing */
 let lightOf=null;const lightSize=()=>$('light').style.setProperty('--k',Math.max(innerWidth,innerHeight)/120);addEventListener('resize',lightSize);lightSize();
 function paintLight(){const al=setting('light','soft')==='whole'?cur?.al||null:null,box=$('light');if(al===lightOf)return;lightOf=al;const old=[...box.children];if(al)HD.cover(al,160,box);setTimeout(()=>old.forEach(e=>e.remove()),al?600:0)}
-ACCENTS.forEach(([name,light,dark],i)=>{const b=el('button',null,$('accents'));if(light)b.style.backgroundColor='light-dark('+light+','+dark+')';else b.className=i?'own':'any';b.title=name;b.setAttribute('aria-label',name);b.onclick=()=>{setSetting('acc',i);look()}});
+ACCENTS.forEach(([name,light,dark],i)=>{const b=el('button',null,$('accents'));if(light)b.style.backgroundColor='light-dark('+light+','+dark+')';else b.className=i?'own':'any';b.tip=name;b.setAttribute('aria-label',name);b.onclick=()=>{setSetting('acc',i);look()}});
 const pickLook=(id,key,start,all)=>options(id,all,()=>setting(key,start),v=>{setSetting(key,v===start?undefined:v);look()});
 pickLook('black','black',false,[[false,'Dark'],[true,'Black']]);pickLook('lights','light','soft',[['off','Off'],['soft','Soft'],['whole','Whole page']]);pickLook('corners','corner','round',[['square','Square'],['round','Round'],['rounder','Very round']]);
 options('density',[['compact','Compact'],['normal','Normal'],['roomy','Roomy']],()=>Object.keys(DENSITY).find(k=>DENSITY[k][0]===rowH()&&DENSITY[k][1]===setting('fs',13)),v=>{const[row,fs]=DENSITY[v];HD.store.change('settings',s=>({...s,row,fs}),{});look();HD.refresh()});look();

@@ -134,7 +134,7 @@ def test_drive_gone(own_library, open_page):
     page.js("HD.play(HD.songs, 0)")
     page.wait("said.at(-1) === 'Three songs in a row would not play. Is the drive connected?'")
     page.js("new Promise(r => setTimeout(r, 1500))")
-    assert len(page.js("said")) == 3 and len(state(page)["titles"]) == 8 and page.js("document.querySelector('#pp').title") == "Play"
+    assert len(page.js("said")) == 3 and len(state(page)["titles"]) == 8 and page.js("document.querySelector('#pp').tip") == "Play"
     (own_library.parent / "Unplugged").rename(own_library.parent / "Tamil")
     page.click("#pp")
     page.wait("!HD.audio.paused && HD.audio.currentTime > 0")

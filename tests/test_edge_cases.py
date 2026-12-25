@@ -85,7 +85,7 @@ def test_only_removed_songs_left(own_library, open_page):
     build(own_library.parent, accept_removals=True, **quiet)
     page.reload()
     page.click("#pp")
-    assert page.js("document.querySelector('#pp').title") == "Play" and page.errors == []
+    assert page.js("document.querySelector('#pp').tip") == "Play" and page.errors == []
 
 
 def test_shuffled_albums_start_at_the_first_song_each_round(page):
@@ -111,7 +111,7 @@ def test_pausing_while_a_broken_song_is_skipped(own_library, open_page):
     page.wait("!document.querySelector('#msg').hidden")
     page.click("#pp")
     page.js("new Promise(r => setTimeout(r, 1200))")
-    assert page.js(NOW) == "Meenamma" and page.js("document.querySelector('#pp').title") == "Play"
+    assert page.js(NOW) == "Meenamma" and page.js("document.querySelector('#pp').tip") == "Play"
 
 
 def test_seek_bar_let_go_where_it_started(page):

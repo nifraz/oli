@@ -143,7 +143,7 @@ def test_search_in_the_folder_list_finds_closed_folders(many):
 
 def test_order_of_a_list(many):
     assert rows(many)[0] == ("Composer 7", "8")
-    assert many.js("[...document.querySelectorAll('.sec .order')].map(b => b.title)") == ["Most songs first. Click for: A to Z", "Newest first. Click for: Most songs first"]
+    assert many.js("[...document.querySelectorAll('.sec .order')].map(b => b.tip)") == ["Most songs first. Click for: A to Z", "Newest first. Click for: Most songs first"]
     many.click(".sec .order")
     assert [r[0] for r in rows(many)][:3] == ["Composer 1", "Composer 2", "Composer 3"]
     assert [r[0] for r in rows(many, 1)] == ["2000s", "1990s", "1980s"]

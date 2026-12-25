@@ -35,7 +35,7 @@ def test_key_and_note(page):
 
 def test_ticks_on_the_bar(page):
     page.js("HD.mark(HD.songs[0],150,'late');HD.mark(HD.songs[0],50,'early');HD.mark(HD.songs[1],10);1")
-    assert page.js("[...document.querySelectorAll('#ticks button')].map(b=>[b.title,parseFloat(b.style.left)])") == [["0:50 early", 25], ["2:30 late", 75]]
+    assert page.js("[...document.querySelectorAll('#ticks button')].map(b=>[b.tip,parseFloat(b.style.left)])") == [["0:50 early", 25], ["2:30 late", 75]]
     page.click("#ticks button", 1)
     assert page.js("HD.audio.currentTime") == 150
     page.js("HD.step(1);1")
