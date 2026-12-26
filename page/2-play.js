@@ -102,4 +102,4 @@ addEventListener('pagehide',()=>{if(saveTimer)saveQueue();savePlace()});
 const takeQueue=q=>{queue=q.ids.map((i,n)=>({s:HD.byId.get(i)||{i,t:q.names?.[n]||'Song no longer in the library',a:[],gone:true}}));base=[];queue.forEach((e,n)=>base[q.base?.[n]??n]=e);base=base.filter(Boolean);
   if(q.why)queue.forEach((e,n)=>q.why[n]&&Object.assign(e,because({why:q.why[n]},queue[n-1]?.s)));if(DJS[q.dj?.[0]]){callIn(q.dj[0],q.dj[1]||{});dj.start=q.dj[2]}};
 let ready=false;function resume(){const q=HD.store.get('queue'),place=HD.store.get('place');setMode(q?.shuffle||'');HD.setRepeat(q?.repeat||'');ready=true;if(!q?.ids?.length)return;takeQueue(q);queueName=q.name||'';
-  if(place&&queue[place.pos]){load(place.pos,false,place.t);$('seek').value=0}else load(0,false)}
+  if(place&&queue[place.pos])load(place.pos,false,place.t);else load(0,false)}

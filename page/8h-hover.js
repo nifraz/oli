@@ -78,7 +78,9 @@ for(const k of['state','song'])HD.on(k,()=>{if(hot?.isConnected)dress(hot)});
 {const line=$('line'),seek=$('seek'),ghost=el('span',null,line);ghost.id='ghost';ghost.hidden=true;let linesFor=null,lines_=[],wait;
   const timeAt=x=>{const r=seek.getBoundingClientRect(),half=line.classList.contains('on')?1.5:6,d=A[live].duration||cur?.d||0;return Math.max(0,Math.min(1,(x-r.left-half)/(r.width-2*half)))*d};
   const off=()=>{clearTimeout(wait);wait=null;ghost.hidden=true;$('seektip')?.remove()};let lastX=0;
-  const show=()=>{if(!cur||cur.gone||$('menu'))return off();const t=timeAt(lastX),r=line.getBoundingClientRect();if(linesFor!==cur&&window.LYRICS){linesFor=cur;lines_=cur.ly&&window.LYRICS[cur.i]?inTime(linesOf(cur)):[]}
+  /* only where a click goes somewhere: beside the slider may be the reels of a tape */
+  const beside=()=>{const r=seek.getBoundingClientRect();return lastX<r.left||lastX>r.right};
+  const show=()=>{if(!cur||cur.gone||$('menu')||beside())return off();const t=timeAt(lastX),r=line.getBoundingClientRect();if(linesFor!==cur&&window.LYRICS){linesFor=cur;lines_=cur.ly&&window.LYRICS[cur.i]?inTime(linesOf(cur)):[]}
     ghost.hidden=false;ghost.style.left=lastX-r.left+'px';const f=$('seektip')||overIt('seektip',line);f.replaceChildren();el('b',fmt(Math.floor(t)),f);const x=linesFor===cur?lines_.findLast(x=>x.at<=t+.05):null;if(x?.t.trim())words(el('div',null,f,'cut'),x.t);settle(f,{left:lastX,width:0,top:r.top,bottom:r.bottom},true)};
   line.addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;lastX=e.clientX;if(e.target.closest('#ticks button'))return off();show();if(!wait&&cur?.ly&&!window.LYRICS)wait=setTimeout(()=>withLyrics(()=>{if($('seektip'))show()}),350)});line.addEventListener('pointerleave',off);HD.on('song',off);
   line.oncontextmenu=e=>{if(!cur||cur.gone)return;e.preventDefault();off();const s=cur,t=e.clientX?timeAt(e.clientX):A[live].currentTime,at=fmt(Math.floor(t)),wave=!!waveKind();

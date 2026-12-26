@@ -11,7 +11,9 @@ HD.year=y=>{const from=new Date(y,0,1)/1000,spring=new Date(y,3,1)/1000,to=new D
   const n=new Map();for(const[t,i]of HD.store.get('log',[]))if(t>=from&&t<to&&HD.byId.has(i))n.set(i,(n.get(i)||0)+1);const often=[...n].filter(x=>x[1]>1).map(([i,n])=>({song:HD.byId.get(i),n})).sort((p,q)=>q.n-p.n);
   return{year:y,songs:list.length,albums:albums.size,seconds:sum(list),composers:top('c'),singers:top('a'),decades:top('dec'),deepest:deep||null,months:months.map(x=>x.size),busiest:busy?{date:busy.date,n:busy.songs.size}:null,hours:hours.map(x=>x.size),
     back:back?.al||null,most:often.length>=20?often:null,lost:window.INFO?.lost?.[y]||0,list}};
-HD.years=()=>{const n=new Map();for(const[i,l]of allTimes())if(HD.byId.has(i))for(const y of new Set(l.map(t=>new Date(t*1000).getFullYear())))n.set(y,(n.get(y)||0)+1);return[...n].filter(x=>x[1]>=YEARSONGS).map(x=>x[0]).sort((p,q)=>q-p)};
+/* year -> how many different songs were heard in it */
+const yearCounts=()=>{const n=new Map();for(const[i,l]of allTimes())if(HD.byId.has(i))for(const y of new Set(l.map(t=>new Date(t*1000).getFullYear())))n.set(y,(n.get(y)||0)+1);return n};
+HD.years=()=>[...yearCounts()].filter(x=>x[1]>=YEARSONGS).map(x=>x[0]).sort((p,q)=>q-p);
 
 /* ---- its window ---- one thing on each page. It says songs, not plays, since that is what is counted */
 const songsOf=n=>many(n,'song'),MONTH=n=>new Date(2020,n,1).toLocaleDateString('en-GB',{month:'long'});
@@ -49,4 +51,4 @@ HD.openYear=y=>{const d=$('year'),box=d.querySelector('.page'),prior=d.querySele
 /* on Home: a card in December, and in January for the year before. Otherwise one line */
 HD.paintYear=par=>{const now=HD.now(),m=now.getMonth(),years=HD.years(),y=m===0?now.getFullYear()-1:now.getFullYear(),card=(m===11||m===0)&&years.includes(y);if(!years.length)return;const s=el('section',null,par,'year');s.dataset.r='year';
   if(!card){el('button','Look back at your '+years[0],s,'btn').onclick=()=>HD.openYear(years[0]);return}
-  el('h3','Your '+y,el('header',null,s));const d=el('div',null,s,'goon');el('div',songsOf(HD.year(y).songs)+(m===11?' so far':'')+'. How well do you know your year?',d);el('button','Open',d,'btn').onclick=()=>HD.openYear(y)};
+  el('h3','Your '+y,el('header',null,s));const d=el('div',null,s,'goon');el('div',songsOf(yearCounts().get(y))+(m===11?' so far':'')+'. How well do you know your year?',d);el('button','Open',d,'btn').onclick=()=>HD.openYear(y)};

@@ -5,6 +5,12 @@
 <style>
 /*STYLE*/
 </style>
+<script>
+/* While the song list is read: Oli as it looked last time (9a-frame.js), in its own colours from the first moment. FRAME is what was remembered, if it is of this page */
+{const r=document.documentElement;r.classList.add('boot');let f;try{f=JSON.parse(localStorage.getItem('hdplayer:frame'))}catch(e){}
+window.FRAME=f&&f.v===1&&f.at===location.pathname&&[f.css,f.cls,f.body,f.bodycss,f.top,f.ws,f.bar,f.light].every(x=>typeof x==='string')?f:null;
+if(FRAME){r.style.cssText=FRAME.css;r.className=FRAME.cls+' boot';for(const k of['theme','shape','prog'])if(typeof FRAME[k]==='string')r.dataset[k]=FRAME[k]}}
+</script>
 <body>
 <div id="light" aria-hidden="true"></div><div id="tex" class="tex" aria-hidden="true"></div>
 <div id="top"><button id="app"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle class="f" cx="10" cy="12" r="3.2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4.7 12H2M6.2 8.2 4.3 6.3M6.2 15.8 4.3 17.7M10 6.7V4M10 17.3V20"/></g><g class="waves"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M14.2 7.8a6 6 0 0 1 0 8.4M17.1 4.9a10 10 0 0 1 0 14.2"/></g></svg>Oli</button><div id="tabs" role="tablist" aria-label="Layouts"></div><input id="q" type="search" placeholder="Search songs, albums, people" aria-label="Search"><button id="ck" aria-label="Find or do anything">Ctrl K</button><button id="savesearch" class="btn" hidden>Save search</button><button class="ic" id="sides"></button><button class="btn" id="panels"></button><button class="ic" id="bh"></button><button class="ic" id="bs"></button></div>
@@ -17,6 +23,16 @@
 <div id="pos"><span class="time" id="t0">0:00</span><span id="line"><canvas id="wave" aria-hidden="true"></canvas><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position"><span id="ticks"></span></span><button class="time" id="t1">0:00</button></div>
 <div id="marks" class="marks"></div>
 <div id="end"><button class="ic" id="be"></button><button class="ic" id="bf"></button><span class="split" id="l1"></span><button class="ic" id="bl"></button><button class="ic" id="bd"></button><button class="ic" id="bq"></button><span class="split" id="l2"></span><button class="ic" id="sleep"></button><button class="ic" id="mini" aria-pressed="false"></button><button class="ic" id="full" aria-pressed="false"></button><button class="ic" id="bm"></button><button class="ic" id="bsing"></button><button class="ic" id="barmore" hidden></button></div></footer>
+<script>
+/* It lies over the page, which is not ready and so not to be seen, and goes when Oli says so (BOOTED), or at the latest when all is loaded, also after an error. Without anything to remember, or in a narrow window, it is the sign of Oli */
+{const r=document.documentElement,b=document.body,f=innerWidth<820?null:FRAME,box=document.createElement('div'),into=document.createElement('div');box.id='boot';into.className='in';into.inert=true;
+if(FRAME){b.className=FRAME.body;b.style.cssText=FRAME.bodycss}
+if(f){into.innerHTML=f.light+f.top+f.ws+f.bar;if(f.w!==innerWidth)box.className='other'}else{box.className='sign';into.append(document.querySelector('#app svg').cloneNode(true))}
+/* the waves are a picture of their own, since a whole picture can fade also while the page is busy */
+const sign=into.querySelector('#app svg')||into.querySelector('svg');if(sign){const waves=sign.cloneNode(true),both=document.createElement('span');both.className='oli_';sign.replaceWith(both);both.append(sign,waves);sign.querySelector('.waves')?.remove();waves.querySelector('.sun')?.remove()}
+const say=document.createElement('p');say.setAttribute('role','status');say.textContent='Reading your songs…';box.append(into,say);b.append(box);
+let done=false;window.BOOTED=()=>{if(done)return;done=true;r.classList.remove('boot');if(f)return box.remove();box.classList.add('go');setTimeout(()=>box.remove(),250)};addEventListener('load',BOOTED)}
+</script>
 <div id="set" role="dialog" aria-labelledby="sett" hidden><nav></nav><div class="pg"><header><h2 id="sett"></h2><button class="ic shut"></button></header>
 <section data-s="look"><div id="skins" class="styles" role="group" aria-label="Skin"></div><p id="skinis" class="m" role="status"></p><div id="skinown" hidden></div><button class="btn" id="skinback" hidden>Back to this skin</button>
 <div class="ln"><span>Theme</span><select id="theme" aria-label="Theme"><option value="">Same as computer</option><option value="light">Light</option><option value="dark">Dark</option></select></div>

@@ -6,6 +6,7 @@ import sys
 import pytest
 
 import build_player
+import info
 import scan as scanner
 from build_player import build
 from scan import ScanStopped
@@ -161,6 +162,8 @@ def test_safety_stop_works_without_the_cache(lib, damage):
     build(lib, **quiet)
     text = (lib / "_Player/library.js").read_text("utf-8").replace('"m":', '"m":1')  # dates that only the old data knows
     (lib / "_Player/library.js").write_text(text, "utf-8")
+    dates = lambda: sorted(s["m"] for a in info.last(lib / "_Player/library.js")["albums"] for s in a["s"])
+    known = dates()
     damage(lib / "_Player/cache.json")
     (lib / "Tamil").rename(lib.parent / "away")
     with pytest.raises(ScanStopped):
@@ -168,8 +171,7 @@ def test_safety_stop_works_without_the_cache(lib, damage):
     assert (lib / "_Player/library.js").read_text("utf-8") == text
     (lib.parent / "away").rename(lib / "Tamil")
     build(lib, **quiet)
-    dates = lambda t: sorted(s["m"] for a in json.loads(t[t.index("=") + 1:].rstrip(";\n"))["albums"] for s in a["s"])
-    assert dates((lib / "_Player/library.js").read_text("utf-8")) == dates(text)
+    assert dates() == known
 
 
 @pytest.mark.parametrize("when", ["reading", "writing"])

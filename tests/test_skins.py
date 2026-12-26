@@ -92,13 +92,17 @@ PLACES = """(() => { const at = q => { const r = document.querySelector(q).getBo
 @pytest.mark.parametrize("name", OTHERS)
 def test_panels_and_buttons_keep_their_places(page, name):
     before = dict(page.js(PLACES))
+    whole = page.js("(r => [r.left, r.width])(document.querySelector('#pos').getBoundingClientRect())")
     page.js(f"HD.skin('{name}')")
     after = dict(page.js(PLACES))
     assert before.keys() == after.keys()
+    if name == "cassette":  # its window has the times in it, so it is as wide as the line and the times are together elsewhere
+        assert page.js("(r => [r.left, r.width])(document.querySelector('#line').getBoundingClientRect())") == pytest.approx(whole, abs=30)
+        del before["#line"]
     for what, was in before.items():
         assert all(abs(a - b) <= (30 if i < 2 or i == 3 else 60) for i, (a, b) in enumerate(zip(was, after[what]))), (what, was, after[what])
     page.js("HD.skin('oli')")
-    assert dict(page.js(PLACES)) == before
+    assert {k: v for k, v in page.js(PLACES) if k in before} == before
 
 
 INK = """(() => { const c = document.querySelector('#wave'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, n = []; for (let x = 0; x < c.width; x++) { let s = 0; for (let y = 0; y < c.height; y++) s += d[4 * (y * c.width + x) + 3]; n.push(s / 255) } return n })()"""
@@ -126,17 +130,148 @@ def test_the_tape(page):
     page.js("HD.skin('cassette')")
     reels = "[...document.querySelectorAll('#line .reel')].map(e => { const r = e.getBoundingClientRect(), l = document.querySelector('#line').getBoundingClientRect(); return [r.left - l.left, l.right - r.right, r.width, (r.top + r.bottom) / 2 - (l.top + l.bottom) / 2, getComputedStyle(e).animationPlayState] })"
     a, b = page.js(reels)
-    assert abs(a[0] - b[1]) < 1 and a[2] > 15 and abs(a[3]) < 1 and a[4] == "paused"
+    assert abs(a[0] - b[1]) < 1 and a[2] > 15 and a[3] == b[3] < 0 and a[4] == "paused"  # above the middle, since the times are below
     line, seek = page.js("['line', 'seek'].map(i => document.getElementById(i).getBoundingClientRect().width)")
-    assert 140 < line - seek < 160  # a click lands where the waveform is, between the reels
+    assert 100 < line - seek < 135  # a click lands where the waveform is, between the reels, which leave it room
     page.wait("HD.audio.duration > 0")
     page.tap("#seek", x=.6)
     page.wait("Math.abs(HD.audio.currentTime - HD.audio.duration * .6) < .1")
     page.js("HD.audio.loop = true; HD.audio.play()")
     page.wait("document.body.classList.contains('sounding')")
     assert page.js(reels)[0][4] == "running"
+    # clockwise, with the tape over the top: both go from left to right, as the song does
+    assert page.js("document.querySelector('.reel').getAnimations()[0].effect.getKeyframes().at(-1).transform") == "rotate(360deg)"
+    edges = "(c => [c.height * .1, c.height * .93].map(at => { let n = 0; for (let y = 0; y < 5; y++) n += c.getContext('2d').getImageData(c.width / 2, Math.floor(at) - 3 + y, 1, 1).data[3]; return n }))(document.querySelector('#wave'))"
+    assert page.js(edges)[0] > 200 and page.js(edges)[1] == 0
     page.js("HD.audio.pause(); HD.skin('radio')")
     assert css(page, ".reel", "display") == "none" and page.js("document.querySelector('#line').clientWidth === document.querySelector('#seek').clientWidth")
+
+
+TURNS = "[...document.querySelectorAll('#line .reel')].map(e => e.getAnimations()[0].playbackRate)"
+
+
+def tape(page, at):
+    """The cassette with a song of 200 seconds, at a place from 0 to 1, as if that long had passed."""
+    page.js(f"HD.skin('cassette'); document.querySelector('#line').tape = null; document.querySelector('#seek').value = {at * 1000}; HD.drawLine(); 1")
+    return page.js(f"new Promise(r => setTimeout(() => r({TURNS}), 150))")
+
+
+def test_the_fuller_reel_turns_slower(page):
+    page.js(f"{AASAI}[0].d = 200; 1")
+    start, middle, end = tape(page, 0), tape(page, .5), tape(page, 1)
+    assert start[0] < .85 and start[1] > 1.3 and start == end[::-1]
+    assert abs(middle[0] - 1) < .03 and abs(middle[1] - 1) < .03
+
+
+def test_the_tape_touches_the_reels(page):
+    """All that is drawn above the waveform is one piece, from reel to reel, at any place in the song."""
+    piece = """(() => { const c = document.querySelector('#wave'), w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, is = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[4 * (y * w + x) + 3] > 60;
+        const seen = new Uint8Array(w * h), go = []; for (let y = 0; y < h; y++) if (is(Math.round(5 + h * .34), y)) { go.push([Math.round(5 + h * .34), y]); break }
+        let most = 0; while (go.length) { const [x, y] = go.pop(); if (!is(x, y) || seen[y * w + x]) continue; seen[y * w + x] = 1; most = Math.max(most, x); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) go.push([x + i, y + j]) } return most / w })()"""
+    for at in (0, .3, .5, 1):
+        tape(page, at)
+        assert page.js(piece) > .93, at
+
+
+TIMES = """(() => { const box = q => { const r = document.querySelector(q).getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom, x: (r.left + r.right) / 2} }, text = q => { const g = document.createRange(); g.selectNodeContents(document.querySelector(q)); const r = g.getBoundingClientRect(); return {l: r.left, r: r.right, t: r.top, b: r.bottom, x: (r.left + r.right) / 2} };
+    return {line: box('#line'), seek: box('#seek'), pos: box('#pos'), left: box('.reel.left'), right: box('.reel.right'), t0: text('#t0'), t1: text('#t1'), within: document.querySelector('#pos').classList.contains('intape')} })()"""
+
+
+@pytest.mark.parametrize("fs", [13, 18])
+@pytest.mark.parametrize("d", [192, 3 * 3600 + 754])
+def test_the_times_are_under_the_reels(page, d, fs):
+    page.js(f"{AASAI}[0].d = {d}; document.querySelector('#t1').click(); 1")
+    settings(page, skin="cassette", fs=fs)
+    p = page.js(TIMES)
+    assert p["within"] and abs(p["line"]["l"] - p["pos"]["l"]) < 1 and abs(p["line"]["r"] - p["pos"]["r"]) < 1  # the window has all the room
+    for time, reel in (("t0", "left"), ("t1", "right")):
+        assert abs(p[time]["x"] - p[reel]["x"]) < 1.5, time
+        assert p[time]["t"] >= p[reel]["b"] - 1 and p[time]["b"] <= p["line"]["b"] + 1, (time, p)
+        assert p[time]["l"] >= p["line"]["l"] and p[time]["r"] <= p["line"]["r"]
+    assert p["t0"]["r"] <= p["seek"]["l"] and p["t1"]["l"] >= p["seek"]["r"]  # none of it lies over the waveform
+    page.tap("#t1")
+    assert "−" not in page.js("document.querySelector('#t1').textContent")
+    assert page.errors == []
+
+
+def test_the_times_are_beside_a_low_window(page):
+    """And beside all that is no tape, right after the change."""
+    page.js("HD.skin('cassette')")
+    assert page.js(TIMES)["within"]
+    beside = lambda p: not p["within"] and p["t0"]["r"] <= p["line"]["l"] and p["t1"]["l"] >= p["line"]["r"]
+    page.js("HD.barStyle('row'); 1")
+    assert page.js(TIMES)["within"]
+    page.set("#barhigh", "52")
+    low = page.js(TIMES)
+    assert beside(low) and abs((low["left"]["t"] + low["left"]["b"]) - (low["line"]["t"] + low["line"]["b"])) < 2
+    page.set("#barhigh", "88")
+    assert page.js(TIMES)["within"]
+    page.js("HD.skin('radio')")
+    assert beside(page.js(TIMES)) and page.js("(b => b.scrollWidth <= b.clientWidth + 1)(document.querySelector('#bar'))")
+    page.js("HD.skin('cassette'); HD.setWavebar(false); 1")
+    assert not page.js("document.querySelector('#line').classList.contains('on')") and beside(page.js(TIMES))
+
+
+def test_no_time_over_the_reels(page):
+    """A click works on the waveform only, so that is where the pointer gets a line and a time."""
+    page.js("HD.skin('cassette')")
+    page.wait("HD.audio.duration > 0")
+    shown = "[!document.querySelector('#ghost').hidden, !!document.querySelector('#seektip')]"
+    over = lambda q, i=0: page._mouse("mouseMoved", *page.at(q, i))
+    for i in (0, 1):
+        over("#seek")
+        assert page.js(shown) == [True, True]
+        over("#line .reel", i)
+        assert page.js(shown) == [False, False], i
+
+
+def test_the_tape_is_wound(page):
+    """A jump turns the reels fast for a moment, back as well, also while nothing plays. The song itself does not."""
+    page.js(f"{AASAI}[0].d = 200; 1")
+    usual = tape(page, .5)
+    jump = "document.querySelector('#seek').value = %d; HD.drawLine(); new Promise(r => setTimeout(() => r([%s, document.querySelector('#line').classList.contains('wind')]), 120))"
+    assert page.js(jump % (503, TURNS))[1] is False
+    fast, on = page.js(jump % (800, TURNS))
+    assert on and min(fast) > 4 and page.js("getComputedStyle(document.querySelector('.reel')).animationPlayState") == "running"
+    page.wait("!document.querySelector('#line').classList.contains('wind')")
+    back, on = page.js(jump % (500, TURNS))
+    assert on and max(back) < -4
+    page.wait("!document.querySelector('#line').classList.contains('wind')")
+    assert page.js(f"new Promise(r => setTimeout(() => r({TURNS}), 150))") == pytest.approx(usual, abs=.03)
+    assert page.js("getComputedStyle(document.querySelector('.reel')).animationPlayState") == "paused"
+
+
+def test_deck_keys(page):
+    """Previous, play and next are three keys side by side, and play stays down while it plays. They take the room the buttons had."""
+    at = "['prev', 'pp', 'next', 'rep'].map(i => { const r = document.getElementById(i).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] })"
+    before = page.js(at)
+    page.js("HD.skin('cassette')")
+    prev, pp, after, rep = page.js(at)
+    assert abs(prev[2] - pp[0]) < .6 and abs(pp[2] - after[0]) < .6 and prev[1] == pp[1] == after[1] and prev[3] == pp[3]
+    assert abs(rep[0] - before[3][0]) < 1 and abs(prev[0] - before[0][0]) < 1
+    page.js("HD.audio.loop = true; HD.audio.play()")
+    page.wait("document.body.classList.contains('sounding')")
+    page.wait(f"({at})[1][1] > {pp[1] + 1}")
+    page.js("HD.audio.pause()")
+    page.wait(f"({at})[1][1] === {pp[1]}")
+    page.js("HD.store.change('settings', s => ({...s, bar: {style: 'two', play: 'ring'}}), {}); 1")
+    page.reload()
+    assert css(page, "#prev", "background-image") == "none"  # a play button of another shape was asked for
+
+
+def test_stripes_on_details_only(page):
+    page.js("HD.skin('cassette')")
+    band = page.js("Object.fromEntries([...document.querySelectorAll('.pane')].map(p => [p.dataset.k, (getComputedStyle(p.querySelector('header')).backgroundImage.match(/rgb\\(/g) || []).length + ':' + new Set(getComputedStyle(p.querySelector('header')).backgroundImage.match(/rgb\\([^)]*\\)/g)).size]))")
+    assert band["details"].endswith(":3") and all(v.endswith(":1") for k, v in band.items() if k != "details") and len(band) > 2
+
+
+def test_only_names_are_written_by_hand(page):
+    page.js("HD.skin('cassette')")
+    hand = lambda q: "Print" in css(page, q, "font-family")
+    assert hand("#now b") and hand("#det h3") and hand("#app")
+    assert not hand(".pane[data-k=queue]>header h2") and not hand("#help h2") and not hand("#sett")
+    page.js("HD.skin('book')")
+    assert "Georgia" in css(page, "#now b", "font-family") and "Georgia" in css(page, "#help h2", "font-family")
 
 
 def test_a_line_stays_a_line(page):
@@ -198,7 +333,7 @@ def test_the_colour_of_the_cover_in_any_skin(page):
 
 def test_letters_and_pattern(page):
     page.js("HD.skin('cassette')")
-    fonts = "['.pane h2', '.pane[data-k=songs] .tr'].map(q => getComputedStyle(document.querySelector(q)).fontFamily.split(',')[0])"
+    fonts = "['#now b', '.pane[data-k=songs] .tr'].map(q => getComputedStyle(document.querySelector(q)).fontFamily.split(',')[0])"
     assert page.js(fonts) == ['"Segoe Print"', '"Segoe UI"'] and .6 < float(css(page, "#tex", "opacity")) < .7
     page.js("HD.skin('book')")
     assert page.js(fonts) == ["Georgia", "Georgia"]

@@ -291,6 +291,13 @@ def test_card(at_home):
     assert page.js("document.querySelector('#year').open") and page.text("#year h2") == ["Your 2026"]
 
 
+def test_card_does_not_work_out_the_year(at_home):
+    """Home is painted at every start, and the whole year took a third of a second there."""
+    page = at_home(LIBRARY, heard=PLAYED, home=True)
+    page.js("window.asked=0;const real=HD.year;HD.year=y=>{asked++;return real(y)};HD.refresh('home');1")
+    assert "54 songs so far" in page.text("#home .year")[0] and page.js("asked") == 0
+
+
 def test_no_year_to_show(at_home):
     page = at_home(LIBRARY, heard=heard((2026, 5, 1, 8), *ids("Raja", *range(1, 30))), home=True)
     assert page.js("document.querySelector('#home .year')") is None

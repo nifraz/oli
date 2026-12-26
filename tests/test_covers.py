@@ -6,6 +6,7 @@ import sys
 import pytest
 from PIL import Image
 
+import info
 from build_player import build
 
 quiet = {"progress": lambda *_: None}
@@ -126,8 +127,7 @@ def test_light_of_covers_from_an_older_build(make):
 
 
 def albums(root):
-    text = (root / "_Player/library.js").read_text("utf-8")
-    return json.loads(text[text.index("=") + 1:].rstrip(";\n"))["albums"]
+    return info.last(root / "_Player/library.js")["albums"]
 
 
 def test_build_numbers_the_covers(lib):

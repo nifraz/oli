@@ -125,11 +125,26 @@ def _cut(text):
     return text if len(text) <= NOTES else text[:NOTES + 1].rpartition(" ")[0].rstrip() + "…"
 
 
+def script(value):
+    """JSON that can stand in a script."""
+    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return text.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
+
+def handed(name, value):
+    """A script that gives the page `value`, as text for JSON.parse. Browsers read that much faster than the same thing as a script."""
+    text = script(value).replace("\\", "\\\\").replace("'", "\\'")
+    return f"window.{name}=JSON.parse('{text}');\n"
+
+
 def last(file):
-    """The data of the last build, for what can't be read this time."""
+    """The data of the last build, for what can't be read this time. In either form: as a script, or as `handed` writes it."""
     try:
         text = Path(file).read_text("utf-8")
-        found = json.loads(text[text.index("=") + 1:].rstrip(";\n"))
+        text = text[text.index("=") + 1:].rstrip(";\n")
+        if text.startswith("JSON.parse('"):
+            text = re.sub(r"\\(.)", r"\1", text[len("JSON.parse('"):-len("')")])
+        found = json.loads(text)
         return found if isinstance(found, dict) else {}
     except (OSError, ValueError):
         return {}

@@ -146,6 +146,9 @@ If it stops because many songs are missing, check that the drive is connected. I
 
 With `--preview` the new page is `Player-preview.html`, and `Player.html` stays as it is.
 
+Reading the songs takes a second or two. Meanwhile Oli shows how it looked when you left it, without the songs, and nothing moves when
+they come. The first time it shows its sign.
+
 ## Files of your own
 
 Two files in `_Player` are yours. The build reads them, and works without them:

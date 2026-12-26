@@ -1,4 +1,6 @@
 const HD=window.HD={};
+/* what page.html put on for the start is only for the copy that lies over the page. The page itself begins with nothing on */
+for(const e of[document.documentElement,document.body]){e.className=e===document.body?'':'boot';e.style.cssText='';for(const k of['theme','shape','prog'])delete e.dataset[k]}
 /* ---- small helpers ---- */
 const $=i=>document.getElementById(i),el=(t,x,p,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;if(p)p.append(e);return e};
 /* one set of icons on a 24 x 24 grid: 'lines|always solid|solid when the button is on' */

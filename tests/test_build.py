@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 import build_player
+import info
 import scan as scanner
 from build_player import build
 from test_history import NOON, plays
@@ -16,8 +17,7 @@ SCRIPT = Path(build_player.__file__)
 
 
 def data(root, name="library"):
-    text = (root / "_Player" / f"{name}.js").read_text("utf-8")
-    return json.loads(text[text.index("=") + 1:].rstrip(";\n"))
+    return info.last(root / "_Player" / f"{name}.js")
 
 
 def test_albums_and_songs(lib):

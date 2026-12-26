@@ -7,8 +7,8 @@ const SKINS={
   c:{bg:['#dfe3e8','#0b0e12'],pane:['#ffffff','#10151a'],hi:['#e6ebef','#2a323a'],fg:['#141c23','#f1f5f7'],mu:['#3f4c56','#bcc7cf'],ln:['#b4bfc8','#46525c'],acc:['#0a6170','#56c4d2'],on:['#fff','#0a1318']},s:{rad:14,gap:10,edge:'1px solid light-dark(#ffffffb0,#ffffff1f)',shade:'inset 0 1px light-dark(#fffc,#ffffff24),0 10px 30px #0003'}},
  radio:{t:'Radio',d:'A wooden set with a lit dial. The needle moves along it, and the marks are longer where the song is louder.',prog:'dial',low:.36,tk:[.225,.75],
   c:{bg:['#cdb48c','#3a2114'],pane:['#fbf3df','#1f130c'],hi:['#f0e2c2','#38241a'],fg:['#38200f','#f7e3bd'],mu:['#6e5136','#c9a67c'],ln:['#d9c39b','#513726'],acc:['#872014','#ffb347'],on:['#fff8ea','#2a1608'],topfg:['#2f1a0b','#f9e7c6'],topmu:['#4b3119','#dcbf98']},s:{rad:10,gap:8,edge:'1px solid light-dark(#a98a58,#6d4c33)',shade:'inset 0 2px 10px light-dark(#5a3a1a33,#000a),0 1px 0 light-dark(#fff9,#ffffff1a)',...font_('Candara'),hs:'1.12em',pbg:'radial-gradient(circle at 35% 28%,light-dark(#7a4a2a,#8a5a38),light-dark(#3a2010,#2a160b) 70%)',pfg:'light-dark(#fff1d2,#ffd18a)',pedge:'2px solid light-dark(#c79a4e,#b98a45)'}},
- cassette:{t:'Cassette',d:'A paper label with stripes and ruled lines, written with a pen. The tape winds from the left reel to the right one.',prog:'tape',low:.36,tk:[1,1],
-  c:{bg:['#b9c1c6','#1d1f24'],pane:['#fcfaf3','#2b2e36'],hi:['#ece9dc','#3a3e49'],fg:['#1d2a52','#f1ecdd'],mu:['#525e80','#b3b4b5'],ln:['#c6cedb','#454a57'],acc:['#931c12','#ffa45c'],on:['#fff','#231405'],topfg:['#161c2c','#f1ecdd'],topmu:['#38415a','#b9babb']},s:{rad:5,gap:7,shade:'0 1px 3px #0005',fh:'"Segoe Print","Ink Free","Nirmala UI",cursive',hs:'1.04em',prad:'5px',tw:700,ts:'1.3em'}},
+ cassette:{t:'Cassette',d:'A paper label with ruled lines, names written with a pen, and the keys of a tape deck. The tape winds from the left reel to the right one.',prog:'tape',low:.36,tk:[1,1],
+  c:{bg:['#b9c1c6','#1d1f24'],pane:['#fcfaf3','#2b2e36'],hi:['#ece9dc','#3a3e49'],fg:['#1d2a52','#f1ecdd'],mu:['#525e80','#b3b4b5'],ln:['#c6cedb','#454a57'],acc:['#931c12','#ffa45c'],on:['#fff','#231405'],topfg:['#161c2c','#f1ecdd'],topmu:['#38415a','#b9babb']},s:{rad:5,gap:7,shade:'0 1px 3px #0005',fn:'"Segoe Print","Ink Free","Nirmala UI",cursive',prad:'5px',tw:700,ts:'1.3em'}},
  kolam:{t:'Kolam',d:'White lines around dots on a red earth floor. The line is drawn as the song goes on, with bigger loops where it is louder.',prog:'kolam',tk:[.32,.2],
   c:{bg:['#f1e6d8','#4b1a11'],pane:['#fffbf4','#33100a'],hi:['#f6e6d6','#54231a'],fg:['#3b1710','#fff3e6'],mu:['#7a4a3a','#dbb0a0'],ln:['#e4cbb6','#6b3427'],acc:['#9c2c17','#ffd36b'],on:['#fff7ee','#34130b'],pat:['#c98a6e','#fff4e8'],one:['#a5341d','#fff4e8'],two:['#ffffff','#8f2c1a']},s:{rad:3,gap:8,...font_('"Trebuchet MS"')}},
  book:{t:'Song book',d:'One ink on coloured paper, like the printed song books of old films. Covers are without colour until you point at them.',prog:'book',tk:[.8,.8],
@@ -36,13 +36,13 @@ const skinShape=(k=skinNow())=>k==='own'?skinOwn().base:k,skinProg=(k=skinNow())
 const byCover=k=>!!SKINS[k].cover;
 
 /* puts a skin on an element: the page, or a small picture of the skin. acc is the accent to use in place of its own */
-const both=x=>'light-dark('+x[0]+','+x[1]+')',WORN=['bg','pane','hi','fg','mu','ln','on','bad','well','zari','pat','one','two','head','headmu','head1','head2','topfg','topmu','rad','gap','edge','shade','prad','pbg','pfg','pedge','ff','fh','hs','hw','ts','tw','pk','wf'];
+const both=x=>'light-dark('+x[0]+','+x[1]+')',WORN=['bg','pane','hi','fg','mu','ln','on','bad','well','zari','pat','one','two','head','headmu','head1','head2','topfg','topmu','rad','gap','edge','shade','prad','pbg','pfg','pedge','ff','fh','fn','hs','hw','ts','tw','pk','wf'];
 let ruler;const wider=f=>{if(f===OLIFONT)return 1;const x=ruler??=document.createElement('canvas').getContext('2d'),wide=f=>{x.font='13px '+f;return x.measureText('FLAC · 24-bit / 176.4 kHz').width};return Math.max(1,wide(f)/wide(OLIFONT))};
 function wear(e,k,{acc,pattern='strong',letters='all',more=false}={}){
   const o=skinOwn(),mine=k==='own',c=mine?ownColours(o):SKINS[k].c||{},form=SKINS[mine?o.base:k],f=SKINS[mine?o.letters:k].s,v={},r=e.style;for(const n in c)v[n]=both(c[n]);if(acc)v.acc=acc;
   if(more){v.fg=v.topfg=both(['#000','#fff']);v.mu=v.topmu=both(['#1c1c1c','#ececec']);v.bad=both(['#6e0c03','#ffcfc7']);v.ln='color-mix(in srgb,var(--fg) 45%,var(--pane))';if(v.head)v.headmu=v.head;v.acc='color-mix(in oklab,'+(v.acc||both(['#0a6170','#56c4d2']))+' 78%,light-dark(#000,#fff))'}
   for(const n of['rad','gap','edge','shade','prad','pbg','pfg','pedge'])if(form.s[n]!=null)v[n]=n==='rad'||n==='gap'?form.s[n]+'px':form.s[n];
-  if(letters==='all'&&f.ff)v.ff=f.ff;if(letters!=='none')for(const n of['fh','hs','hw','ts','tw'])if(f[n]!=null)v[n]=f[n];
+  if(letters==='all'&&f.ff)v.ff=f.ff;if(letters!=='none')for(const n of['fh','fn','hs','hw','ts','tw'])if(f[n]!=null)v[n]=f[n];
   const deep=(form.tk||[0,0])[isDark()?1:0];v.pk=more||pattern==='none'?0:pattern==='soft'?deep*.62:Math.min(1,deep*1.7);if(v.ff)v.wf=wider(v.ff).toFixed(3);
   for(const n of WORN)if(n in v)r.setProperty('--'+n,v[n]);else r.removeProperty('--'+n);if(v.acc)r.setProperty('--acc',v.acc);e.dataset.shape=skinShape(k);e.dataset.prog=skinProg(k)}
 
@@ -50,9 +50,12 @@ function wear(e,k,{acc,pattern='strong',letters='all',more=false}={}){
 const DRAW={
   dial(g,w,h,p,c,v,s){const small=h<30,b=h-(small?3:8);g.fillStyle=c.mu;g.fillRect(4,b,w-8,1);for(let x=6,i=0;x<w-4;x+=5,i++){const y=3+v(x/w)*(b-(small?4:20));g.fillStyle=x/w<=p?c.acc:c.rest;g.fillRect(x,b-y,i%5?1:2,y)}
     if(!small&&s.d){g.fillStyle=c.mu;g.font='600 10.5px Candara,sans-serif';g.textAlign='center';const step=[1,2,5,10,20,60].find(m=>m*60/s.d*w>=26)||60;for(let m=step;m*60/s.d*w<w-8;m+=step)g.fillText(m,m*60/s.d*w,12)}g.fillStyle=c.dark?'#ff4a2e':'#c01818';g.fillRect(p*w-1,2,2.5,h-4)},
-  /* the hubs lie over it as elements of their own, so that turning them draws nothing */
-  tape(g,w,h,p,c,v){const R=h/2-1,a=h/2,b=w-h/2,tape=c.dark?'#8a5a40':'#5b3a2a',hub=R*.34;for(const[x,full]of[[a,1-p],[b,p]]){g.fillStyle=tape;g.beginPath();g.arc(x,h/2,hub+(R-hub)*(.18+.82*full),0,7);g.fill()}g.fillRect(a,h-1.5,b-a,1.5);
-    const from=h+6,long=w-2*from;for(let x=0;x<long;x+=3){const q=x/long,y=Math.max(2,v(q)*h*.72);g.fillStyle=q<=p?c.acc:c.rest;g.fillRect(from+x,(h-y)/2-1,2,y)}},
+  /* the hubs lie over it as elements of their own, so that turning them draws nothing. They turn clockwise and the tape runs over their top, so both go the way of the song:
+     off the left reel where it touches it, over two guides, and onto the right one */
+  tape(g,w,h,p,c,v,s,low){const small=h<30,{R,at,mid,room}=reelOf(h,low),top=small?2:h*.1,guide=room-3,touch=r=>{const x=guide-at,y=top-mid,turn=Math.atan2(y,x)-Math.acos(Math.min(1,r/Math.hypot(x,y)));return[at+r*Math.cos(turn),mid+r*Math.sin(turn)]},l=wound(1-p)*R,r=wound(p)*R,[lx,ly]=touch(l),[rx,ry]=touch(r);
+    g.fillStyle='#8a5a40';for(const[x,q]of[[at,l],[w-at,r]]){g.beginPath();g.arc(x,mid,q,0,7);g.fill()}
+    g.strokeStyle='#a9744f';g.lineWidth=small?1:1.6;g.lineJoin='round';g.beginPath();g.moveTo(lx,ly);g.lineTo(guide,top);g.lineTo(w-guide,top);g.lineTo(w-rx,ry);g.stroke();if(!small){g.fillStyle=c.mu;for(const x of[guide,w-guide]){g.beginPath();g.arc(x,top+1.6,2.2,0,7);g.fill()}}
+    const from=room,long=w-2*from;for(let x=0;x<long;x+=3){const q=x/long,y=Math.max(2,v(q)*h*.72);g.fillStyle=q<=p?c.acc:c.rest;g.fillRect(from+x,(h-y)/2-1,2,y)}},
   kolam(g,w,h,p,c,v){const small=h<30,D=small?7:15,n=Math.floor(w/D),m=h/2;g.lineCap='round';for(let k=0;k<n;k++){const x=(k+.5)*D;g.fillStyle=x/w<=p?c.acc:c.mu;g.beginPath();g.arc(x,m,small?.9:1.7,0,7);g.fill()}
     const tall=Array.from({length:n+2},(_,j)=>v(Math.min(1,(j+.5)/n))),at=x=>{const k=Math.max(0,x/D-.5),i=Math.floor(k),f=k-i;return Math.max(h*.13,(tall[i]*(1-f)+(tall[i+1]??0)*f)*h*.46)};
     for(const[from,to,ink,wide]of[[p*w,n*D,c.rest,1.1],[0,Math.min(p*w,n*D),c.fg,small?1.2:2.1]])for(const d of[1,-1]){g.strokeStyle=ink;g.lineWidth=wide;g.beginPath();for(let x=from;x<=to;x+=1.2){const y=m+d*Math.sin(x/D*Math.PI)*at(x);x===from?g.moveTo(x,y):g.lineTo(x,y)}g.stroke()}},
@@ -67,10 +70,28 @@ const inksOf=(box,win=window)=>{const s=win.getComputedStyle(box);return{acc:s.c
 const penOn=(c,w,h,r)=>{const W=Math.round(w*r),H=Math.round(h*r);if(c.width!==W||c.height!==H){c.width=W;c.height=H}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);g.globalAlpha=1;return g};
 /* how loud a song is at a place. Before it is measured, and without the sound tools, it is even */
 const loudAt=w=>{if(!w)return()=>.3;const n=w.length/2;let top=1;for(let i=1;i<w.length;i+=2)if(w[i]>top)top=w[i];return q=>{const k=Math.min(n-1,Math.floor(q*n));let s=0;for(let i=Math.max(0,k-1);i<=Math.min(n-1,k+1);i++)s=Math.max(s,w[2*i+1]);return s/top}};
+/* the reels of the tape: how big a full one is, where its middle is, and how much room it takes at each side. With the times below them (low) they sit higher, and a long time has room too */
+const timeHigh=()=>Math.round(setting('fs',13)*1.2);
+const reelOf=(h,low)=>{if(low){const R=Math.min(h*.34,(h*.9-timeHigh()-2)/2),room=Math.round(Math.max(2*R+12,4*setting('fs',13)));return{R,at:room/2,mid:h*.1+R,room}}const R=h<30?h/2-2:h*.34;return{R,at:5+R,mid:h/2,room:Math.round(2*R+12)}};
+/* the times of the song are in the window of the tape, each under its reel, and the window has their room. A low window keeps them beside it.
+   This changes how wide the line is, so it comes before anything is measured or drawn */
+const timesIn=()=>!!(cur&&waveKind()&&!barAt.thin&&skinProg()==='tape')&&reelOf(barAt.wave,true).R>=15;
+function placeTimes(){const in_=timesIn(),e=$('pos');e.classList.toggle('intape',in_);if(in_){e.style.setProperty('--col',reelOf(barAt.wave,true).room+'px');e.style.setProperty('--timeh',timeHigh()+'px')}}
+/* how far from the middle the tape reaches on a reel that holds this part of it. There is as much of it on both together at any time, so what counts is the area */
+const wound=part=>Math.sqrt(.25+.75*Math.max(0,Math.min(1,part)));
+/* the fuller a reel is, the slower it turns, since the tape goes by as fast as ever. After a jump both turn fast for a moment, the way the tape goes (wind) */
+function turnReels(box){const fast=(box.windTo||0)*9;[...box.querySelectorAll('.reel')].forEach((e,i)=>{const n=e.getAnimations?.()[0],rate=fast||wound(.5)/wound(i?box.tape.p:1-box.tape.p);if(!n)return;
+    /* backwards it would stop at its beginning, so it is put a thousand turns ahead, which looks the same */
+    if(rate<0&&n.currentTime<3e5)n.currentTime+=2.8e6;/* what it was told last, since playbackRate stays as it was until the browser gets to it */
+    if(!(Math.abs(n.told-rate)<.02)){n.told=rate;n.updatePlaybackRate(rate)}})}
+function runTape(box,p){const had=box.tape,at=performance.now(),d=cur.d||0;box.tape={s:cur,p,at};
+  if(had?.s===cur){const by=(p-had.p)*d,far=Math.min(2,d/4),went=sounding()?(at-had.at)/1000:0;if(by<-far||by-went>far){box.windTo=Math.sign(by);box.classList.add('wind');clearTimeout(box.windEnd);box.windEnd=setTimeout(()=>{box.windTo=0;box.classList.remove('wind');turnReels(box)},400)}}
+  turnReels(box)}
+HD.drawLine=()=>paintWave();
 /* the same work as waveInto in 7e-song.js does for the waveform */
-function skinInto(c,box,x_,again){const win=box.ownerDocument.defaultView,r=win.devicePixelRatio,w=box.clientWidth,h=box.clientHeight,kind=skinProg(),wave=whole.of(cur)?.wave;if(!w||!h)return true;
-  if(kind==='tape'){if(!box.querySelector('.reel'))for(const side of['left','right'])el('i',null,box,'reel '+side);box.style.setProperty('--in',h+6+'px');box.style.setProperty('--hub',Math.round((h/2-1)*.68)+'px')}else box.style.removeProperty('--in');
-  const ink=inksOf(box,win),key=[cur.i,w,h,r,Math.round(x_*w*r),...Object.values(ink),kind,!!wave].join();if(!again&&key===c.key)return true;c.key=key;DRAW[kind](penOn(c,w,h,r),w,h,x_,ink,loudAt(wave),cur);return true}
+function skinInto(c,box,x_,again){const win=box.ownerDocument.defaultView,r=win.devicePixelRatio,w=box.clientWidth,h=box.clientHeight,kind=skinProg(),wave=whole.of(cur)?.wave,low=box.id==='line'&&timesIn();if(!w||!h)return true;
+  if(kind==='tape'){if(!box.querySelector('.reel'))for(const side of['left','right'])el('i',null,box,'reel '+side);const{R,at,mid,room}=reelOf(h,low);for(const[k,v]of[['in',room],['reel',at],['mid',mid],['hub',Math.round(R*.84)]])box.style.setProperty('--'+k,v+'px');runTape(box,x_)}else box.style.removeProperty('--in');
+  const ink=inksOf(box,win),key=[cur.i,w,h,r,Math.round(x_*w*r),...Object.values(ink),kind,!!wave,low&&timeHigh()].join();if(!again&&key===c.key)return true;c.key=key;DRAW[kind](penOn(c,w,h,r),w,h,x_,ink,loudAt(wave),cur,low);return true}
 
 /* ---- in the settings ---- the pictures are the skins themselves, made small */
 const SAMPLE=Array.from({length:400},(_,i)=>i%2?Math.round(255*Math.min(1,(.35+.6*Math.abs(Math.sin(i/47)))*(.7+.3*Math.abs(Math.sin(i*1.7))))):255);

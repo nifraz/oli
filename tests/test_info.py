@@ -22,9 +22,19 @@ def preset(root, **levels):
 
 
 def data(root):
-    text = (root / "_Player/info.js").read_text("utf-8")
-    assert text.startswith("window.INFO=")
-    return json.loads(text[text.index("=") + 1:].rstrip(";\n"))
+    assert (root / "_Player/info.js").read_text("utf-8").startswith("window.INFO=JSON.parse('")
+    return info.last(root / "_Player/info.js")
+
+
+@pytest.mark.parametrize("text", ["It's", "a\\b", "\\'", 'say "x"', "</script>", "a\u2028b\u2029", "line\nline", "அலை"])
+def test_text_handed_to_the_page(tmp_path, text):
+    """Browsers read text for JSON.parse faster than a script. The build reads both forms back."""
+    said, file = info.handed("X", {"t": text}), tmp_path / "x.js"
+    file.write_text(said, "utf-8", newline="\n")
+    assert info.last(file) == {"t": text}
+    assert "<" not in said and "\u2028" not in said and said.count("\n") == 1
+    file.write_text("window.X=" + json.dumps({"t": text}) + ";\n", "utf-8")
+    assert info.last(file) == {"t": text}
 
 
 def test_presets(tmp_path):
@@ -89,7 +99,7 @@ class Catalogue:
         self.file.parent.mkdir()
         self.run(TABLES)
         self.ids = {}
-        for album in json.loads(self._text("library"))["albums"]:
+        for album in info.last(self.root / "_Player/library.js")["albums"]:
             self.ids.update({s["t"]: s["i"] for s in album["s"]})
         people = ["Vasanth", "Ajith Kumar", "Suvaladakshmi", "Mani Ratnam", "R. Madhavan", *[f"Extra {n}" for n in range(12)], "Aalayam"]
         self.many("INSERT INTO person VALUES (?, ?)", list(enumerate(people, 1)))
@@ -102,11 +112,10 @@ class Catalogue:
             ("Pulveli", None, 1, .75), ("Meenamma", 1, 1, .95), ("Snehithane", 2, None, .9), ("Endrendrum Punnagai", 3, 2, .9), ("Pachai Nirame", None, 3, 1)]])
 
     def _text(self, name):
-        text = (self.root / f"_Player/{name}.js").read_text("utf-8")
-        return text[text.index("=") + 1:].rstrip(";\n")
+        return (self.root / f"_Player/{name}.js").read_text("utf-8")
 
     def data(self, name):
-        return json.loads(self._text(name))
+        return info.last(self.root / f"_Player/{name}.js")
 
     def run(self, sql):
         with contextlib.closing(sqlite3.connect(self.file)) as c:

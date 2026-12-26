@@ -8,7 +8,7 @@ STYLES = ["two", "row", "centre", "wide", "slim", "island"]
 # parts that lie over each other, text that leaves its part, and what sticks out of the window
 WRONG = """(() => { const $ = i => document.getElementById(i), found = [], seen = e => e.checkVisibility({visibilityProperty: true, opacityProperty: true}) && e.offsetWidth;
     const all = [...document.querySelectorAll('#now>div, #btns>button, #volb, #vol, #t0, #t1, .file>span, #marks .st, #marks .hrt, #end>*')].filter(seen), box = e => e.getBoundingClientRect(), name = e => e.id || e.className || e.tagName;
-    if (!document.querySelector('.thin')) all.push($('line'));
+    /* the cassette has the times in the window of the line, beside where a click works */ if (!document.querySelector('.thin')) all.push($($('pos').classList.contains('intape') ? 'seek' : 'line'));
     all.forEach((p, i) => { const a = box(p); if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1) found.push(name(p) + ' sticks out');
         all.forEach((q, j) => { const b = box(q), wide = p.closest('.file') ? p.scrollWidth : 0; if (j !== i && a.left < b.right - 1 && b.left < Math.max(a.right, a.left + wide) - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1 && !(p.closest('.file') && q.closest('.file'))) found.push(name(p) + ' over ' + name(q)) }) });
     const t = document.querySelector('#now>div:not(.cov)'); if (t.offsetHeight > $('bar').clientHeight) found.push('the lines are too high'); return found })()"""

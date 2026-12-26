@@ -69,5 +69,5 @@ function waveInto(c,box,x_,again){const kind=waveKind();if(kind&&cur&&skinProg()
   const dark=isDark(),three=TINTS[dark?1:0],grey=dark?[62,76,86]:[188,199,206];
   for(const[from,to,colour,rest]of[[0,at,css.color],[at,W,css.borderColor,grey]]){x.save();x.beginPath();x.rect(from,0,to-from,H);x.clip();x.fillStyle=colour;for(let i=0;i<n;i++){let p=0,s=0;const a=Math.floor(i*many/n),b=Math.max(a+1,Math.floor((i+1)*many/n));for(let k=a;k<b;k++){p=Math.max(p,w[2*k]);s=Math.max(s,w[2*k+1])}x.fillStyle=tint&&tintOf(tint,a,b,three,rest)||colour;
       for(const[v,see]of[[p,.45],[s,1]]){const h=Math.max(r,v/top*(H-2*r));x.globalAlpha=see;x.fillRect(i*pitch,kind==='stand'?H-h:(H-h)/2,bar,h)}}x.restore()}return true}
-function paintWave(again){const box=$('line'),on=!!(waveKind()&&!barAt.thin&&cur&&(whole.of(cur)?.wave||skinProg()!=='wave'));box.classList.toggle('on',on);if(on)waveInto($('wave'),box,$('seek').value/1000,again);if(again)mini?.wave(true)}
+function paintWave(again){placeTimes();const box=$('line'),on=!!(waveKind()&&!barAt.thin&&cur&&(whole.of(cur)?.wave||skinProg()!=='wave'));box.classList.toggle('on',on);if(on)waveInto($('wave'),box,$('seek').value/1000,again);if(again)mini?.wave(true)}
 new ResizeObserver(()=>paintWave()).observe($('line'));

@@ -4,7 +4,8 @@ HD.on('song',()=>look());
 const ME=Math.random();let told=false;const tellTabs=()=>{const on=sounding();if(on&&!told)try{localStorage.setItem('hdplayer:playing',JSON.stringify([ME,Date.now()]))}catch(e){}told=on};
 addEventListener('storage',e=>{if(e.key!=='hdplayer:playing'||!e.newValue||!sounding())return;HD.toggle();HD.say('Paused, because Oli now plays in another tab.')});
 function paintState(){document.body.classList.toggle('sounding',sounding());tellTabs();put($('pp'),sounding()?'pause':'play',sounding()?'Pause':'Play');mark();tell('state')}
-function paintTime(){const a=A[live],d=a.duration||cur?.d||0;if(dragging)return paintWave();paintRight(cur?a.currentTime:0,d);$('t0').textContent=fmt(cur?Math.floor(a.currentTime):0);$('seek').value=cur&&d?a.currentTime/d*1000:0;fill($('seek'));paintWave();mini?.time()}
+/* until the file is open, a song that goes on where it was left (at) is shown there */
+function paintTime(){const a=A[live],d=a.duration||cur?.d||0,t=!cur?0:a.readyState?a.currentTime:a.at||0;if(dragging)return paintWave();paintRight(t,d);$('t0').textContent=fmt(Math.floor(t));$('seek').value=d?t/d*1000:0;fill($('seek'));paintWave();mini?.time()}
 $('seek').oninput=()=>{dragging=true;const d=A[live].duration||0,at=$('seek').value/1000*d;$('t0').textContent=fmt(at);paintRight(at,d);fill($('seek'));paintWave()};$('seek').onchange=()=>{dragging=false;const a=A[live];if(cur&&a.duration)a.currentTime=$('seek').value/1000*a.duration};
 for(const t of['pointerup','pointercancel','blur'])$('seek').addEventListener(t,()=>setTimeout(()=>dragging=false));
 put($('prev'),'prev','Previous (P)').onclick=()=>HD.step(-1);put($('next'),'next','Next (N)').onclick=()=>HD.step(1);$('pp').onclick=()=>HD.toggle();

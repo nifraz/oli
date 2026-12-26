@@ -40,13 +40,13 @@ def build(root, accept_removals=False, progress=print, preview=False):
 
     bad_covers = _small_covers(root, albums, out)
     library = {"v": 1, "built": datetime.now().isoformat(timespec="seconds"), "albums": albums}
-    write(out / "lyrics.js", f"window.LYRICS={_script({**extra, **lyrics})};\n")
+    write(out / "lyrics.js", f"window.LYRICS={info.script({**extra, **lyrics})};\n")
     if not trouble:  # else the stories of the last build stay
         _stories(db, films, out / "story.js")
     heard, lost, heard_trouble = _heard(out / "heard.json", albums, root)
     about, bad_presets = _about(out / "info.js", films, heard)
-    write(out / "info.js", f"window.INFO={_script(about)};\n")
-    write(out / "library.js", f"window.LIBRARY={_script(library)};\n")
+    write(out / "info.js", info.handed("INFO", about))
+    write(out / "library.js", info.handed("LIBRARY", library))
     if OLD.exists() and not preview:
         write(root / "Player.html", OLD.read_text("utf-8"))
     write(root / _page_name(preview), page_text())
@@ -106,7 +106,7 @@ def _catalogue(db, out, ids, lyrics):
 def _stories(db, films, file):
     told = info.stories(db, films["films"]) if films.get("films") and db.exists() else {}
     if told:
-        write(file, f"window.STORY={_script(told)};\n")
+        write(file, f"window.STORY={info.script(told)};\n")
     elif not films:
         file.unlink(missing_ok=True)
 
@@ -145,10 +145,8 @@ def page_text(folder=HERE / "page"):
 def _known(library):
     """Song IDs and dates from the last build."""
     try:
-        text = library.read_text("utf-8")
-        albums = json.loads(text[text.index("=") + 1:].rstrip(";\n"))["albums"]
-        return {s["i"]: s.get("m", 0) for a in albums for s in a["s"]}
-    except (OSError, ValueError, KeyError, TypeError):
+        return {s["i"]: s.get("m", 0) for a in info.last(library)["albums"] for s in a["s"]}
+    except (KeyError, TypeError):
         return {}
 
 
@@ -186,11 +184,6 @@ def _common(values):
 
 def _full(item):
     return {k: v for k, v in item.items() if v}
-
-
-def _script(value):
-    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    return text.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
 
 def main():
