@@ -25,7 +25,7 @@ def presets(file):
     except (OSError, ValueError):
         return {}, [file.name]
     for name, levels in found.items():
-        if isinstance(levels, list) and len(levels) in (10, 15) and all(type(v) in (int, float) and math.isfinite(v) for v in levels):
+        if isinstance(levels, list) and len(levels) in (10, 15, 18) and all(type(v) in (int, float) and math.isfinite(v) for v in levels):
             good[name] = [max(-LOUDEST, min(LOUDEST, v)) for v in levels]
         else:
             bad.append(name)

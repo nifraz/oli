@@ -23,7 +23,7 @@ HD.mini=async()=>{const api=window.documentPictureInPicture;if(!api)return HD.sa
     draw(){shape=shapeOf(win.innerWidth,win.innerHeight);const on=doc.activeElement?.className,s=cur;body.replaceChildren();for(const k in SHAPES)body.classList.toggle(k,k===shape);line=left=nx=null;
       if(s?.al)HD.cover(s.al,160,el('div',null,body,'glow'));const pic=el('button',null,body,'pic'),c=HD.cover(s?.al,0,pic);pic.disabled=!s;pic.tip='Show it in Oli';pic.setAttribute('aria-label','Show this song in Oli');pic.onclick=()=>{window.focus();HD.spot()};
       /* the small cover is there at once, and the sharp one comes over it */
-      if(s?.al?.v&&s.al.c&&!s.al.noCover){const g=el('img',null,c);g.alt='';g.decoding='async';g.onerror=()=>g.remove();g.src=enc(within(s.al,s.al.c))}
+      if(s?.al?.v&&s.al.c&&!s.al.noCover){const g=el('img',null,c);g.alt='';g.decoding='async';g.onerror=()=>g.remove();setCoverImg(g,s.al,()=>g.remove())}
       const r=el('div',null,body,'r');for(const k of{slim:['t','row','line'],card:['t','row','line','times'],tall:['t','line','times','row']}[shape])parts[k](r);if(shape==='tall')parts.next(body);this.state();this.next();this.time();if(on)[...body.querySelectorAll('button')].find(b=>b.className===on)?.focus({preventScroll:true})}};
   body.className='mini';mini.look();mini.draw();hovers(doc);win.addEventListener('keydown',onKey);
   win.addEventListener('resize',()=>{if(!mini)return;if(shapeOf(win.innerWidth,win.innerHeight)!==shape)mini.draw();else{mini.next();mini.wave(true)}clearTimeout(sizeSoon);sizeSoon=setTimeout(()=>setSetting('mini',[win.innerWidth,win.innerHeight]),300)});

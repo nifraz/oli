@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a6170">
 <title>Oli</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 color=%22%231a9aa6%22 fill=%22%231a9aa6%22><circle cx=%2210%22 cy=%2212%22 r=%223.2%22/><path fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 d=%22M4.7 12H2M6.2 8.2 4.3 6.3M6.2 15.8 4.3 17.7M10 6.7V4M10 17.3V20M14.2 7.8a6 6 0 0 1 0 8.4M17.1 4.9a10 10 0 0 1 0 14.2%22/></svg>">
 <!-- Made by build_player.py from the files in its folder page. Edit those, not this copy. -->
@@ -23,6 +23,7 @@ if(FRAME){r.style.cssText=FRAME.css;r.className=FRAME.cls+' boot';for(const k of
 <div id="pos"><span class="time" id="t0">0:00</span><span id="line"><canvas id="wave" aria-hidden="true"></canvas><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Position"><span id="ticks"></span></span><button class="time" id="t1">0:00</button></div>
 <div id="marks" class="marks"></div>
 <div id="end"><button class="ic" id="be"></button><button class="ic" id="bf"></button><span class="split" id="l1"></span><button class="ic" id="bl"></button><button class="ic" id="bd"></button><button class="ic" id="bq"></button><span class="split" id="l2"></span><button class="ic" id="sleep"></button><button class="ic" id="mini" aria-pressed="false"></button><button class="ic" id="full" aria-pressed="false"></button><button class="ic" id="bm"></button><button class="ic" id="bsing"></button><button class="ic" id="barmore" hidden></button></div></footer>
+<nav id="mnav" aria-label="Navigation"></nav>
 <script>
 /* It lies over the page, which is not ready and so not to be seen, and goes when Oli says so (BOOTED), or at the latest when all is loaded, also after an error. Without anything to remember, or in a narrow window, it is the sign of Oli */
 {const r=document.documentElement,b=document.body,f=innerWidth<820?null:FRAME,box=document.createElement('div'),into=document.createElement('div');box.id='boot';into.className='in';into.inert=true;
@@ -47,7 +48,9 @@ let done=false;window.BOOTED=()=>{if(done)return;done=true;r.classList.remove('b
 <section data-s="panels"></section>
 <section data-s="bar"></section>
 <section data-s="menus"><div class="ln top"><span>In the menu of a song<br><span class="m s">Play, the queue, stars and heart are always there</span></span><div class="ticks_" id="menuticks"></div></div></section>
-<section data-s="library"><div class="ln"><span>Open Oli on</span><select id="start" aria-label="Open Oli on"><option value="home">Home</option><option value="last">The tab I left</option></select></div>
+<section data-s="library"><div class="ln top" id="srcset" hidden><span>Music source<br><span class="m s" id="srcinfo"></span></span><div class="row"><button class="btn" id="srcpick">Change library…</button><button class="btn" id="srcscan" hidden>Rescan</button></div></div>
+<div class="ln" id="qualrow" hidden><span>Streaming quality<br><span class="m s">Transcoding needs serve.py with ffmpeg</span></span><select id="quality" aria-label="Streaming quality"><option value="orig">Original (lossless)</option><option value="opus-160">Opus 160 kbps (mobile)</option><option value="opus-96">Opus 96 kbps (low data)</option><option value="aac-192">AAC 192 kbps (Safari / iOS)</option></select></div>
+<div class="ln"><span>Open Oli on</span><select id="start" aria-label="Open Oli on"><option value="home">Home</option><option value="last">The tab I left</option></select></div>
 <label class="c"><input type="checkbox" id="letters"><span>Letters beside long lists<br><span class="m s">A strip from A to Z, to go to a place in the songs, the albums and the lists of Filter</span></span></label>
 <label class="c"><input type="checkbox" id="hid"><span>Show folders that start with _<br><span class="m s">Duplicates, removed and unidentified songs</span></span></label>
 <div class="ln top"><span>Calm or lively<br><span class="m s">How each song sounds, for filters, mixes, journeys and a map. Needs the sound tools</span></span><div class="moodbox"><p class="txt"></p><button class="btn"></button></div></div>
@@ -58,7 +61,8 @@ let done=false;window.BOOTED=()=>{if(done)return;done=true;r.classList.remove('b
 <label class="c"><input type="checkbox" id="skip"><span>Skip silence<br><span class="m s">At the start and end of songs. Needs the sound tools</span></span></label>
 <label class="c"><input type="checkbox" id="join"><span>Join songs without a gap<br><span class="m s">For albums that run on. Needs the sound tools. New, so it is off at first</span></span></label></section>
 <section data-s="data"><div class="ln top"><span>Your data<br><span class="m s">Favourites, ratings, playlists, play counts, bookmarks, notes, saved searches and layouts</span></span><div class="row"><button class="btn" id="export">Export</button><button class="btn" id="import">Import</button></div></div>
-<div class="ln top"><span>Automatic copy<br><span class="m s">All of it, in a file of your choice</span></span><div id="auto"></div></div><input type="file" id="file" accept=".json" hidden>
+<div class="ln top"><span>Automatic copy<br><span class="m s">All of it, in a file of your choice</span></span><div id="auto"></div></div><input type="file" id="file" accept=".json" hidden><input type="file" id="dirfile" webkitdirectory multiple hidden>
+<div class="ln top" id="offsec" hidden><span>Offline downloads<br><span class="m s">Saved albums and playlists for offline playback</span></span><div><div class="row" style="margin-bottom:6px"><select id="offfmt" aria-label="Offline download format"><option value="opus-160">Compact (Opus 160 kbps)</option><option value="opus-96">Small (Opus 96 kbps)</option><option value="orig">Original (lossless)</option></select></div><div id="offbox"></div></div></div>
 <div class="ln"><span>Keys</span><button class="btn" id="keysb">Keyboard shortcuts…</button></div></section></div></div>
 <dialog id="bigcover" aria-label="Cover"><button aria-label="Make it small again"><img alt=""></button><p><b></b><span></span></p></dialog>
 <dialog id="dlg"><form method="dialog"><h2></h2><input type="text" maxlength="100"><div class="row"></div></form></dialog>
@@ -82,6 +86,7 @@ let done=false;window.BOOTED=()=>{if(done)return;done=true;r.classList.remove('b
 <dialog id="queues" class="sheet" aria-labelledby="queuest"><header><h2 id="queuest">Queues</h2><button class="ic shut"></button></header>
 <div class="list"></div><p class="m none">When you start another list, the queue you leave is set aside here, with its song and second. The last ten stay, and those you give a name.</p></dialog>
 <dialog id="sing" aria-label="Sing along"><header><div><h2></h2><span class="by"></span></div><div class="tools_"></div><button class="ic big_"></button><button class="ic shut"></button></header><div class="words" tabindex="-1"></div></dialog>
+<dialog id="msheet" class="sheet msheet" aria-label="Now playing"><header><h2 class="m s">Now playing</h2><button class="ic shut"></button></header><div class="mpage"></div></dialog>
 <dialog id="rule" class="sheet" aria-labelledby="rulet"><header><h2 id="rulet"></h2><button class="ic shut"></button></header>
 <form><label>Name<input type="text" class="name" maxlength="100"></label>
 <label class="row">Songs that match <select class="all"><option value="all">all</option><option value="any">any</option></select> of these</label>

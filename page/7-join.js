@@ -70,7 +70,7 @@ function flow(){const c=snd.context,sr=c.sampleRate,out=c.createGain();out.conne
 
 /* ---- which player a song gets ---- */
 let joining=setting('join',false);const ordinary=new Set(); // songs that only the ordinary player can play
-const joinable=s=>joining&&snd.on&&!!window.AudioDecoder&&/\.flac$/i.test(s?.f||'')&&!ordinary.has(s.i);
+const joinable=s=>joining&&snd.on&&!!window.AudioDecoder&&/\.flac$/i.test(s?.f||'')&&!ordinary.has(s.i)&&!HD.source.isCompact?.();
 function fitting(a,s){const want=joinable(s);if(!snd.on||want===!!a.flow)return a;for(const e of EVENTS)a[e]=null;a.pause();a.removeAttribute('src');a.load();const b=want?flow():element();A[A.indexOf(a)]=b;wire(b);return b}
 /* the ordinary player takes over a song that this one can't play */
 function otherwise(a){ordinary.add(a.what.i);const t=a.currentTime,b=attach(a,a.u,a.what,t);b.song=a.song;volume();if(b===A[live]&&want)start(b)}

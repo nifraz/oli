@@ -1,7 +1,8 @@
 const inOrder=(p,q)=>(p.al.y||9999)-(q.al.y||9999)||compare(p.al.t,q.al.t)||p.al.s.indexOf(p)-q.al.s.indexOf(q);
 const newest=(p,q)=>(q.m||0)-(p.m||0)||inOrder(p,q),played=()=>{const p=plays;return{p,list:HD.songs.filter(s=>p[s.i])}};
 const SMART={'Favourites':()=>HD.songs.filter(s=>fav.has(s.i)).sort(inOrder),'Recently added':()=>[...HD.songs].sort(newest).slice(0,100),'Recently played':()=>{const{p,list}=played();return list.sort((a,b)=>p[b.i][1]-p[a.i][1]).slice(0,100)},
-  'Most played':()=>{const{p,list}=played();return list.sort((a,b)=>p[b.i][0]-p[a.i][0]||p[b.i][1]-p[a.i][1]).slice(0,25)},'Never played':()=>HD.songs.filter(s=>!plays[s.i]).sort(inOrder),'Often skipped':()=>HD.songs.filter(s=>skips[s.i]>1).sort((p,q)=>skips[q.i]-skips[p.i]||inOrder(p,q)),'With bookmarks or notes':()=>HD.songs.filter(s=>marks[s.i]).sort(inOrder)};
+  'Most played':()=>{const{p,list}=played();return list.sort((a,b)=>p[b.i][0]-p[a.i][0]||p[b.i][1]-p[a.i][1]).slice(0,25)},'Never played':()=>HD.songs.filter(s=>!plays[s.i]).sort(inOrder),'Often skipped':()=>HD.songs.filter(s=>skips[s.i]>1).sort((p,q)=>skips[q.i]-skips[p.i]||inOrder(p,q)),'With bookmarks or notes':()=>HD.songs.filter(s=>marks[s.i]).sort(inOrder),'Downloaded':()=>HD.songs.filter(s=>HD.offline?.has(s.i)).sort(inOrder)};
+const smartNames=()=>Object.keys(SMART).filter(n=>n!=='Downloaded'||!IS_FILE||HD.offline?.count()>0);
 const SKIPPED='Often skipped';
 
 /* ---- filters ---- of(song) gives the values of a song. Without "plain", spellings such as "S.P." and "S. P." count as one */

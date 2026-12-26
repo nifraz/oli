@@ -32,7 +32,7 @@ const less=matchMedia('(prefers-reduced-motion:reduce)');
 /* ---- the engine ---- shared by the live view and the meters. It works only while one of them is on screen */
 const tap={users:{},gen:0,joined:false,node:null,worker:null,work:[0,0,0,0],beat:[0,0,.5],listeners:[],troubles:[],
   want(who,yes){const had=this.users[who];this.users[who]=yes;if(yes!==had)this.tune()},
-  async open(){const c=this.context=snd.context;await c.audioWorklet.addModule('data:text/javascript,'+encodeURIComponent(TAP));const n=new AudioWorkletNode(c,'oli-tap',{numberOfInputs:1,numberOfOutputs:0,channelCount:2,channelCountMode:'explicit'}),w=makeWorker(LIVE_WORKER),{port1,port2}=new MessageChannel();
+  async open(){const c=this.context=snd.context;let u=URL.createObjectURL(new Blob([TAP],{type:'text/javascript'}));try{await c.audioWorklet.addModule(u)}catch(e){await c.audioWorklet.addModule('data:text/javascript,'+encodeURIComponent(TAP))}finally{URL.revokeObjectURL(u)}const n=new AudioWorkletNode(c,'oli-tap',{numberOfInputs:1,numberOfOutputs:0,channelCount:2,channelCountMode:'explicit'}),w=makeWorker(LIVE_WORKER),{port1,port2}=new MessageChannel();
     if(c!==snd.context){w.done();return}n.port.postMessage(port1,[port1]);w.postMessage({port:port2},[port2]);w.onmessage=e=>this.hear(e.data);w.onerror=e=>console.warn('live view: '+e.message);this.node=n;this.worker=w},
   /* tells the worker what is needed. A new "gen" starts the history again */
   tune(again){if(!snd.on)return;if(this.context&&this.context!==snd.context)this.leave();if(this.failed)return;const{picture,meters}=this.users,on=!!(picture||meters);if(on&&!this.worker){this.opening??=this.open().then(()=>this.tune(),e=>{this.failed=true;this.troubles.forEach(f=>f(e))});return}if(!this.worker)return;
@@ -111,7 +111,7 @@ const span_=()=>MINUTES*60*look_.speed;
     const key=ends.map(v=>Math.round(v/3)).join()+Math.round(span);if(dirty||pointer||key!==view.key||cut.some(n=>at-n<span)){view.key=key;dirty=false;paint(at,span)}
     view.frames++;still=sounding()?0:still+1;if(still<60||l.backdrop&&sounding())going=requestAnimationFrame(frame)};
   const run=()=>{still=0;if(!going&&view.shown){then=performance.now();going=requestAnimationFrame(frame)}};view.run=run;
-  const fetchCover=async()=>{const al=cur?.al;if(al===coverOf)return;coverOf=al;let image=null;if(al?.c&&snd.on)try{const b=await createImageBitmap(await openSong({al,f:al.c}),{resizeWidth:96,resizeHeight:96,resizeQuality:'medium'}),c=new OffscreenCanvas(96,96),g=c.getContext('2d');g.filter='blur(7px) brightness(.8)';g.drawImage(b,-8,-8,112,112);image=c}catch(e){}if(coverOf===al&&pic)pic.cover(image)};
+  const fetchCover=async()=>{const al=cur?.al;if(al===coverOf)return;coverOf=al;let image=null;if(al?.c&&snd.on)try{const b=await createImageBitmap(await HD.source.openCover(al),{resizeWidth:96,resizeHeight:96,resizeQuality:'medium'}),c=new OffscreenCanvas(96,96),g=c.getContext('2d');g.filter='blur(7px) brightness(.8)';g.drawImage(b,-8,-8,112,112);image=c}catch(e){}if(coverOf===al&&pic)pic.cover(image)};
   /* leaves the live view for the bars, without changing what is saved */
   const fail=(say,e)=>{if(e)console.warn(e);pic=null;view.stop('bars');HD.say(say)};tap.troubles.push(e=>{if(view.shown)fail('This browser cannot follow the sound for the live view, so here are the bars.',e)});
 

@@ -152,6 +152,24 @@ With `--preview` the new page is `Player-preview.html`, and `Player.html` stays 
 Reading the songs takes a second or two. Meanwhile Oli shows how it looked when you left it, without the songs, and nothing moves when
 they come. The first time it shows its sign.
 
+## Online & Mobile (PWA + Companion Server)
+
+Oli can also run as a hosted static Progressive Web App (GitHub Pages or Cloudflare Pages) with zero uploads and browser-only storage:
+
+    python3 build_web.py --out dist
+
+Deploy `dist/` to GitHub Pages (via `.github/workflows/pages.yml`) or Cloudflare Pages. Visitors can open a local music folder directly in the browser (using pre-built `_Player` data or in-browser FLAC scanning), or connect to their own companion server.
+
+To stream your library to a phone, unlock zero-prompt Web Audio sound tools across browsers, download albums/playlists for offline playback, and transcode on the fly (Opus/AAC for mobile bandwidth, or FLAC for ALAC `.m4a` files in Chrome/Edge):
+
+    python3 serve.py "/path/to/music" --host 0.0.0.0 --port 8080 --web-dir dist
+
+Optional flags: `--token SECRET` (requires `Authorization: Bearer` or `?token=...`), `--cors-origin https://your-host`, `--cache-mb 2048`, and `--build`. A `Dockerfile` is also included for container deployments.
+
+To import or refresh 18-band `.feq` equaliser presets into Oli's bundled preset pack:
+
+    python3 eq_presets.py "/path/to/EQ-Presets"
+
 ## Files of your own
 
 Two files in `_Player` are yours. The build reads them, and works without them:

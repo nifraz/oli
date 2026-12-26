@@ -6,7 +6,7 @@ HD.on=(k,f)=>listeners[k].push(f);const tell=(k,s)=>listeners[k].forEach(f=>f(s)
 HD.players=A;Object.defineProperty(HD,'audio',{get:()=>A[live]});HD.state={get queue(){return queue.map(e=>e.s)},get pos(){return pos},get shuffle(){return shuffle},get repeat(){return repeat}};
 const sounding=()=>!!cur&&want&&(!A[live].paused||A[live].opening); // after an error the browser still says it isn't paused
 const broken=a=>!!a.error||!!a.lost;
-const url=s=>s.al&&!s.gone?enc(within(s.al,s.f)):'';
+const url=s=>HD.source.audioUrl(s);
 const mixed=list=>{list=[...list];for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]]}return list};
 /* chance alone makes clumps. Each next song is the best of 60 drawn by chance: another composer and singer than the last ones, no title of the last 60 songs, and not one heard in the last four months or often skipped, as long as there are others */
 const SPREAD=500,LATELY=120*86400;
@@ -44,13 +44,17 @@ HD.step=(k,auto)=>{if(!queue.length)return;const a=A[live];if(k<0&&!auto&&a.curr
   if(n<0){if(auto){want=false;paintState()}return}load(n,auto||want)};
 HD.toggle=()=>{clearTimeout(skipTimer);const a=A[live];if(!cur){playChosen();return}failed=0;
   if(sounding()){want=false;endFade();a.pause();if(a.opening)paintState()}else if(cur.gone)HD.step(1,true);else if(broken(a))load(pos,true);else if(a.ended){const n=follows();load(n<0?Math.max(0,usable(0,1)):n,true)}else{want=true;start(a)}};
-const start=a=>{snd.wake().then(auto.wake);snd.context?.resume();if(a.opening){paintState();return}a.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;HD.say('Press play to start.');paintState()}})};
+const start=a=>{if(!snd.on&&HD.source.supportsDirectAudio)snd.enableHttp();snd.wake().then(auto.wake);snd.context?.resume();if(a.opening){paintState();return}a.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;HD.say('Press play to start.');paintState()}})};
 /* u, the link, stays the mark of which song a player holds. With the sound tools on, the song itself comes from the folder a moment later */
 const letGo=a=>{if(a.blob){URL.revokeObjectURL(a.blob);a.blob=null}};
 function attach(a,u,s,at=0){a=fitting(a,u?s:null);a.what=s;a.pause();a.u=u;a.at=at;a.lost=false;a.opening=null;a.from=0;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u)a.currentTime=at},{once:true});
-  if(!snd.on||!u){letGo(a);if(u)a.src=u;else a.removeAttribute('src');return a}
+  const offline=s&&HD.offline?.has(s.i);
+  if(!u){letGo(a);a.removeAttribute('src');return a}
+  if(!offline&&HD.source.directStream&&!a.flow){letGo(a);if(HD.source.usesCors)a.crossOrigin='anonymous';else a.removeAttribute('crossorigin');a.src=u;
+    if(snd.on&&skip&&!at&&!HD.source.isCompact?.()){const mark=u;openSong(s).then(file=>{if(a.u===mark)skipLead(a,file,mark)}).catch(()=>{})}return a}
+  if(!offline&&!snd.on&&HD.source.kind==='file'){letGo(a);a.src=u;return a}
   if(a.src){a.removeAttribute('src');a.load()}letGo(a);const mine=a.opening={};
-  openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;a.blob=URL.createObjectURL(file);if(a.flow)a.open(file);else a.src=a.blob;if(skip&&!at)skipLead(a,file);if(a===A[live]&&want)start(a)},e=>{if(a.opening!==mine)return;a.opening=null;if(/NotAllowed|Security/.test(e.name))return snd.off();a.lost=true;a.onerror()});return a}
+  openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;a.blob=URL.createObjectURL(file);if(a.flow)a.open(file);else a.src=a.blob;if(skip&&!at)skipLead(a,file);if(a===A[live]&&want)start(a)},e=>{if(a.opening!==mine)return;a.opening=null;if(/NotAllowed|Security/.test(e.name)&&HD.source.kind==='file')return snd.off();a.lost=true;a.onerror()});return a}
 /* puts new players in place of the present ones, and carries on where the song was */
 function rewire(make){endFade();const a=A[live],t=a.ended?0:a.readyState?a.currentTime:a.at||0;for(const x of A){for(const e of EVENTS)x[e]=null;x.pause();x.removeAttribute('src');x.load()}
   A.splice(0,2,make(),make());A.forEach(wire);live=0;tried='';let b=A[0];if(cur&&!cur.gone){b=attach(b,url(cur),cur,t);b.song=cur;last=t}volume();if(want&&cur)start(b);paintState()}

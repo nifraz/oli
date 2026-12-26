@@ -40,7 +40,7 @@ let cardFor=null,cardSoon,cardLast=-1e9;
 function cardLeave(){clearTimeout(cardSoon);cardFor=null;if($('card')){$('card').remove();cardLast=performance.now()}}
 const cardTop=(f,a,name,...lines)=>{const cover=HD.cover(a,112,f);
   /* the small cover is there at once, and the sharp one comes over it */
-  if(a.v&&a.c&&!a.noCover){const g=el('img',null,cover);g.alt='';g.decoding='async';g.onerror=()=>g.remove();g.src=enc(within(a,a.c))}
+  if(a.v&&a.c&&!a.noCover){const g=el('img',null,cover);g.alt='';g.decoding='async';g.onerror=()=>g.remove();setCoverImg(g,a,()=>g.remove())}
   const d=el('div',null,f,'t');el('b',name,d);for(const[t,c]of lines)if(t)el('div',t,d,c)};
 const cardShow=c=>{if(!c.isConnected||$('menu')||document.body.classList.contains('moving'))return;const tile=c.closest('.al,.ah');if(tile)return tile.album&&albumCard(c,tile);const s=c.closest('.tr,.qi')?.song;if(!s?.al||s.gone)return;const f=overIt('card',c),a=s.al;
   cardTop(f,a,s.t,[list(s.a),'m'],[a.t+(a.y?' · '+a.y.slice(0,4):'')]);const p=plays[s.i],dl=el('dl',null,f);

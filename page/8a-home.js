@@ -1,6 +1,6 @@
 /* ---- when songs were played ---- here, and before Oli as far as that is known */
 HD.now=()=>new Date();
-const HEARD=window.INFO?.heard||{};let known_=null;watchers.push(k=>{if(k==='plays'||k==='log')known_=null});
+let HEARD=window.INFO?.heard||{};let known_=null;watchers.push(k=>{if(k==='plays'||k==='log')known_=null});HD.onLibrary(()=>{HEARD=window.INFO?.heard||{};known_=null});
 /* id -> times in seconds, first to last. Two notes within 10 minutes are one play */
 const allTimes=()=>known_??=(()=>{const m=new Map(),add=(i,t)=>{const l=m.get(i);l?l.push(t):m.set(i,[t])};
   for(const i in HEARD)for(const t of HEARD[i])add(i,t);for(const[t,i]of HD.store.get('log',[]))add(i,t);for(const i in plays)if(plays[i][1])add(i,plays[i][1]);

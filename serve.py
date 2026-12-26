@@ -1,0 +1,462 @@
+"""Minimal companion static server & on-the-fly transcoding proxy for Oli.
+
+    python3 serve.py /path/to/music --port 8080 --web-dir dist
+
+Serves _Player/* and audio files with HTTP Range (206) and CORS headers, plus
+optional ffmpeg transcoding (/stream/<path>?format=opus&bitrate=160) for mobile
+bandwidth savings and ALAC .m4a playback in Chrome/Edge. Zero database required.
+"""
+import argparse
+import hashlib
+import hmac
+import json
+import mimetypes
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+import build_player
+
+HERE = Path(__file__).resolve().parent
+AUDIO_EXTS = {".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
+ALLOWED_BITRATES = {64, 96, 128, 160, 192, 256, 320}
+FORMATS = {
+    "opus": ("audio/ogg", ".ogg", lambda br: ["-c:a", "libopus", "-b:a", f"{br}k", "-f", "ogg"]),
+    "aac": ("audio/mp4", ".m4a", lambda br: ["-c:a", "aac", "-b:a", f"{br}k", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4"]),
+    "flac": ("audio/flac", ".flac", lambda _br: ["-c:a", "flac", "-f", "flac"]),
+}
+WEB_PUBLIC = {"", "index.html", "manifest.webmanifest", "sw.js", "presets-pack.json", "app.js", "style.css", "tap-worklet.js"}
+RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
+
+mimetypes.add_type("audio/flac", ".flac")
+mimetypes.add_type("audio/mp4", ".m4a")
+mimetypes.add_type("audio/ogg", ".ogg")
+mimetypes.add_type("audio/ogg", ".opus")
+mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+
+class TranscodeCache:
+    """Bounded LRU disk cache for transcoded tracks so seeking and repeat plays are instant."""
+
+    def __init__(self, directory, max_mb=2048):
+        self.dir = Path(directory) if directory else None
+        self.max_bytes = max(0, int(max_mb)) * 1024 * 1024
+        self.lock = threading.Lock()
+        if self.dir and self.max_bytes > 0:
+            self.dir.mkdir(parents=True, exist_ok=True)
+
+    def path_for(self, src_path, fmt, bitrate):
+        if not self.dir or self.max_bytes <= 0:
+            return None
+        st = src_path.stat()
+        key = hashlib.sha256(f"{src_path}:{st.st_size}:{st.st_mtime_ns}:{fmt}:{bitrate}".encode()).hexdigest()[:24]
+        return self.dir / f"{key}{FORMATS[fmt][1]}"
+
+    def get(self, target):
+        if target and target.is_file():
+            try:
+                os.utime(target, None)
+            except OSError:
+                pass
+            return target
+        return None
+
+    def prune(self):
+        if not self.dir or self.max_bytes <= 0:
+            return
+        with self.lock:
+            entries = []
+            total = 0
+            for p in self.dir.iterdir():
+                if not p.is_file() or p.suffix == ".tmp":
+                    continue
+                try:
+                    st = p.stat()
+                    entries.append((st.st_atime, st.st_size, p))
+                    total += st.st_size
+                except OSError:
+                    continue
+            if total <= self.max_bytes:
+                return
+            entries.sort()
+            for _, size, p in entries:
+                if total <= self.max_bytes * 0.85:
+                    break
+                try:
+                    p.unlink()
+                    total -= size
+                except OSError:
+                    pass
+
+
+def safe_resolve(root, rel_path):
+    """Resolve rel_path under root, returning None on traversal or missing file."""
+    cleaned = unquote(rel_path).lstrip("/")
+    if not cleaned or "\x00" in cleaned:
+        return None
+    try:
+        target = (root / cleaned).resolve()
+        if not target.is_relative_to(root):
+            return None
+        return target
+    except (OSError, ValueError):
+        return None
+
+
+def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="", cors_origin="*",
+                cache_dir=None, cache_mb=2048, ffmpeg_bin=None):
+    music_root = Path(music_root).resolve()
+    web_root = Path(web_dir).resolve() if web_dir and Path(web_dir).is_dir() else None
+    ffmpeg = ffmpeg_bin or shutil.which("ffmpeg")
+    if cache_dir is None:
+        cache_dir = Path(tempfile.gettempdir()) / "oli-transcode-cache"
+    cache = TranscodeCache(cache_dir, cache_mb)
+    scan_lock = threading.Lock()
+    scan_state = {"running": False, "last": None, "error": ""}
+
+    def run_scan():
+        if not scan_lock.acquire(blocking=False):
+            return False
+        scan_state.update(running=True, error="")
+        def worker():
+            try:
+                res = build_player.build(music_root, progress=lambda *_: None)
+                scan_state.update(running=False, last={"at": int(time.time()), "songs": res["songs"], "albums": res["albums"]}, error="")
+            except Exception as e:
+                scan_state.update(running=False, error=str(e))
+            finally:
+                scan_lock.release()
+        threading.Thread(target=worker, daemon=True).start()
+        return True
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt, *args):
+            if os.environ.get("OLI_SERVE_QUIET"):
+                return
+            super().log_message(fmt, *args)
+
+        def _cors(self):
+            origin = self.headers.get("Origin")
+            if cors_origin == "*":
+                allow = origin or "*"
+            else:
+                allow = cors_origin
+            self.send_header("Access-Control-Allow-Origin", allow)
+            self.send_header("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Range, Content-Type")
+            self.send_header("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges, ETag")
+            if allow != "*":
+                self.send_header("Vary", "Origin")
+
+        def _authed(self, qs):
+            if not token:
+                return True
+            hdr = self.headers.get("Authorization", "")
+            cand = hdr[7:].strip() if hdr.startswith("Bearer ") else (qs.get("token", [""])[0] or "")
+            return hmac.compare_digest(cand, token)
+
+        def _send_json(self, status, payload):
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self._cors()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+        def _send_error(self, status, msg):
+            self._send_json(status, {"error": msg})
+
+        def _send_file(self, path, head_only=False, content_type=None, immutable=False):
+            try:
+                st = path.stat()
+            except OSError:
+                return self._send_error(HTTPStatus.NOT_FOUND, "Not found")
+            if not path.is_file():
+                return self._send_error(HTTPStatus.NOT_FOUND, "Not found")
+
+            size = st.st_size
+            etag = f'W/"{st.st_mtime_ns:x}-{size:x}"'
+            if self.headers.get("If-None-Match") == etag and not self.headers.get("Range"):
+                self.send_response(HTTPStatus.NOT_MODIFIED)
+                self._cors()
+                self.send_header("ETag", etag)
+                self.end_headers()
+                return
+
+            ctype = content_type or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+            if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
+                ctype += "; charset=utf-8"
+
+            range_hdr = self.headers.get("Range")
+            start, end, status = 0, size - 1, HTTPStatus.OK
+            if range_hdr and size > 0:
+                m = RANGE_RE.match(range_hdr.strip())
+                if not m:
+                    self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    self._cors()
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                raw_start, raw_end = m.groups()
+                if raw_start == "" and raw_end == "":
+                    return self._send_error(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE, "Invalid range")
+                if raw_start == "":
+                    length = int(raw_end)
+                    start = max(0, size - length)
+                    end = size - 1
+                else:
+                    start = int(raw_start)
+                    end = int(raw_end) if raw_end else size - 1
+                if start >= size or start > end:
+                    self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    self._cors()
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                end = min(end, size - 1)
+                status = HTTPStatus.PARTIAL_CONTENT
+
+            length = max(0, end - start + 1) if size > 0 else 0
+            self.send_response(status)
+            self._cors()
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(length))
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable" if immutable else "no-cache")
+            if status == HTTPStatus.PARTIAL_CONTENT:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.end_headers()
+            if head_only or length == 0:
+                return
+            try:
+                with path.open("rb") as f:
+                    f.seek(start)
+                    remaining = length
+                    while remaining > 0:
+                        chunk = f.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+        def _handle_stream(self, rel_path, qs, head_only=False):
+            src = safe_resolve(music_root, rel_path)
+            if not src or not src.is_file() or src.suffix.lower() not in AUDIO_EXTS:
+                return self._send_error(HTTPStatus.NOT_FOUND, "Audio file not found")
+            fmt = (qs.get("format", ["orig"])[0] or "orig").lower()
+            if fmt == "orig":
+                return self._send_file(src, head_only=head_only)
+            if fmt not in FORMATS:
+                return self._send_error(HTTPStatus.BAD_REQUEST, f"Unsupported format: {fmt}")
+            if not ffmpeg:
+                return self._send_error(HTTPStatus.SERVICE_UNAVAILABLE, "ffmpeg is not installed on this server")
+            try:
+                bitrate = int(qs.get("bitrate", ["160"])[0])
+            except ValueError:
+                bitrate = 160
+            if bitrate not in ALLOWED_BITRATES:
+                bitrate = min(ALLOWED_BITRATES, key=lambda b: abs(b - bitrate))
+
+            ctype, _ext, args_fn = FORMATS[fmt]
+            cached_path = cache.path_for(src, fmt, bitrate)
+            hit = cache.get(cached_path)
+            if hit:
+                return self._send_file(hit, head_only=head_only, content_type=ctype, immutable=True)
+
+            if head_only:
+                self.send_response(HTTPStatus.OK)
+                self._cors()
+                self.send_header("Content-Type", ctype)
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+
+            cmd = [ffmpeg, "-v", "error", "-nostdin", "-i", str(src), "-vn", *args_fn(bitrate), "pipe:1"]
+            tmp_path = Path(f"{cached_path}.{os.getpid()}.{threading.get_ident()}.tmp") if cached_path else None
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            tmp_file = None
+            complete = False
+            try:
+                if tmp_path:
+                    tmp_path.parent.mkdir(parents=True, exist_ok=True)
+                    tmp_file = tmp_path.open("wb")
+                # Buffer first chunk to detect immediate ffmpeg failure before sending 200
+                first = proc.stdout.read(32768)
+                if not first:
+                    err = proc.stderr.read().decode("utf-8", "replace").strip()
+                    proc.wait(timeout=5)
+                    return self._send_error(HTTPStatus.INTERNAL_SERVER_ERROR, err or "Transcoding failed")
+                self.send_response(HTTPStatus.OK)
+                self._cors()
+                self.send_header("Content-Type", ctype)
+                self.send_header("Transfer-Encoding", "chunked")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+
+                def send_chunk(data):
+                    self.wfile.write(f"{len(data):x}\r\n".encode("ascii") + data + b"\r\n")
+                    self.wfile.flush()
+                    if tmp_file:
+                        tmp_file.write(data)
+
+                send_chunk(first)
+                while True:
+                    chunk = proc.stdout.read(32768)
+                    if not chunk:
+                        break
+                    send_chunk(chunk)
+                complete = proc.wait(timeout=10) == 0
+                if tmp_file:
+                    tmp_file.close()
+                    tmp_file = None
+                if tmp_path and complete and cached_path:
+                    try:
+                        os.replace(tmp_path, cached_path)
+                        cache.prune()
+                    except OSError:
+                        tmp_path.unlink(missing_ok=True)
+                    tmp_path = None
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                proc.kill()
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+                if tmp_file:
+                    tmp_file.close()
+                if tmp_path:
+                    if complete and cached_path:
+                        try:
+                            os.replace(tmp_path, cached_path)
+                            cache.prune()
+                        except OSError:
+                            tmp_path.unlink(missing_ok=True)
+                    else:
+                        tmp_path.unlink(missing_ok=True)
+
+        def do_OPTIONS(self):
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self._cors()
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_POST(self):
+            parsed = urlparse(self.path)
+            qs = parse_qs(parsed.query)
+            if not self._authed(qs):
+                return self._send_error(HTTPStatus.UNAUTHORIZED, "Invalid or missing token")
+            if parsed.path == "/api/scan":
+                started = run_scan()
+                return self._send_json(HTTPStatus.ACCEPTED if started else HTTPStatus.OK,
+                                       {"started": started, **scan_state})
+            self._send_error(HTTPStatus.NOT_FOUND, "Not found")
+
+        def do_HEAD(self):
+            self._dispatch(head_only=True)
+
+        def do_GET(self):
+            self._dispatch(head_only=False)
+
+        def _dispatch(self, head_only=False):
+            parsed = urlparse(self.path)
+            qs = parse_qs(parsed.query)
+            raw_path = unquote(parsed.path).lstrip("/")
+
+            # Static web app shell routes (always public so the UI can load and ask for a token if needed)
+            if web_root and (raw_path in WEB_PUBLIC or raw_path.startswith("icons/")):
+                target = web_root / ("index.html" if raw_path == "" else raw_path)
+                if target.is_file():
+                    return self._send_file(target, head_only=head_only)
+
+            if not self._authed(qs):
+                return self._send_error(HTTPStatus.UNAUTHORIZED, "Invalid or missing token")
+
+            if raw_path == "api/meta":
+                return self._send_json(HTTPStatus.OK, {
+                    "app": "oli",
+                    "v": 1,
+                    "transcode": bool(ffmpeg),
+                    "can_scan": True,
+                    "formats": list(FORMATS) if ffmpeg else [],
+                    "scan": scan_state,
+                })
+
+            if raw_path.startswith("stream/"):
+                return self._handle_stream(raw_path[len("stream/"):], qs, head_only=head_only)
+
+            target = safe_resolve(music_root, raw_path)
+            if not target or not target.is_file():
+                return self._send_error(HTTPStatus.NOT_FOUND, "Not found")
+            immutable = raw_path.startswith("_Player/covers/") and raw_path.endswith(".webp")
+            self._send_file(target, head_only=head_only, immutable=immutable)
+
+    server = ThreadingHTTPServer((host, port), Handler)
+    server.daemon_threads = True
+    return server
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Serve your Oli music library over HTTP with Range and optional transcoding.")
+    parser.add_argument("folder", type=Path, nargs="?", default=build_player.music_folder(),
+                        help="music folder containing _Player/ (default: auto-detect)")
+    parser.add_argument("--host", default="127.0.0.1", help="bind address (use 0.0.0.0 for LAN / Tailscale)")
+    parser.add_argument("--port", type=int, default=8080, help="port to listen on (default: 8080)")
+    parser.add_argument("--web-dir", type=Path, default=HERE / "dist",
+                        help="optional static web bundle directory (default: ./dist if present)")
+    parser.add_argument("--token", default=os.environ.get("OLI_TOKEN", ""),
+                        help="optional access token (or OLI_TOKEN env var)")
+    parser.add_argument("--cors-origin", default="*", help="Access-Control-Allow-Origin header (default: *)")
+    parser.add_argument("--cache-dir", type=Path, default=None, help="transcode cache directory")
+    parser.add_argument("--cache-mb", type=int, default=2048, help="max transcode cache size in MB (default: 2048)")
+    parser.add_argument("--build", action="store_true", help="run build_player.py before starting")
+    args = parser.parse_args()
+
+    if not args.folder or not args.folder.is_dir():
+        parser.error("specify your music folder, e.g.: python3 serve.py /path/to/music")
+    if args.build or not (args.folder / "_Player" / "library.js").is_file():
+        print("Building library index...")
+        build_player.build(args.folder)
+
+    web_dir = args.web_dir if args.web_dir and args.web_dir.is_dir() else None
+    server = make_server(args.folder, host=args.host, port=args.port, web_dir=web_dir,
+                         token=args.token, cors_origin=args.cors_origin,
+                         cache_dir=args.cache_dir, cache_mb=args.cache_mb)
+    print(f"Serving {args.folder.resolve()} at http://{args.host}:{args.port}")
+    if web_dir:
+        print(f"Web app available at http://{args.host}:{args.port}/")
+    print("Transcoding:", "enabled (ffmpeg found)" if shutil.which("ffmpeg") else "disabled (ffmpeg not found)")
+    if args.token:
+        print("Access token required (Bearer header or ?token=...).")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    finally:
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

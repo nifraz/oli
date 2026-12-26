@@ -1,0 +1,173 @@
+/* ---- media sources ---- decouples Oli from file:// so the same app runs offline from disk,
+   from a user-picked local folder in a hosted static web app, from a minimal HTTP/transcoding server, or from offline cache */
+const IS_FILE=location.protocol==='file:';
+const parseAssign=t=>{t=(t||'').trim();if(!t)return null;let s=t[0]==='{'||t[0]==='['?t:t.slice(t.indexOf('=')+1).replace(/;\s*$/,'').trim();
+  if(s.startsWith("JSON.parse('")&&s.endsWith("')"))s=s.slice(12,-2).replace(/\\(.)/g,'$1');
+  else if(s.startsWith('JSON.parse("')&&s.endsWith('")'))s=JSON.parse(s.slice(11,-1));
+  return JSON.parse(s)};
+const cleanBase=u=>String(u||'').trim().replace(/\/+$/,'');
+const withToken=(u,tok)=>!tok?u:u+(u.includes('?')?'&':'?')+'token='+encodeURIComponent(tok);
+const fetchHeaders=tok=>tok?{Authorization:'Bearer '+tok}:{};
+const CAN_PLAY_ALAC=(()=>{try{const a=document.createElement('audio');return!!a.canPlayType('audio/mp4; codecs="alac"')}catch(e){return false}})();
+
+/* sliceable HTTP reader matching File's slice(a,b).arrayBuffer() and arrayBuffer() for FLAC gapless, silence, mood and waveform */
+class HttpSliceReader{
+  constructor(url,size,type,tok){this.url=url;this.size=size||0;this.type=type||'audio/flac';this.tok=tok||''}
+  async ensureSize(){if(this.size>0)return this.size;const r=await fetch(this.url,{method:'HEAD',headers:fetchHeaders(this.tok)});if(!r.ok)throw Error('HTTP '+r.status);this.size=+(r.headers.get('content-length')||0);return this.size}
+  slice(from=0,to){const self=this;return{async arrayBuffer(){const f=Math.max(0,Math.floor(from));let range='bytes='+f+'-';if(to!=null&&Number.isFinite(to)){const end=Math.max(f,Math.floor(to)-1);range='bytes='+f+'-'+end}
+    const r=await fetch(self.url,{headers:{...fetchHeaders(self.tok),Range:range}});if(!r.ok&&r.status!==206)throw Error('HTTP '+r.status);
+    const cr=r.headers.get('content-range');if(cr&&!self.size){const m=/\/(\d+)$/.exec(cr);if(m)self.size=+m[1]}
+    const buf=await r.arrayBuffer();if(r.status===200&&to!=null)return buf.slice(f,Math.floor(to));return buf}}}
+  async arrayBuffer(){const r=await fetch(this.url,{headers:fetchHeaders(this.tok)});if(!r.ok)throw Error('HTTP '+r.status);const buf=await r.arrayBuffer();if(!this.size)this.size=buf.byteLength;return buf}}
+
+function fileSource(){
+  const rel=s=>within(s.al,s.f);
+  return{kind:'file',label:'Local disk',usesCors:false,directStream:false,supportsDirectAudio:false,hasPlayerDir:true,transcodes:false,
+    audioUrl:s=>s.al&&!s.gone?enc(rel(s)):'',
+    sheetUrl:(n,built)=>'_Player/covers/'+n+'.webp?'+encodeURIComponent(built||''),
+    coverUrl:a=>a?.c&&!a.noCover?enc(within(a,a.c)):'',
+    async openBytes(s){let d=snd.handle;if(!d)throw Object.assign(Error('No folder'),{name:'NotAllowedError'});const parts=rel(s).split('/'),file=parts.pop();for(const p of parts)d=await d.getDirectoryHandle(p);return(await d.getFileHandle(file)).getFile()},
+    async openCover(al){return this.openBytes({al,f:al.c})},
+    async loadLyrics(){return new Promise(done=>{const s=el('script');s.src='_Player/lyrics.js';s.onload=s.onerror=()=>done(window.LYRICS||{});document.head.append(s)})},
+    async loadStory(){return new Promise(done=>{const s=el('script');s.src='_Player/story.js';s.onload=s.onerror=()=>done(window.STORY||{});document.head.append(s)})},
+    async checkAvailable(){if(snd.on&&snd.handle)try{await snd.handle.getDirectoryHandle('_Player');return true}catch(e){return e.name!=='NotFoundError'}const a=every.find(a=>a.v);if(!a)return true;
+      return new Promise(done=>{const g=new Image(),t=setTimeout(()=>done(false),8000);g.onload=()=>{clearTimeout(t);done(true)};g.onerror=()=>{clearTimeout(t);done(false)};g.src='_Player/covers/'+Math.floor((a.v-1)/64)+'.webp?'+Date.now()})},
+    dispose(){}}}
+
+function folderSource(handle,scanned){
+  const blobs=new Map(),rel=s=>within(s.al,s.f);
+  const track=u=>{blobs.set(u,u);return u},cached=(key,fn)=>{if(blobs.has(key))return blobs.get(key);const p=Promise.resolve().then(fn).then(u=>{blobs.set(key,u);return u},()=>{blobs.set(key,'');return''});blobs.set(key,p);return p};
+  const fileAt=async path=>{let d=handle;const parts=path.split('/').filter(Boolean),file=parts.pop();for(const p of parts)d=await d.getDirectoryHandle(p);return(await d.getFileHandle(file)).getFile()};
+  const readJson=async name=>{try{return parseAssign(await(await fileAt('_Player/'+name)).text())}catch(e){return null}};
+  return{kind:'folder',label:handle.name||'Local folder',handle,usesCors:false,directStream:false,supportsDirectAudio:false,hasPlayerDir:!scanned,transcodes:false,
+    audioUrl:s=>s.al&&!s.gone?'folder:'+rel(s):'',
+    sheetUrl:n=>cached('sh:'+n,async()=>{if(scanned?.sheets?.has(n))return URL.createObjectURL(scanned.sheets.get(n));const f=await fileAt('_Player/covers/'+n+'.webp');return URL.createObjectURL(f)}),
+    coverUrl:a=>!a?.c||a.noCover?'':cached('cv:'+within(a,a.c),async()=>{if(scanned?.covers?.has(a.p))return URL.createObjectURL(scanned.covers.get(a.p));const f=await fileAt(within(a,a.c));return URL.createObjectURL(f)}),
+    async openBytes(s){return fileAt(rel(s))},
+    async openCover(al){if(scanned?.covers?.has(al.p))return scanned.covers.get(al.p);return fileAt(within(al,al.c))},
+    async loadLyrics(){return scanned?.lyrics||(await readJson('lyrics.js'))||{}},
+    async loadStory(){return(await readJson('story.js'))||{}},
+    async checkAvailable(){try{if(scanned){for await(const _ of handle.entries())return true;return true}await handle.getDirectoryHandle('_Player');return true}catch(e){return e.name!=='NotFoundError'}},
+    dispose(){for(const v of blobs.values())if(typeof v==='string'&&v.startsWith('blob:'))URL.revokeObjectURL(v);blobs.clear()}}}
+
+function filesSource(fileMap,label,scanned){
+  const blobs=new Map(),rel=s=>within(s.al,s.f);
+  const cached=(key,fn)=>{if(blobs.has(key))return blobs.get(key);const p=Promise.resolve().then(fn).then(u=>{blobs.set(key,u);return u},()=>{blobs.set(key,'');return''});blobs.set(key,p);return p};
+  const readJson=async name=>{const f=fileMap.get('_Player/'+name);return f?parseAssign(await f.text()):null};
+  return{kind:'files',label:label||'Selected folder',usesCors:false,directStream:false,supportsDirectAudio:true,hasPlayerDir:!scanned,transcodes:false,
+    audioUrl:s=>s.al&&!s.gone?'files:'+rel(s):'',
+    sheetUrl:n=>cached('sh:'+n,async()=>{if(scanned?.sheets?.has(n))return URL.createObjectURL(scanned.sheets.get(n));const f=fileMap.get('_Player/covers/'+n+'.webp');return f?URL.createObjectURL(f):''}),
+    coverUrl:a=>!a?.c||a.noCover?'':cached('cv:'+within(a,a.c),async()=>{if(scanned?.covers?.has(a.p))return URL.createObjectURL(scanned.covers.get(a.p));const f=fileMap.get(within(a,a.c));return f?URL.createObjectURL(f):''}),
+    async openBytes(s){const f=fileMap.get(rel(s));if(!f)throw Object.assign(Error('Missing file'),{name:'NotFoundError'});return f},
+    async openCover(al){if(scanned?.covers?.has(al.p))return scanned.covers.get(al.p);return fileMap.get(within(al,al.c))},
+    async loadLyrics(){return scanned?.lyrics||(await readJson('lyrics.js'))||{}},
+    async loadStory(){return(await readJson('story.js'))||{}},
+    async checkAvailable(){return true},
+    dispose(){for(const v of blobs.values())if(typeof v==='string'&&v.startsWith('blob:'))URL.revokeObjectURL(v);blobs.clear()}}}
+
+function httpSource(base,opts={}){
+  const root=cleanBase(base),tok=opts.token||'',transcodes=!!opts.transcodes,canScan=!!opts.canScan;
+  const rel=s=>within(s.al,s.f);
+  const quality=()=>setting('quality','orig');
+  const rawUrl=path=>withToken((root?root+'/':'')+enc(path),tok);
+  const streamUrl=(s,forceFmt)=>{const q=forceFmt||quality(),isAlac=/\.m4a$/i.test(s.f||'')&&!CAN_PLAY_ALAC;
+    if(!transcodes)return rawUrl(rel(s));
+    if(q==='orig'&&!isAlac)return rawUrl(rel(s));
+    const[fmt,br]=q==='orig'?['flac','']:q.split('-');
+    const u=(root?root:'')+'/stream/'+enc(rel(s))+'?format='+encodeURIComponent(fmt)+(br?'&bitrate='+encodeURIComponent(br):'')+'&id='+encodeURIComponent(s.i);
+    return withToken(u,tok)};
+  const fetchText=async path=>{const r=await fetch(withToken((root?root+'/':'')+path,tok),{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.text()};
+  return{kind:'http',label:root||'This server',base:root,token:tok,usesCors:true,directStream:true,supportsDirectAudio:true,hasPlayerDir:true,transcodes,canScan,
+    isCompact:()=>transcodes&&quality()!=='orig',
+    rawUrl,streamUrl,
+    audioUrl:s=>s.al&&!s.gone?streamUrl(s):'',
+    sheetUrl:(n,built)=>withToken((root?root+'/':'')+'_Player/covers/'+n+'.webp'+(built?'?v='+encodeURIComponent(built):''),tok),
+    coverUrl:a=>a?.c&&!a.noCover?rawUrl(within(a,a.c)):'',
+    async openBytes(s){const u=this.isCompact()?streamUrl(s):rawUrl(rel(s));const r=new HttpSliceReader(u,0,/\.m4a$/i.test(s.f)?'audio/mp4':'audio/flac',tok);await r.ensureSize();return r},
+    async openCover(al){const r=await fetch(rawUrl(within(al,al.c)),{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.blob()},
+    async loadLyrics(){try{return parseAssign(await fetchText('_Player/lyrics.js'))||{}}catch(e){return{}}},
+    async loadStory(){try{return parseAssign(await fetchText('_Player/story.js'))||{}}catch(e){return{}}},
+    async checkAvailable(){try{const r=await fetch(withToken((root?root+'/':'')+'_Player/library.js',tok),{method:'HEAD',headers:fetchHeaders(tok)});return r.ok}catch(e){return false}},
+    async rescan(){const r=await fetch(withToken((root?root:'')+'/api/scan',tok),{method:'POST',headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.json()},
+    dispose(){}}}
+
+function offlineSource(snap){
+  const blobs=new Map();
+  const cached=(key,fn)=>{if(blobs.has(key))return blobs.get(key);const p=Promise.resolve().then(fn).then(u=>{blobs.set(key,u);return u},()=>{blobs.set(key,'');return''});blobs.set(key,p);return p};
+  return{kind:'offline',label:'Offline downloads',usesCors:false,directStream:false,supportsDirectAudio:true,hasPlayerDir:false,transcodes:false,
+    audioUrl:s=>s.al&&!s.gone&&HD.offline?.has(s.i)?'offline:'+s.i:'',
+    sheetUrl:n=>cached('sh:'+n,()=>HD.offline.sheetUrl(n)),
+    coverUrl:a=>!a?.c?'':cached('cv:'+a.p,()=>HD.offline.coverUrl(a)),
+    async openBytes(s){const b=await HD.offline.getBlob(s.i);if(!b)throw Object.assign(Error('Not downloaded'),{name:'NotFoundError'});return b},
+    async openCover(al){return HD.offline.getCoverBlob(al)},
+    async loadLyrics(){return snap.lyrics||{}},
+    async loadStory(){return snap.story||{}},
+    async checkAvailable(){return true},
+    dispose(){for(const v of blobs.values())if(typeof v==='string'&&v.startsWith('blob:'))URL.revokeObjectURL(v);blobs.clear()}}}
+
+HD.source=fileSource();
+HD.setSourceBackend=next=>{HD.source?.dispose?.();HD.source=next;HD.onSourceChange?.(next)};
+
+/* ---- connecting to a library in online / static web mode ---- */
+const sourceCfg=()=>HD.store.get('source',null),saveSourceCfg=c=>HD.store.put('source',c);
+
+async function probeServer(base,token){
+  const root=cleanBase(base);let meta={};
+  try{const r=await fetch(withToken((root?root:'')+'/api/meta',token),{headers:fetchHeaders(token)});if(r.ok)meta=await r.json()}catch(e){}
+  const get=async p=>{const r=await fetch(withToken((root?root+'/':'')+p,token),{headers:fetchHeaders(token)});if(!r.ok)throw Error('Could not load '+p+' (HTTP '+r.status+')');return parseAssign(await r.text())};
+  const library=await get('_Player/library.js');let infoObj={};
+  try{infoObj=(await get('_Player/info.js'))||{}}catch(e){}
+  return{library,infoObj,meta}}
+
+HD.connectServer=async(base,token='',quiet=false)=>{
+  const root=cleanBase(base);
+  const{library,infoObj,meta}=await probeServer(root,token);
+  const src=httpSource(root,{token,transcodes:!!meta.transcode,canScan:!!meta.can_scan});
+  HD.setSourceBackend(src);
+  saveSourceCfg({kind:'http',base:root,token});
+  HD.mountLibrary(library,infoObj);
+  HD.offline?.saveSnapshot?.(library,infoObj);
+  if(!quiet)HD.say('Connected to '+(root||'this server')+(meta.transcode?' (transcoding ready)':'')+'.');
+  return src};
+
+HD.connectFolder=async(handle,onProgress)=>{
+  if(!handle){if(!window.showDirectoryPicker)throw Error('Your browser does not support folder picking. Use "Select folder files" or connect a server.');
+    handle=await showDirectoryPicker({id:'music',mode:'read'})}
+  let library=null,infoObj={},scanned=null;
+  try{const p=await handle.getDirectoryHandle('_Player');
+    const lf=await(await p.getFileHandle('library.js')).getFile();library=parseAssign(await lf.text());
+    try{const inf=await(await p.getFileHandle('info.js')).getFile();infoObj=parseAssign(await inf.text())||{}}catch(e){}}
+  catch(e){scanned=await HD.scanFolder(handle,onProgress);library=scanned.library;infoObj={}}
+  const src=folderSource(handle,scanned);
+  HD.setSourceBackend(src);
+  saveSourceCfg({kind:'folder',name:handle.name});
+  HD.mountLibrary(library,infoObj);
+  if(typeof snd!=='undefined')await snd.connect(handle,true);
+  HD.say('Opened '+handle.name+' ('+many(HD.songs.length,'song')+').');
+  return src};
+
+HD.connectFiles=async(fileList,onProgress)=>{
+  const files=[...fileList];if(!files.length)return;
+  const first=files[0].webkitRelativePath||files[0].name,top=first.includes('/')?first.split('/')[0]:'';
+  const map=new Map();for(const f of files){const p=(f.webkitRelativePath||f.name);const rel=top&&p.startsWith(top+'/')?p.slice(top.length+1):p;map.set(rel,f)}
+  let library=null,infoObj={},scanned=null;
+  const libFile=map.get('_Player/library.js');
+  if(libFile){library=parseAssign(await libFile.text());const inf=map.get('_Player/info.js');if(inf)try{infoObj=parseAssign(await inf.text())||{}}catch(e){}}
+  else{scanned=await HD.scanFileMap(map,onProgress);library=scanned.library;infoObj={}}
+  const src=filesSource(map,top||'Selected folder',scanned);
+  HD.setSourceBackend(src);
+  HD.mountLibrary(library,infoObj);
+  HD.say('Opened '+(top||'folder')+' ('+many(HD.songs.length,'song')+').');
+  return src};
+
+HD.connectOffline=async()=>{
+  const snap=await HD.offline?.loadSnapshot?.();
+  if(!snap?.library)throw Error('No offline downloads saved in this browser.');
+  const have=new Set(HD.offline.ids());
+  const albums=snap.library.albums.map(a=>({...a,s:a.s.filter(s=>have.has(s.i))})).filter(a=>a.s.length);
+  if(!albums.length)throw Error('No downloaded songs are available offline.');
+  const src=offlineSource(snap);
+  HD.setSourceBackend(src);
+  HD.mountLibrary({...snap.library,albums},snap.info||{});
+  HD.say('Opened offline library ('+many(HD.songs.length,'song')+').');
+  return src};

@@ -28,9 +28,11 @@ HD.addToList=(name,ss)=>{const add=ss.map(keep);HD.store.change('lists',ls=>ls.s
 HD.moveInList=(name,from,to)=>editList(name,l=>{const songs=[...l.songs];songs.splice(to,0,...songs.splice(from,1));return{...l,songs}});
 HD.removeFromList=(name,places)=>{const out=new Set(places);editList(name,l=>({...l,songs:l.songs.filter((_,i)=>!out.has(i))}))};
 const newList=async ss=>{const typed=(await HD.ask('Name of the new playlist','New playlist'))?.trim();if(!typed)return;const name=free(typed,HD.store.get('lists',[]));HD.addToList(name,ss);HD.say('Made the playlist '+name+(ss.length?' with '+many(ss.length,'song'):'')+'.')};
-/* the file lands in Downloads, so it needs full paths */
-HD.m3u8=name=>{let base=decodeURIComponent(location.pathname).replace(/[^/]*$/,'');const win=/^\/[A-Za-z]:/.test(base)||location.host;if(win)base=location.host?'//'+location.host+base:base.slice(1);
-  const l=HD.store.get('lists',[]).find(l=>l.name===name),tidy=t=>t.replace(/\s+/g,' ');let out='#EXTM3U\n';for(const s of l.songs.map(back))if(!s.gone){const path=base+within(s.al,s.f);out+='#EXTINF:'+(s.d||-1)+','+tidy((s.a.length?s.a.join(', ')+' - ':'')+s.t)+'\n'+(win?path.replaceAll('/','\\'):path)+'\n'}return out};
+/* the file lands in Downloads, so it needs full paths on file:// or relative/stream paths online */
+HD.m3u8=name=>{const l=HD.store.get('lists',[]).find(l=>l.name===name),tidy=t=>t.replace(/\s+/g,' ');let out='#EXTM3U\n';
+  if(IS_FILE){let base=decodeURIComponent(location.pathname).replace(/[^/]*$/,'');const win=/^\/[A-Za-z]:/.test(base)||location.host;if(win)base=location.host?'//'+location.host+base:base.slice(1);
+    for(const s of l.songs.map(back))if(!s.gone){const path=base+within(s.al,s.f);out+='#EXTINF:'+(s.d||-1)+','+tidy((s.a.length?s.a.join(', ')+' - ':'')+s.t)+'\n'+(win?path.replaceAll('/','\\'):path)+'\n'}return out}
+  for(const s of l.songs.map(back))if(!s.gone){const path=HD.source.kind==='http'?HD.source.rawUrl(within(s.al,s.f)):within(s.al,s.f);out+='#EXTINF:'+(s.d||-1)+','+tidy((s.a.length?s.a.join(', ')+' - ':'')+s.t)+'\n'+path+'\n'}return out};
 HD.save=(name,text)=>{const a=el('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
 
 /* ---- export and import ---- */

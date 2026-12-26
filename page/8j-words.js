@@ -1,5 +1,5 @@
 /* ---- songs by the words that are sung ---- once in a visit, when a search needs it, the lyrics are read into an index: for each song the sound of all its words, and where each line begins */
-let sungIndex=null,sungAsked=null;
+let sungIndex=null,sungAsked=null;HD.onLibrary(()=>{sungIndex=null;sungAsked=null});
 const unstamped=l=>STAMP.exec(l)?.[2]??l,soundsLike=t=>sounds(HD.fold(TAMIL.test(t)?HD.latin(t):t));
 /* the same for a line, word by word. Most words come again and again, so each is worked out once. A stop at the end melts into the same one after it, as in HD.latin */
 const lineSounds=(l,known_)=>{let o='';const ws=l.split(/[^\p{L}\p{M}\p{N}]+/u);for(let i=0;i<ws.length;i++){let w=ws[i];if(!w)continue;if(w.length>2&&w.endsWith('்')&&'கசதப'.includes(w.at(-2))&&ws[i+1]?.[0]===w.at(-2))w=w.slice(0,-2);let v=known_.get(w);if(v===undefined)known_.set(w,v=soundsLike(w));o+=v}return o};

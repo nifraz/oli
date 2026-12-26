@@ -15,7 +15,10 @@ $('level').value=level;$('level').onchange=()=>{level=$('level').value;setSettin
 const fadeText=()=>$('fadetext').textContent=fadeFor?many(fadeFor,'second'):'off';$('fade').value=fadeFor;fill($('fade'));fadeText();$('fade').oninput=()=>{fadeFor=+$('fade').value;fadeText();setSetting('fade',fadeFor)};
 const paintMute=()=>put($('volb'),muted?'mute':'vol',muted?'Unmute':'Mute');paintMute();$('volb').onclick=()=>{muted=!muted;paintMute();volume()};
 
-const media=navigator.mediaSession;if(media){HD.on('song',s=>{const art=s.al?.c&&!s.al.noCover?[{src:new URL(enc(within(s.al,s.al.c)),location.href).href}]:[];const about={title:s.t,artist:s.a.join(', '),album:s.al?.t||''};try{media.metadata=new MediaMetadata({...about,artwork:art})}catch(e){media.metadata=new MediaMetadata(about)}});
+const media=navigator.mediaSession;if(media){HD.on('song',s=>{const about={title:s.t,artist:s.a.join(', '),album:s.al?.t||''};const setMeta=src=>{const art=src?[{src}]:[];try{media.metadata=new MediaMetadata({...about,artwork:art})}catch(e){media.metadata=new MediaMetadata(about)}};
+    const raw=s.al?.c&&!s.al.noCover?HD.source.coverUrl(s.al):'';
+    if(typeof raw==='string')setMeta(raw?new URL(raw,location.href).href:'');
+    else if(raw?.then){setMeta('');raw.then(u=>{if(cur===s&&u)setMeta(u)},()=>{})}else setMeta('')});
   HD.on('state',()=>media.playbackState=sounding()?'playing':'paused');for(const[k,f]of[['play',()=>sounding()||HD.toggle()],['pause',()=>sounding()&&HD.toggle()],['nexttrack',()=>HD.step(1)],['previoustrack',()=>HD.step(-1)],['seekto',d=>A[live].currentTime=d.seekTime]])try{media.setActionHandler(k,f)}catch(e){}}
 
 for(const[i,k]of[['be','eq'],['bf','spectrum'],['bl','lyrics'],['bd','details'],['bq','queue']]){const f=()=>$(i).setAttribute('aria-pressed',HD.ui.shown(k));$(i).onclick=()=>HD.ui.toggle(k);HD.on('layout',f)}
@@ -66,7 +69,8 @@ function look(){const k=skinNow(),oli=k==='oli',had=setting('acc',0),n=had==='co
   /* each skin has its own light and dark, so there a colour is only a hue */
   wear(root,k,{acc:oli?(h||own?'light-dark(oklch(.44 .1 '+(h||0)+'),oklch(.8 .1 '+(h||0)+'))':'light-dark('+a[1]+','+a[2]+')'):h||own?'light-dark(oklch('+(SKINS[k].low||.42)+' .1 '+(h||0)+'),oklch(.82 .1 '+(h||0)+'))':'',pattern:setting('skinpattern','soft'),letters:setting('skinletters','all'),more:setting('contrast')==='more'});
   r.setProperty('--h',h||0);r.setProperty('--fs',setting('fs',13)+'px');if(corner||oli)r.setProperty('--rad',(corner||8)+'px');paintSkins();
-  for(const[i,v]of[['rowh',rowH()],['fsz',setting('fs',13)],['hue',setting('hue',200)]]){$(i).value=v;fill($(i))}$('hueline').hidden=!own;[...$('accents').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===n));for(const i of['black','lights','density','corners','patterns','letters_','contrast'])$(i).paint?.();paintLight();dressBar();paintWave();mini?.look();dressPanes()}
+  for(const[i,v]of[['rowh',rowH()],['fsz',setting('fs',13)],['hue',setting('hue',200)]]){$(i).value=v;fill($(i))}$('hueline').hidden=!own;[...$('accents').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===n));for(const i of['black','lights','density','corners','patterns','letters_','contrast'])$(i).paint?.();paintLight();dressBar();paintWave();mini?.look();dressPanes();
+  const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=getComputedStyle(document.body).backgroundColor||'#0a6170'}
 /* the cover behind everything. It is blurred while it is small and then enlarged, which costs the graphics chip next to nothing */
 let lightOf=null;const lightSize=()=>$('light').style.setProperty('--k',Math.max(innerWidth,innerHeight)/120);addEventListener('resize',lightSize);lightSize();
 const lightKind=()=>skinNow()==='oli'?setting('light','soft'):skinShape()==='glass'?'whole':'off';
@@ -84,7 +88,98 @@ $('letters').checked=setting('letterStrip',true);$('letters').onchange=()=>{setS
 $('start').value=setting('start','home');$('start').onchange=()=>setSetting('start',$('start').value);
 $('reset').onclick=()=>HD.ui.reset();
 
+/* ---- online source settings, mobile nav & sheet ---- */
+const paintSource=()=>{if(IS_FILE)return;$('srcset').hidden=false;$('offsec').hidden=false;
+  $('srcinfo').textContent=HD.source.label+(HD.source.transcodes?' · transcoding ready':'');
+  $('srcscan').hidden=!HD.source.canScan;$('qualrow').hidden=!HD.source.transcodes;
+  $('quality').value=setting('quality','orig');$('offfmt').value=setting('offlineFmt','opus-160');HD.offline?.paint()};
+$('quality').onchange=()=>{setSetting('quality',$('quality').value);HD.say('Streaming quality set to '+$('quality').selectedOptions[0].textContent+'.');if(cur&&!cur.gone&&HD.source.kind==='http'){const t=A[live].currentTime||0,go=sounding();load(pos,go,t)}};
+$('offfmt').onchange=()=>setSetting('offlineFmt',$('offfmt').value);
+$('srcpick').onclick=()=>{$('set').hidden=true;showConnect(true)};
+$('srcscan').onclick=async()=>{try{$('srcscan').disabled=true;const r=await HD.source.rescan();HD.say(r.started?'Library rescan started on server. Reload in a moment.':'A rescan is already running.')}catch(e){HD.say('Could not start rescan: '+e.message)}finally{$('srcscan').disabled=false}};
+$('dirfile').onchange=()=>{const fs=$('dirfile').files;$('dirfile').value='';if(fs?.length)HD.connectFiles(fs,msg=>{const st=$('cstatus');if(st)st.textContent=msg}).catch(e=>HD.say(e.message))};
+HD.onSourceChange=paintSource;
+
+/* mobile bottom nav */
+const mnav=$('mnav'),MNAV=[['home','Home','home'],['songs','Library','library'],['albums','Albums','albums'],['queue','Queue','queue'],['lists','Playlists','tolist']];
+for(const[k,t,icon]of MNAV){const b=el('button',null,mnav);b.dataset.k=k;b.append(ic(icon),el('span',t));b.onclick=()=>{if(!LIB)return;if(k==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)HD.ui.use(i);else HD.ui.show('home')}else need(k);paintMnav()}}
+const paintMnav=()=>{for(const b of mnav.children)b.setAttribute('aria-pressed',HD.ui.shown(b.dataset.k))};
+HD.on('layout',paintMnav);
+
+/* mobile expandable Now Playing sheet */
+const msheet=$('msheet'),mpage=msheet.querySelector('.mpage');
+function paintMsheet(){if(!msheet.open)return;mpage.replaceChildren();if(!cur){el('p','Nothing is playing.',mpage,'m');return}
+  const top=el('div',null,mpage,'mtop');HD.cover(cur.al,0,top);
+  const meta=el('div',null,mpage,'mmeta');el('h3',cur.t,meta);el('div',list(cur.a)||cur.al?.t||'',meta,'m');
+  if(cur.al)el('div',[cur.al.t,cur.al.y].filter(Boolean).join(' · '),meta,'m s');
+  const rateRow=el('div',null,mpage,'row mrate');stars(cur,rateRow);heart(cur,rateRow);
+  const ctl=el('div',null,mpage,'row mctl');
+  put(el('button',null,ctl,'ic'),'shuf','Shuffle').onclick=()=>$('shuf').click();
+  put(el('button',null,ctl,'ic'),'prev','Previous').onclick=()=>HD.step(-1);
+  const pp=put(el('button',null,ctl,'mpp'),sounding()?'pause':'play',sounding()?'Pause':'Play');pp.onclick=()=>HD.toggle();
+  put(el('button',null,ctl,'ic'),'next','Next').onclick=()=>HD.step(1);
+  put(el('button',null,ctl,'ic'),'rep','Repeat').onclick=()=>$('rep').click();
+  const acts=el('div',null,mpage,'row macts');
+  for(const[label,fn]of[['Lyrics',()=>{msheet.close();need('lyrics')}],['Equaliser',()=>{msheet.close();need('eq')}],['Spectrum',()=>{msheet.close();need('spectrum')}],['Details',()=>{msheet.close();HD.about(cur);need('details')}],...(!IS_FILE&&HD.source.kind!=='offline'?[[HD.offline?.has(cur.i)?'Downloaded':'Download album',()=>HD.offline.download(cur.al.s,cur.al.t)]]:[])])el('button',label,acts,'btn').onclick=fn}
+$('now').addEventListener('click',e=>{if(!narrow.matches||!cur||e.target.closest('button'))return;msheet.showModal();paintMsheet()});
+for(const ev of['song','state'])HD.on(ev,paintMsheet);
+
+/* ---- connect library screen (for hosted static web mode) ---- */
+function showConnect(canCancel=false){
+  if(!canCancel)for(const i of['tabs','q','panels'])$(i).hidden=true;
+  const ws=$('ws');ws.replaceChildren();
+  const box=el('div',null,ws,'connect');
+  const hd=el('div',null,box,'chd');el('h1','Open your music in Oli',hd);
+  if(canCancel&&LIB)el('button','Back to library',hd,'btn').onclick=()=>{for(const i of['tabs','q','panels'])$(i).hidden=false;layout(false)};
+  el('p','Oli runs entirely in your browser. Nothing is uploaded and no account is needed. Your playlists, ratings and plays stay in this browser.',box,'m');
+  const status=el('p','',box,'m cstatus');status.id='cstatus';
+  const cards=el('div',null,box,'ccards');
+
+  /* Card 1: Local folder */
+  const c1=el('section',null,cards,'ccard');el('h2','Local music folder',c1);
+  el('p','Pick a folder on this computer. Works with pre-built _Player data or scans FLAC tags directly in the browser.',c1,'m s');
+  const r1=el('div',null,c1,'row');
+  if(window.showDirectoryPicker){
+    el('button','Choose folder…',r1,'btn go').onclick=async()=>{status.textContent='Opening folder…';try{await HD.connectFolder(null,t=>status.textContent=t)}catch(e){if(e.name!=='AbortError')status.textContent=e.message;else status.textContent=''}}}
+  el('button',window.showDirectoryPicker?'Or pick folder files…':'Select folder files…',r1,'btn'+(window.showDirectoryPicker?'':' go')).onclick=()=>$('dirfile').click();
+  folderStore().then(h=>{if(!h)return;const rb=el('button','Reconnect “'+h.name+'”',r1,'btn');rb.onclick=async()=>{status.textContent='Reconnecting…';try{if(await h.requestPermission({mode:'read'})==='granted')await HD.connectFolder(h,t=>status.textContent=t);else status.textContent='Permission was not granted.'}catch(e){status.textContent=e.message}}}).catch(()=>{});
+
+  /* Card 2: Companion HTTP / static server */
+  const c2=el('section',null,cards,'ccard');el('h2','Music server (LAN / Tailscale / URL)',c2);
+  el('p','Stream from serve.py or any CORS-enabled static server. Unlocks mobile playback, zero-prompt sound tools, Opus/AAC and ALAC transcoding, and offline downloads.',c2,'m s');
+  const saved=sourceCfg(),form=el('form',null,c2,'cform');
+  const urlIn=el('input',null,form);urlIn.type='url';urlIn.placeholder='https://music.example.com or http://192.168.1.10:8080';urlIn.value=saved?.base??'';urlIn.setAttribute('aria-label','Server URL');
+  const tokIn=el('input',null,form);tokIn.type='password';tokIn.placeholder='Access token (optional)';tokIn.value=saved?.token??'';tokIn.setAttribute('aria-label','Access token');
+  const r2=el('div',null,form,'row');const goBtn=el('button','Connect',r2,'btn go');goBtn.type='submit';
+  form.onsubmit=async e=>{e.preventDefault();status.textContent='Connecting…';goBtn.disabled=true;try{await HD.connectServer(urlIn.value,tokIn.value)}catch(err){status.textContent=err.message}finally{goBtn.disabled=false}};
+
+  /* Card 3: Offline downloads (if any) */
+  if(HD.offline?.count()>0){
+    const c3=el('section',null,cards,'ccard');el('h2','Offline downloads',c3);
+    el('p',many(HD.offline.count(),'song')+' cached on this device ('+fmtBytes(HD.offline.totalBytes())+'). Plays without any network or server.',c3,'m s');
+    el('button','Open offline library',c3,'btn go').onclick=async()=>{try{await HD.connectOffline()}catch(e){status.textContent=e.message}}}
+}
+
+HD.mountLibrary=(library,infoObj={})=>{
+  indexLibrary(library,infoObj);choose();
+  for(const i of['tabs','q','panels','sides'])$(i).hidden=false;
+  HD.query.source={kind:'library'};HD.query.words='';HD.query.pick={};HD.query.not={};HD.query.sort=UI.sort;
+  if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}
+  tabs();layout(false);resume();if(!cur)showNow();if(typeof stepsBegin==='function')stepsBegin();paintSource();paintMnav()};
+
 /* ---- start ---- */
 choose();
-if(!LIB){for(const i of['tabs','q','panels','sides'])$(i).hidden=true;const m=el('div',null,$('ws'),'gone_');el('h1','The song list is missing',m);el('p','Run this in the folder where Oli is, then reload the page:',m);el('pre','python build_player.py',m)}
-else{HD.query.sort=UI.sort;if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}tabs();layout(false);resume();if(!cur)showNow();stepsBegin()}
+if(LIB){HD.query.sort=UI.sort;if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}tabs();layout(false);resume();if(!cur)showNow();stepsBegin();paintSource();paintMnav()}
+else if(IS_FILE){for(const i of['tabs','q','panels','sides'])$(i).hidden=true;const m=el('div',null,$('ws'),'gone_');el('h1','The song list is missing',m);el('p','Run this in the folder where Oli is, then reload the page:',m);el('pre','python build_player.py',m)}
+else{(async()=>{
+  if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  const qp=new URLSearchParams(location.search),srvParam=qp.get('server'),tokParam=qp.get('token')||'';
+  if(srvParam){try{return await HD.connectServer(srvParam,tokParam,true)}catch(e){}}
+  /* if hosted directly by serve.py --web-dir dist, auto-connect to same-origin library */
+  try{const r=await fetch('_Player/library.js',{method:'HEAD'});if(r.ok)return await HD.connectServer('',tokParam||sourceCfg()?.token||'',true)}catch(e){}
+  const saved=sourceCfg();
+  if(saved?.kind==='http'&&saved.base){try{return await HD.connectServer(saved.base,saved.token||'',true)}catch(e){}}
+  /* offline fallback when user has downloads and is offline */
+  await new Promise(r=>setTimeout(r,80));
+  if(!navigator.onLine&&HD.offline?.count()>0){try{return await HD.connectOffline()}catch(e){}}
+  showConnect(false);paintSource()})()}

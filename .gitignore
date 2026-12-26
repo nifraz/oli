@@ -1,6 +1,7 @@
 # What a build makes, and anything from a music library
 _Player/
 Player*.html
+dist/
 cache.json
 covers.json
 *.flac

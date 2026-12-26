@@ -6,56 +6,75 @@ const snd=HD.sound={on:false,handle:null,context:null,input:null,pre:null,bands:
 /* handles of files and folders the browser remembers. null takes one away */
 const handleStore=(key,v)=>new Promise((done,no)=>{const q=indexedDB.open('hdplayer',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>no(q.error);
   q.onsuccess=()=>{let r;try{const o=q.result.transaction('k',v===undefined?'readonly':'readwrite').objectStore('k');r=v===undefined?o.get(key):v?o.put(v,key):o.delete(key)}catch(e){q.result.close();return no(e)}r.onsuccess=()=>{done(r.result);q.result.close()};r.onerror=()=>no(r.error)}}),folderStore=v=>handleStore('folder',v);
-async function openSong(s){const b=kept.get(s.i);if(b)return b;let d=snd.handle;const parts=within(s.al,s.f).split('/'),file=parts.pop();for(const p of parts)d=await d.getDirectoryHandle(p);return(await d.getFileHandle(file)).getFile()}
-snd.connect=async(h,quiet)=>{try{await h.getDirectoryHandle('_Player')}catch(e){if(!quiet)HD.say(/NotFound|TypeMismatch/.test(e.name)?'That is not the music folder. Choose the one that holds Player.html.':'The browser could not read that folder. '+e.message);return false}
-  snd.handle=h;snd.saved=folderStore(h).catch(()=>{});if(snd.on)return true;
-  const c=snd.context=new AudioContext({latencyHint:'playback'});snd.input=c.createGain();snd.tap=c.createAnalyser();snd.tap.fftSize=16384;snd.input.connect(snd.tap);snd.pre=c.createGain();snd.input.connect(snd.pre);snd.analyser=c.createAnalyser();snd.analyser.fftSize=8192;snd.analyser.smoothingTimeConstant=.5;snd.master=c.createGain();snd.master.gain.value=muted?0:hush*(volume_/100)**2;
-  chain();snd.analyser.connect(snd.master).connect(c.destination);snd.on=true;
-  rewire(element);tell('tools');return true};
+async function openSong(s){const b=kept.get(s.i);if(b)return b;if(HD.offline?.has(s.i)){const ob=await HD.offline.getBlob(s.i);if(ob)return ob}return HD.source.openBytes(s)}
+function initGraph(){if(snd.on)return true;const c=snd.context=new AudioContext({latencyHint:'playback'});snd.input=c.createGain();snd.tap=c.createAnalyser();snd.tap.fftSize=16384;snd.input.connect(snd.tap);snd.pre=c.createGain();snd.input.connect(snd.pre);snd.analyser=c.createAnalyser();snd.analyser.fftSize=8192;snd.analyser.smoothingTimeConstant=.5;snd.master=c.createGain();snd.master.gain.value=muted?0:hush*(volume_/100)**2;
+  chain();snd.analyser.connect(snd.master).connect(c.destination);snd.on=true;rewire(element);tell('tools');return true}
+snd.enableHttp=()=>initGraph();
+snd.connect=async(h,quiet)=>{if(HD.source.hasPlayerDir)try{await h.getDirectoryHandle('_Player')}catch(e){if(!quiet)HD.say(/NotFound|TypeMismatch/.test(e.name)?'That is not the music folder. Choose the one that holds Player.html.':'The browser could not read that folder. '+e.message);return false}
+  snd.handle=h;snd.saved=folderStore(h).catch(()=>{});return initGraph()};
 /* the browser can take its permission back while the page is open. Then the songs come from links again */
 snd.off=()=>{if(!snd.on)return;const c=snd.context;snd.on=false;silentFrom=null;rewire(()=>new Audio());c.close();snd.context=null;tell('tools');HD.say('The browser no longer lets the page read your folder, so the sound tools are off until you press Play again.')};
-const element=()=>{const a=new Audio();snd.context.createMediaElementSource(a).connect(snd.input);return a};
+const element=()=>{const a=new Audio();if(HD.source.usesCors)a.crossOrigin='anonymous';snd.context.createMediaElementSource(a).connect(snd.input);return a};
 let refused=false,asking=false;
-snd.wake=async()=>{if(snd.on||!snd.handle||refused||asking||!navigator.userActivation?.isActive)return snd.on;asking=true;
+snd.wake=async()=>{if(snd.on||HD.source.supportsDirectAudio||!snd.handle||refused||asking||!navigator.userActivation?.isActive)return snd.on;asking=true;
   try{if(await snd.handle.requestPermission({mode:'read'})==='granted'){if(await snd.connect(snd.handle,true))return true;refused=true;HD.say('Playing without the sound tools, because the music folder is not where it was. Choose it again in Settings.');return false}refused=true;HD.say('Playing without the sound tools, because the browser may not read the folder.')}catch(e){refused=true}finally{asking=false}return false};
 /* a button, where the user can also choose another folder */
-snd.ask=async()=>{try{if(snd.handle&&await snd.handle.requestPermission({mode:'read'})==='granted'&&await snd.connect(snd.handle,true))return true;
+snd.ask=async()=>{if(HD.source.supportsDirectAudio){snd.enableHttp();return true}
+  try{if(snd.handle&&await snd.handle.requestPermission({mode:'read'})==='granted'&&await snd.connect(snd.handle,true))return true;
   if(!window.showDirectoryPicker){HD.say('The sound tools need Chrome or Edge.');return false}return await snd.connect(await showDirectoryPicker({id:'music',mode:'read'}))}
   catch(e){if(e.name!=='AbortError')HD.say('The browser could not read that folder. '+e.message);return false}};
 addEventListener('dragover',e=>{if([...e.dataTransfer?.types||[]].includes('Files'))e.preventDefault()});
-addEventListener('drop',async e=>{const i=[...e.dataTransfer?.items||[]].find(i=>i.kind==='file');if(!i)return;e.preventDefault();const h=await i.getAsFileSystemHandle?.();if(h?.kind==='directory')snd.connect(h)});
+addEventListener('drop',async e=>{const i=[...e.dataTransfer?.items||[]].find(i=>i.kind==='file');if(!i)return;e.preventDefault();const h=await i.getAsFileSystemHandle?.();if(h?.kind==='directory'){if(!LIB&&!IS_FILE)HD.connectFolder(h).catch(err=>HD.say(err.message));else snd.connect(h)}});
 const toolsButton=()=>{$('tools').textContent=snd.on?'On':'Turn on';$('tools').disabled=snd.on};HD.on('tools',toolsButton);$('tools').onclick=snd.ask;toolsButton();
-folderStore().then(async h=>{if(!h||snd.handle)return;snd.handle=h;if(await h.queryPermission({mode:'read'})==='granted')snd.connect(h)}).catch(()=>{});
+if(IS_FILE)folderStore().then(async h=>{if(!h||snd.handle)return;snd.handle=h;if(await h.queryPermission({mode:'read'})==='granted')snd.connect(h)}).catch(()=>{});
 
 /* ---- equaliser ---- song > pre > one filter for each band > spectrum > master. "pre" turns the sound down by the biggest boost, so that it doesn't distort */
-const LOUDEST=15,FREQUENCIES={10:[32,64,125,250,500,1000,2000,4000,8000,16000],15:[32,50,80,125,200,300,500,750,1200,1900,3000,4600,7000,11000,18000]};
-/* those that come with Oli, for 10 bands. Your own file _Player/presets.json adds to them */
+const LOUDEST=15,FREQUENCIES={10:[32,64,125,250,500,1000,2000,4000,8000,16000],15:[32,50,80,125,200,300,500,750,1200,1900,3000,4600,7000,11000,18000],18:[55,77,110,156,220,311,440,622,880,1200,1800,2500,3500,5000,7000,10000,14000,20000]};
+/* those that come with Oli, for 10 bands. Your own file _Player/presets.json and bundled 18-band presets-pack.json add to them */
 const PRESETS={'Bass boost':[6,5,4,2,.5,0,0,0,0,0],'Less bass':[-6,-5,-4,-2,-.5,0,0,0,0,0],'Treble boost':[0,0,0,0,0,.5,2,3.5,5,6],'Less treble':[0,0,0,0,0,-.5,-2,-3.5,-5,-6],'Voices':[-3,-2.5,-1,1,2.5,3.5,3,1.5,0,-1],'Bass and treble':[5,4,2,0,-1,-1,0,2,4,5],'Quiet listening':[7,5,2.5,.5,0,0,.5,1.5,3.5,5],'Small speakers':[-6,-2,3,3,1.5,0,0,1,2,2],'Warm':[2,2.5,2.5,2,1,0,-1,-2,-2.5,-3],'Clear':[-1,-1,-1.5,-2,-1,.5,2,3,2.5,2]};
+let packPresets=window.EQ_PRESETS?.presets||{},packCats=window.EQ_PRESETS?.categories||{};
+if(!IS_FILE&&!window.EQ_PRESETS)fetch('presets-pack.json').then(r=>r.ok?r.json():null).then(d=>{if(d?.presets){packPresets=d.presets;packCats=d.categories||{};HD.refresh('eq')}}).catch(()=>{});
+const parseFeq=text=>{const vals=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(Number);return vals.length===18&&vals.every(Number.isFinite)?limited(vals):null};
 const levels=x=>Array.isArray(x)&&!!FREQUENCIES[x.length]&&x.every(Number.isFinite),limited=x=>x.map(v=>Math.max(-LOUDEST,Math.min(LOUDEST,v)));
 const savedEq=()=>(e=>levels(e?.bands)?{on:!!e.on,name:String(e.name||'Custom'),own:!!e.own,bands:limited(e.bands)}:{on:false,name:'Flat',own:false,bands:Array(15).fill(0)})(HD.store.get('eq'));let eq=savedEq();function readEq(){eq=savedEq();if(snd.on)chain();HD.refresh('eq');tell('eq')}Object.defineProperty(HD,'eq',{get:()=>eq});
 const boost=()=>eq.on?Math.max(0,...eq.bands):0;
 function gains(){const t=snd.context.currentTime;snd.bands.forEach((b,i)=>b.gain.setTargetAtTime(eq.on?eq.bands[i]:0,t,.03));snd.pre.gain.setTargetAtTime(10**(-boost()/20),t,.03)}
-function chain(){snd.pre.disconnect();for(const b of snd.bands)b.disconnect();const n=eq.bands.length;snd.bands=FREQUENCIES[n].map((f,i)=>{const b=snd.context.createBiquadFilter();b.type='peaking';b.frequency.value=f;b.Q.value=n===10?1.41:2.15;b.gain.value=eq.on?eq.bands[i]:0;return b});
+function chain(){snd.pre.disconnect();for(const b of snd.bands)b.disconnect();const n=eq.bands.length;snd.bands=FREQUENCIES[n].map((f,i)=>{const b=snd.context.createBiquadFilter();b.type='peaking';b.frequency.value=f;b.Q.value=n===10?1.41:n===15?2.15:2.87;b.gain.value=eq.on?eq.bands[i]:0;return b});
   let last=snd.pre;for(const b of snd.bands)last=last.connect(b);last.connect(snd.analyser);gains()}
 HD.setEq=change=>{if(change.bands&&!levels(change.bands))return;const n=eq.bands.length;eq={...eq,...change};eq.bands=limited(eq.bands);HD.store.put('eq',eq);if(snd.on)eq.bands.length===n?gains():chain();tell('eq')};
 
 const HEADPHONES=/\b(kz|moondrop|sony|skullcandy|sennheiser|akg|audio-technica|beyerdynamic|bose|jbl|shure|hifiman|airpods|buds|iem|(head|ear)phones?)\b/i;
-const toolsNote=body=>{const d=el('div',null,body,'none');d.append(ic('vol'));el('p','This needs access to your music folder. The page only reads it. After the browser restarts, it asks again the first time you press play.',d);el('button','Turn on the sound tools',d,'btn go').onclick=snd.ask;return d};
+const toolsNote=body=>{const d=el('div',null,body,'none');d.append(ic('vol'));const p=el('p','',d),b=el('button','Turn on the sound tools',d,'btn go');b.onclick=snd.ask;
+  d.update=()=>{p.textContent=HD.source.supportsDirectAudio?'Click below or press Play to turn on the equaliser, spectrum and meters.':'This needs access to your music folder. The page only reads it. After the browser restarts, it asks again the first time you press play.'};d.update();return d};
 HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('button','',tools,'btn right'),box=el('div',null,body);box.id='eq';
-  const row=el('div',null,box,'row'),pick=el('select',null,row);pick.setAttribute('aria-label','Preset');const save=el('button','Save as…',row,'btn save'),del=el('button','Delete',row,'btn del'),info=el('div','',box,'m s'),bands=el('div',null,box);bands.id='bands';
-  const own=()=>HD.store.get('presets',[]),theirs={...PRESETS,...window.INFO?.presets};
-  pick.onchange=()=>{const v=pick.value;if(v==='Custom')return;if(v==='Flat')HD.setEq({name:v,own:false,bands:Array(eq.bands.length).fill(0)});else if(v.startsWith('own:')){const p=own().find(p=>p.name===v.slice(4));HD.setEq({on:true,name:p.name,own:true,bands:p.bands})}else HD.setEq({on:true,name:v,own:false,bands:theirs[v]});paint()};
+  const row=el('div',null,box,'row'),pick=el('select',null,row);pick.setAttribute('aria-label','Preset');
+  const countPick=el('select',null,row,'eq-bands');countPick.setAttribute('aria-label','Bands');for(const n of[10,15,18])el('option',n+' bands',countPick).value=n;
+  const save=el('button','Save as…',row,'btn save'),imp=el('button','Import .feq…',row,'btn'),del=el('button','Delete',row,'btn del'),feqIn=el('input',null,row),info=el('div','',box,'m s'),bands=el('div',null,box);bands.id='bands';
+  feqIn.type='file';feqIn.accept='.feq,.json';feqIn.hidden=true;
+  const own=()=>HD.store.get('presets',[]),allTheirs=()=>({...packPresets,...PRESETS,...window.INFO?.presets});
+  pick.onchange=()=>{const v=pick.value,theirs=allTheirs();if(v==='Custom')return;if(v==='Flat')HD.setEq({name:v,own:false,bands:Array(eq.bands.length).fill(0)});else if(v.startsWith('own:')){const p=own().find(p=>p.name===v.slice(4));HD.setEq({on:true,name:p.name,own:true,bands:p.bands})}else if(theirs[v])HD.setEq({on:true,name:v,own:false,bands:theirs[v]});paint()};
+  countPick.onchange=()=>{const n=+countPick.value;if(n!==eq.bands.length){HD.setEq({name:'Flat',own:false,bands:Array(n).fill(0)});paint()}};
+  imp.onclick=()=>feqIn.click();
+  feqIn.onchange=async()=>{const f=feqIn.files[0];feqIn.value='';if(!f)return;const text=await f.text();
+    let b=parseFeq(text),name=f.name.replace(/\.[^.]+$/,'');
+    if(!b)try{const j=JSON.parse(text);if(levels(j))b=limited(j);else if(j&&typeof j==='object'){let added=0;for(const[k,v]of Object.entries(j))if(levels(v)){HD.store.change('presets',ps=>[...ps.filter(p=>p.name!==k),{name:k,bands:limited(v)}],[]);added++}if(added){HD.say('Imported '+many(added,'preset')+'.');return paint()}}}catch(e){}
+    if(!b)return HD.say('Could not read equaliser preset from '+f.name+'.');
+    HD.setEq({on:true,name,own:true,bands:b});HD.store.change('presets',ps=>[...ps.filter(p=>p.name!==name),{name,bands:b}],[]);HD.say('Imported '+name+' (18 bands).');paint()};
   on.hint='Compare with and without';on.onclick=()=>{HD.setEq({on:!eq.on});paint()};
   save.onclick=async()=>{const name=await askName('Name of this preset',eq.name==='Custom'||eq.name==='Flat'?'':eq.name);if(!name)return;HD.setEq({name,own:true});HD.store.change('presets',ps=>[...ps.filter(p=>p.name!==name),{name,bands:eq.bands}],[]);HD.say('Saved '+name+'.');paint()};
   del.onclick=()=>{const old=own(),name=eq.name;HD.setEq({name:'Custom',own:false});HD.store.change('presets',ps=>ps.filter(p=>p.name!==name),[]);HD.say('Deleted '+name+'.',()=>{HD.store.change('presets',ps=>[...ps,old.find(p=>p.name===name)],[]);paint()});paint()};
   const head=()=>{info.textContent=boost()?'Turned down '+boost().toFixed(1)+' dB, so the boost does not distort.':'\u00a0'};
-  const paint=()=>{note.hidden=snd.on;box.hidden=on.hidden=!snd.on;if(!snd.on)return;on.textContent=eq.on?'On':'Off';on.classList.toggle('go',eq.on);on.setAttribute('aria-pressed',eq.on);
-    const names=Object.keys(theirs),mine=names.filter(n=>HEADPHONES.test(n)),rest=names.filter(n=>!mine.includes(n));pick.replaceChildren();
-    for(const[label,list]of[['',['Flat','Custom']],['Saved by you',own().map(p=>p.name)],['Your headphones',mine],['More',rest]]){if(!list.length)continue;const p=label?el('optgroup',null,pick):pick;if(label)p.label=label;for(const n of list.sort(label?compare:()=>0))el('option',n,p).value=label==='Saved by you'?'own:'+n:n}
+  const paint=()=>{note.update?.();note.hidden=snd.on;box.hidden=on.hidden=!snd.on;if(!snd.on)return;on.textContent=eq.on?'On':'Off';on.classList.toggle('go',eq.on);on.setAttribute('aria-pressed',eq.on);countPick.value=String(eq.bands.length);
+    const theirs=allTheirs(),names=Object.keys(theirs),mine=names.filter(n=>HEADPHONES.test(n)),built=Object.keys(PRESETS).filter(n=>!mine.includes(n));
+    const userRest=Object.keys(window.INFO?.presets||{}).filter(n=>!mine.includes(n)&&!built.includes(n));
+    const packOnly=Object.keys(packPresets).filter(n=>!mine.includes(n)&&!built.includes(n)&&!userRest.includes(n));
+    const genres=packOnly.filter(n=>packCats[n]==='Genres'),tones=packOnly.filter(n=>packCats[n]!=='Genres');
+    pick.replaceChildren();
+    for(const[label,list]of[['',['Flat','Custom']],['Saved by you',own().map(p=>p.name)],['Your headphones',mine],['Built-in (10-band)',built],['More',userRest],['Genres (18-band)',genres],['Tone & space (18-band)',tones]]){if(!list.length)continue;const p=label?el('optgroup',null,pick):pick;if(label)p.label=label;for(const n of list.sort(label?compare:()=>0))el('option',n,p).value=label==='Saved by you'?'own:'+n:n}
     pick.value=(eq.own?'own:':'')+eq.name;if(!pick.value)pick.value='Custom';del.hidden=!pick.value.startsWith('own:');head();bands.replaceChildren();box.classList.toggle('off',!eq.on);
     FREQUENCIES[eq.bands.length].forEach((f,i)=>{const l=el('label',null,bands),v=el('span',eq.bands[i].toFixed(1),l,'num'),r=el('input',null,l);r.type='range';r.min=-LOUDEST;r.max=LOUDEST;r.step=.1;r.dataset.notch=.5;r.value=eq.bands[i];r.hint='Double-click for 0';r.setAttribute('aria-label',f+' Hz');el('span',f>=1000?f/1000+'k':f,l,'m');
       r.oninput=()=>{const x=+r.value;v.textContent=x.toFixed(1);HD.setEq({name:'Custom',own:false,bands:eq.bands.with(i,x)});pick.value='Custom';del.hidden=true;head()};r.ondblclick=()=>{r.value=0;r.oninput()}})};
-  watchers.push(k=>k==='presets'&&HD.refresh('eq'));return{paint}});
+  watchers.push(k=>k==='presets'&&HD.refresh('eq'));HD.onLibrary(()=>HD.refresh('eq'));return{paint}});
 HD.on('tools',()=>HD.refresh('eq','spectrum'));
 
 /* ---- spectrum ---- the live view, or bars or the waveform. It draws only while its panel is on screen and something plays */
@@ -83,7 +102,7 @@ HD.setSkip=v=>{skip=v;$('skip').checked=v;setSetting('skip',v)};$('skip').checke
 snd.lead=async file=>{const PART=3e6;try{const b=await new OfflineAudioContext(2,1,44100).decodeAudioData(await file.slice(0,PART).arrayBuffer()),n=Math.min(b.length,b.sampleRate*10);let first=n;
   for(let k=0;k<b.numberOfChannels;k++){const d=b.getChannelData(k);for(let i=0;i<first;i++)if(Math.abs(d[i])>QUIET){first=i;break}}return first===b.length&&file.size<=PART?0:first/b.sampleRate}catch(e){return 0}};
 /* the next song waits where its sound starts. A song that was clicked starts at once, and jumps ahead when this is known */
-async function skipLead(a,file){const mine=a.blob,t=await snd.lead(file);if(a.blob!==mine||t<.3)return;a.from=t-.1;const go=()=>{if(a.blob===mine&&a.currentTime<a.from)a.currentTime=a.from};if(a.readyState)go();else a.addEventListener('loadedmetadata',go,{once:true})}
+async function skipLead(a,file,mark){const mine=mark||a.blob,t=await snd.lead(file);if((mark?a.u:a.blob)!==mine||t<.3)return;a.from=t-.1;const go=()=>{if((mark?a.u:a.blob)===mine&&a.currentTime<a.from)a.currentTime=a.from};if(a.readyState)go();else a.addEventListener('loadedmetadata',go,{once:true})}
 /* whether the end of the song that plays has been silent for 1.5 seconds. Measured before the equaliser, and without the levelling */
 const heardNow=new Float32Array(16384);
 function endIsSilent(a){const left=a.duration-a.currentTime;if(!snd.on||!skip||fadeFor||!want||!(left<15)||left<.3||repeat!=='one'&&follows()<0){silentFrom=null;return false}
