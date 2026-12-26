@@ -233,6 +233,13 @@ def test_volume_that_opens(page):
     page.wait("getComputedStyle(document.querySelector('#vol')).opacity === '1'")
     low, top = page.js("[document.querySelector('#vol').getBoundingClientRect().bottom, document.querySelector('#volb').getBoundingClientRect().top]")
     assert low <= top + 1
+    # it stands upright over its button, in front of what is beside it, and louder is up
+    assert page.js("""(() => { const r = document.querySelector('#vol').getBoundingClientRect(), b = document.querySelector('#volb').getBoundingClientRect();
+        return [r.height > 3 * r.width, Math.abs(r.left + r.width / 2 - b.left - b.width / 2) < 2, [.1, .5, .9].every(y => [2, r.width - 2].every(x => document.elementFromPoint(r.left + x, r.top + r.height * y)?.id === 'vol'))] })()""") == [True, True, True]
+    page.wait("!!document.querySelector('#tipname')")  # and the name of the button does not lie on it
+    assert page.js("""(() => { const [r, n] = ['#vol', '#tipname'].map(q => document.querySelector(q).getBoundingClientRect()); return n.right <= r.left || n.top >= r.bottom })()""")
+    page.tap("#vol", x=.5, y=.2)
+    assert page.js("+document.querySelector('#vol').value") > 75
     page.tap("#vol", x=.5)
     assert 45 <= page.js("+document.querySelector('#vol').value") <= 55
     pick(page, "vol", "None")

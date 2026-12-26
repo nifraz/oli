@@ -19,7 +19,9 @@ const tipOf=target=>{let x={at:null,name:null,cut:null,hint:''};for(let e=target
 function tipLeave(){tipSoon.forEach(clearTimeout);tipSoon=[];if(tipBox){tipBox.remove();tipBox=null;tipLast=performance.now()}tipAt=null}
 const tipShow=(x,all)=>{const{at,name,cut}=x,hint=all&&x.hint,menu=at.ownerDocument.getElementById('menu');if(!at.isConnected)return tipLeave();if(menu&&!at.closest('#menu,#submenu')||document.body.classList.contains('moving'))return;if(!name&&!cut&&!hint)return;
   /* the hint joins what is there already */
-  const place=f=>{const r=(name||cut||at).getBoundingClientRect(),line=f.firstChild;if(!cut)return settle(f,r,!!at.closest('#bar'),name?undefined:r.left);
+  const place=f=>{const r=(name||cut||at).getBoundingClientRect(),line=f.firstChild;
+    /* over the button of the volume is its slider, so its name goes beside it */
+    if(at.closest('.opens')?.id==='volu'){const b=f.getBoundingClientRect();return inside(f,r.left-b.width-6,r.top+r.height/2-b.height/2)}if(!cut)return settle(f,r,!!at.closest('#bar'),name?undefined:r.left);
     /* the same letters at the same place, and then the rest */
     const s=at.ownerDocument.defaultView.getComputedStyle(cut);line.style.font=s.font;line.style.color=s.color;const l=line.firstChild.getBoundingClientRect(),b=f.getBoundingClientRect(),high=parseFloat(s.lineHeight)||l.height;inside(f,r.left+parseFloat(s.paddingLeft)-(l.left-b.left),r.top+r.height/2-high/2-(line.getBoundingClientRect().top-b.top))};
   if(hint&&tipBox?.isConnected){el('div',hint,tipBox,'m');return place(tipBox)}tipBox?.remove();

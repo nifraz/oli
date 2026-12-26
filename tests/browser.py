@@ -177,10 +177,10 @@ class Page:
     def _mouse(self, kind, x, y, **more):
         self.send("Input.dispatchMouseEvent", type=kind, x=x, y=y, **more)
 
-    def tap(self, selector, index=0, clicks=1, button="left", ctrl=False, shift=False, x=.5):
+    def tap(self, selector, index=0, clicks=1, button="left", ctrl=False, shift=False, x=.5, y=.5):
         """Real mouse clicks, after scrolling there like a person would."""
         self.js(f"document.querySelectorAll({json.dumps(selector)})[{index}].scrollIntoView({{block: 'nearest'}}); new Promise(requestAnimationFrame)")
-        x, y = self.at(selector, index, x)
+        x, y = self.at(selector, index, x, y)
         for n in range(1, clicks + 1):
             for kind in ("mousePressed", "mouseReleased"):
                 self._mouse(kind, x, y, button=button, clickCount=n, modifiers=2 * ctrl + 8 * shift)
