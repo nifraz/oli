@@ -8,6 +8,7 @@ bandwidth savings and ALAC .m4a playback in Chrome/Edge. Zero database required.
 """
 import argparse
 import contextlib
+import gzip
 import hashlib
 import hmac
 import json
@@ -31,6 +32,7 @@ import build_player
 
 HERE = Path(__file__).resolve().parent
 AUDIO_EXTS = {".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
+TEXT_EXTS = {".html", ".css", ".js", ".json", ".webmanifest"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 PLAYER_PUBLIC = {"_Player/library.js", "_Player/info.js", "_Player/lyrics.js", "_Player/story.js"}
 ALLOWED_BITRATES = {64, 96, 128, 160, 192, 256, 320}
@@ -175,8 +177,15 @@ class Transcode:
             self.process.kill()
         self.writer.join()
         if keep_as and not self.error:
-            os.replace(self.path, keep_as)
-        else:
+            for tries_left in range(9, -1, -1):
+                try:
+                    return os.replace(self.path, keep_as)
+                except PermissionError as e:  # on Windows, while a virus scanner still reads the new file
+                    if not tries_left:
+                        print(f"Could not keep {keep_as.name}: {e}", file=sys.stderr)
+                    else:
+                        time.sleep(.05)
+        with contextlib.suppress(PermissionError):  # then it goes a day later, see TranscodeCache
             self.path.unlink(missing_ok=True)
 
 
@@ -213,6 +222,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
     if cache_dir is None:
         cache_dir = Path(tempfile.gettempdir()) / "oli-transcode-cache"
     cache = TranscodeCache(cache_dir, cache_mb)
+    packed, packed_locks = {}, {}  # {file: ((time, size), packed)}
     running, running_lock = {}, threading.Lock()  # {(file, format, bitrate): Transcode}
     scan_lock = threading.Lock()
     scan_state = {"running": False, "last": None, "error": ""}
@@ -234,15 +244,20 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
 
     @contextlib.contextmanager
     def transcoding(src, fmt, bitrate, cached_path):
-        """The run of ffmpeg that makes this file, shared with whoever else listens to it."""
+        """The run of ffmpeg that makes this file, shared with whoever else listens to it. Or the file, if it was finished just now."""
         key = (src, fmt, bitrate)
         with running_lock:
             job = running.get(key)
-            if job is None or job.error:
+            hit = None if job else cache.get(cached_path)
+            if not hit and (job is None or job.error):
                 cmd = [ffmpeg, "-v", "error", "-nostdin", "-i", str(src), "-vn", *FORMATS[fmt][2](bitrate), "pipe:1"]
                 folder = cached_path.parent if cached_path else Path(tempfile.gettempdir())
                 job = running[key] = Transcode(cmd, folder / f"oli-{os.getpid()}-{secrets.token_hex(8)}.tmp")
-            job.listeners += 1
+            if not hit:
+                job.listeners += 1
+        if hit:
+            yield hit
+            return
         try:
             yield job
         finally:
@@ -251,8 +266,12 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 last = not job.listeners
                 if last and running.get(key) is job:
                     del running[key]
-            if last:
+                whole = last and job.ended
+                if whole:  # with the lock, or someone who asks now would find it neither here nor in the cache
+                    job.close(cached_path)
+            if last and not whole:
                 job.close(cached_path)
+            if last:
                 cache.prune()
 
     class Handler(BaseHTTPRequestHandler):
@@ -297,6 +316,17 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
         def _send_error(self, status, msg):
             self._send_json(status, {"error": msg})
 
+        def _packed(self, path, st):
+            """The text files packed, for whoever takes them so: the lyrics are then a sixth. Kept until the file changes."""
+            takes = {k.strip().lower(): q.strip().replace(" ", "") for k, _, q in (part.partition(";") for part in self.headers.get("Accept-Encoding", "").split(","))}
+            if path.suffix.lower() not in TEXT_EXTS or st.st_size < 1024 or takes.get("gzip", "q=0") in ("q=0", "q=0.0", "q=0.00", "q=0.000"):
+                return None
+            key = (st.st_mtime_ns, st.st_size)
+            with packed_locks.setdefault(path, threading.Lock()):  # two who ask at once wait for one packing, and others for none
+                if packed.get(path, (None,))[0] != key:
+                    packed[path] = key, gzip.compress(path.read_bytes(), 6, mtime=0)
+                return packed[path][1]
+
         def _send_file(self, path, head_only=False, content_type=None, immutable=False):
             try:
                 st = path.stat()
@@ -306,7 +336,10 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 return self._send_error(HTTPStatus.NOT_FOUND, "Not found")
 
             size = st.st_size
-            etag = f'W/"{st.st_mtime_ns:x}-{size:x}"'
+            # a strong one for songs, or browsers would not keep the parts of them that they have
+            etag = f'"{st.st_mtime_ns:x}-{size:x}"'
+            if path.suffix.lower() in TEXT_EXTS:
+                etag = "W/" + etag  # it stands for the plain and the packed one
             if self.headers.get("If-None-Match") == etag and not self.headers.get("Range"):
                 self.send_response(HTTPStatus.NOT_MODIFIED)
                 self._cors()
@@ -319,6 +352,22 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 ctype += "; charset=utf-8"
 
             range_hdr = self.headers.get("Range")
+            if range_hdr and self.headers.get("If-Range", etag) != etag:
+                range_hdr = None  # the rest of a file that has changed is no use
+            body = None if range_hdr or head_only else self._packed(path, st)
+            if body is not None:
+                self.send_response(HTTPStatus.OK)
+                self._cors()
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                with contextlib.suppress(ConnectionError):
+                    self.wfile.write(body)
+                return
             start, end, status = 0, size - 1, HTTPStatus.OK
             if range_hdr and size > 0:
                 m = RANGE_RE.match(range_hdr.strip())
@@ -356,6 +405,8 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Length", str(length))
             self.send_header("ETag", etag)
+            if path.suffix.lower() in TEXT_EXTS:
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Cache-Control", "public, max-age=31536000, immutable" if immutable else "no-cache")
             if status == HTTPStatus.PARTIAL_CONTENT:
                 self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
@@ -372,7 +423,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                             break
                         self.wfile.write(chunk)
                         remaining -= len(chunk)
-            except (BrokenPipeError, ConnectionResetError):
+            except ConnectionError:  # the listener left
                 pass
 
         def _handle_stream(self, rel_path, qs, head_only=False):
@@ -408,6 +459,8 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 return
 
             with transcoding(src, fmt, bitrate, cached_path) as job:
+                if isinstance(job, Path):
+                    return self._send_file(job, content_type=ctype, immutable=True)
                 if not job.wait(whole="whole" in qs):
                     return self._send_error(HTTPStatus.INTERNAL_SERVER_ERROR, job.error)
                 if job.ended and not job.error:  # someone else still listens to it, but the file is whole
@@ -425,7 +478,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                         self.close_connection = True
                     else:
                         self.wfile.write(b"0\r\n\r\n")
-                except (BrokenPipeError, ConnectionResetError):
+                except ConnectionError:
                     self.close_connection = True
 
         def do_OPTIONS(self):
@@ -481,7 +534,8 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             target = safe_resolve(music_root, raw_path)
             if not target or not target.is_file() or not is_allowed_music_path(raw_path, target):
                 return self._send_error(HTTPStatus.NOT_FOUND, "Not found")
-            immutable = raw_path.startswith("_Player/covers/") and raw_path.endswith(".webp")
+            # the player asks for covers with the time of the build
+            immutable = raw_path.startswith("_Player/covers/") and raw_path.endswith(".webp") or "v" in qs and target.suffix.lower() in IMAGE_EXTS
             self._send_file(target, head_only=head_only, immutable=immutable)
 
     server = ThreadingHTTPServer((host, port), Handler)

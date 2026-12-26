@@ -31,6 +31,7 @@ FLAGS = ["--headless=new", "--disable-gpu", "--mute-audio", "--no-first-run", "-
          "--autoplay-policy=no-user-gesture-required", "--remote-debugging-port=0", "--remote-allow-origins=*",
          "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
          "--disable-backgrounding-occluded-windows",
+         "--host-resolver-rules=MAP oli.test 127.0.0.1",  # an address that isn't secure, as from another computer. 127.0.0.1 is
          *([] if sys.platform == "win32" else ["--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"])]
 START = 90  # seconds; a busy computer needs long
 # Chrome for Linux crashes when a page of a separate context finds a remembered folder. So there the tests use the browser's

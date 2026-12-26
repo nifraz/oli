@@ -15,6 +15,8 @@ const offline=HD.offline={
   has:id=>offIndex.has(id),
   ids:()=>[...offIndex.keys()],
   count:()=>offIndex.size,
+  /* without a secure address Oli itself can't open away from its server, and then nobody gets to the songs */
+  can:()=>!IS_FILE&&!PLAIN_HTTP&&HD.source.kind!=='offline',
   totalBytes:()=>{let n=0;for(const v of offIndex.values())n+=v.bytes||0;return n},
   async init(){
     try{const idx=await offDb('meta','readonly',t=>t.objectStore('meta').get('index'));
@@ -39,6 +41,7 @@ const offline=HD.offline={
   async download(songs,label){
     const todo=songs.filter(s=>s&&!s.gone&&!offIndex.has(s.i));
     if(!todo.length)return HD.say('Already downloaded for offline playback.');
+    if(PLAIN_HTTP)return HD.say('Downloads need a secure address (https). From this one, Oli can’t open without its server.');
     if(dlJob)return HD.say('A download is already running.');
     const fmt=setting('offlineFmt','opus-160');
     const job=dlJob={cancel:false,done:0,total:todo.length};
@@ -78,7 +81,7 @@ const offline=HD.offline={
     HD.say('Cleared all offline downloads.')},
   paint(){const box=$('offbox');if(!box)return;box.replaceChildren();
     const n=offIndex.size,b=this.totalBytes();
-    el('p',n?many(n,'song')+' saved offline ('+fmtBytes(b)+').':'No songs downloaded yet. Open any album or playlist menu to download it for offline playback.',box);
+    el('p',n?many(n,'song')+' saved offline ('+fmtBytes(b)+').':PLAIN_HTTP?'Downloads need a secure address (https). From this one, Oli can’t open without its server.':'No songs downloaded yet. Open any album or playlist menu to download it for offline playback.',box);
     const row=el('div',null,box,'row');
     if(n)el('button','Clear downloads',row,'btn').onclick=async()=>{if(await dialog('Remove all '+many(n,'downloaded song')+'?',null,['Remove']))this.clearAll()};
     if(navigator.storage?.estimate)navigator.storage.estimate().then(({usage,quota})=>{if(usage!=null&&quota)el('span','Browser storage: '+fmtBytes(usage)+' of '+fmtBytes(quota),box,'m s')}).catch(()=>{})}};

@@ -20,7 +20,7 @@ const paintMute=()=>put($('volb'),muted?'mute':'vol',muted?'Unmute':'Mute');pain
 
 const media=navigator.mediaSession;if(media){HD.on('song',s=>{const about={title:s.t,artist:s.a.join(', '),album:s.al?.t||''};const setMeta=src=>{const art=src?[{src}]:[];try{media.metadata=new MediaMetadata({...about,artwork:art})}catch(e){media.metadata=new MediaMetadata(about)}};
     const raw=s.al?.c&&!s.al.noCover?HD.source.coverUrl(s.al):'';
-    if(typeof raw==='string')setMeta(raw?new URL(raw,location.href).href:'');
+    if(typeof raw==='string'){if(raw&&HD.source.directStream)setMeta('');afterStart(()=>{if(cur===s)setMeta(raw?new URL(raw,location.href).href:'')})}
     else if(raw?.then){setMeta('');raw.then(u=>{if(cur===s&&u)setMeta(u)},()=>{})}else setMeta('')});
   HD.on('state',()=>media.playbackState=sounding()?'playing':'paused');for(const[k,f]of[['play',()=>sounding()||HD.toggle()],['pause',()=>sounding()&&HD.toggle()],['nexttrack',()=>HD.step(1)],['previoustrack',()=>HD.step(-1)],['seekto',d=>A[live].currentTime=d.seekTime]])try{media.setActionHandler(k,f)}catch(e){}}
 
@@ -138,7 +138,7 @@ function paintMsheet(){if(!msheet.open)return;mpage.replaceChildren();mSeek=mWav
   const rp=put(el('button',null,ctl,'ic'),'rep',$('rep').tip||'Repeat');rp.setAttribute('aria-pressed',!!repeat);if(repeat==='one')el('sup','1',rp);rp.onclick=()=>$('rep').click();
   const acts=el('div',null,mpage,'row macts');
   const allDl=cur.al&&cur.al.s.every(s=>s.gone||HD.offline?.has(s.i));
-  for(const[label,fn]of[['Lyrics',()=>{msheet.close();need('lyrics')}],['Equaliser',()=>{msheet.close();need('eq')}],['Spectrum',()=>{msheet.close();need('spectrum')}],['Details',()=>{msheet.close();HD.about(cur);need('details')}],[sleepAt?sleepText():'Sleep timer',e=>menuUnder(e.currentTarget,sleepItems().map(i=>i&&{...i,f:()=>{i.f();paintMsheet()}}))],...(!IS_FILE&&HD.source.kind!=='offline'&&cur.al?[[allDl?'Downloaded':'Download album',()=>HD.offline.download(cur.al.s,cur.al.t)]]:[])])el('button',label,acts,'btn').onclick=fn}
+  for(const[label,fn]of[['Lyrics',()=>{msheet.close();need('lyrics')}],['Equaliser',()=>{msheet.close();need('eq')}],['Spectrum',()=>{msheet.close();need('spectrum')}],['Details',()=>{msheet.close();HD.about(cur);need('details')}],[sleepAt?sleepText():'Sleep timer',e=>menuUnder(e.currentTarget,sleepItems().map(i=>i&&{...i,f:()=>{i.f();paintMsheet()}}))],...(cur.al&&(allDl&&!IS_FILE&&HD.source.kind!=='offline'||HD.offline.can())?[[allDl?'Downloaded':'Download album',()=>HD.offline.download(cur.al.s,cur.al.t)]]:[])])el('button',label,acts,'btn').onclick=fn}
 const openMsheet=()=>{msheet.showModal();paintMsheet();paintMwave(true)};
 $('now').addEventListener('click',e=>{if(narrow.matches&&cur&&!e.target.closest('button,.opens'))openMsheet()});
 $('now').addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target!==$('now')||!cur)return;e.preventDefault();e.stopPropagation();openMsheet()});

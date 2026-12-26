@@ -273,6 +273,7 @@ def test_queue_panel(page):
     assert page.text(f"{QUEUE} .t") == ["Pulveli", "Meenamma", "Shockadikkudhu"] and page.text(".pane[data-k=queue] h2") == ["Playing 1 of 3"]
     page.click(f"{QUEUE} .rm", 1)
     assert page.text(f"{QUEUE} .t") == ["Pulveli", "Shockadikkudhu"]
+    page.wait("!document.getAnimations().some(a => a.constructor === Animation && a.effect.target?.closest('.vl'))")  # the row below glides up
     page.tap(QUEUE, 1, clicks=2)
     page.wait(f"{NOW} === 'Shockadikkudhu' && HD.audio.currentTime > 0")
     assert page.text(f"{QUEUE}.now .t") == ["Shockadikkudhu"]

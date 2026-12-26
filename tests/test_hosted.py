@@ -46,8 +46,9 @@ def server(music, web, tmp_path, monkeypatch):
     monkeypatch.setenv("OLI_SERVE_QUIET", "1")
     running = []
 
-    def start(token="", root=music):
+    def start(token="", root=music, handler=lambda h: h):
         srv = serve.make_server(root, port=0, web_dir=web, token=token, cache_dir=tmp_path / "cache", cache_mb=200)
+        srv.RequestHandlerClass = handler(srv.RequestHandlerClass)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         running.append(srv)
         return f"http://127.0.0.1:{srv.server_address[1]}/"
@@ -215,6 +216,19 @@ def test_guess_the_song(page, picked):
     page.wait("document.querySelector('#game .go').textContent === 'Listen\u2026'")
 
 
+def test_guess_a_song_that_is_converted(page):
+    """Its length isn't known, and it starts a third in all the same."""
+    page.js("const real = Audio; window.Audio = function (...a) { return window.guessed = new real(...a) }; HD.game(); window.Audio = real")
+    for _ in range(300):
+        if page.js("guessed.what.t") == "Four":
+            break
+        page.js("[...document.querySelectorAll('#game .row button')].find(b => b.textContent === 'Another one').click()")
+    assert page.js("guessed.what.t") == "Four"
+    page.js("document.querySelector('#game .go').click()")
+    page.wait("document.querySelector('#game .go').textContent === 'Listen\u2026' && guessed.currentTime > 38.9")
+    assert page.errors == []
+
+
 @pytest.fixture
 def phone(page):
     page.send("Emulation.setTouchEmulationEnabled", enabled=True)
@@ -286,3 +300,150 @@ def test_a_folder_that_was_never_built(server, open_page, make_flac, tmp_path):
     assert albums == want
     assert sorted(s["t"] for a in albums for s in a["s"]) == ["Bad", "Hidden", "Ponni", "Ponni"]
     assert sorted(lyrics.values()) == ["la", "la", "la"]
+
+
+# ---- over a slow line ----
+
+@pytest.fixture(scope="module")
+def heavy(tmp_path_factory):
+    """Four songs of 90 seconds and 9 MB, which is as much as music has."""
+    root = tmp_path_factory.mktemp("heavy") / "music"
+    (root / "Dude").mkdir(parents=True)
+    jobs = [subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"anoisesrc=color=brown:duration=90:sample_rate=44100:seed={n}:amplitude=.5", "-ac", "2",
+                              "-sample_fmt", "s16", "-metadata", f"TITLE=Song {n}", "-metadata", "ALBUM=Dude", "-metadata", f"TRACK={n}", str(root / f"Dude/0{n}.flac")]) for n in range(1, 5)]
+    assert [j.wait() for j in jobs] == [0] * 4
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=800x800", "-frames:v", "1", str(root / "Dude/cover.jpg")], check=True)
+    build_player.build(root, progress=lambda *_: None)
+    return root
+
+
+@pytest.fixture
+def line(heavy, server, open_page):
+    """The page over a line of 3 MB a second, and what it asked for: [time, file, range]."""
+    asked, lock, free = [], threading.Lock(), [0.]
+
+    class Line:
+        def __init__(self, out):
+            self.out = out
+
+        def write(self, data):
+            for i in range(0, len(data), 16384):
+                with lock:
+                    free[0] = max(time.time(), free[0]) + len(data[i:i + 16384]) / 3e6
+                    wait = free[0] - time.time()
+                time.sleep(max(0, wait))
+                self.out.write(data[i:i + 16384])
+            return len(data)
+
+        def __getattr__(self, name):
+            return getattr(self.out, name)
+
+    def slowed(handler):
+        class Slowed(handler):
+            def setup(self):
+                super().setup()
+                self.wfile = Line(self.wfile)
+
+            def do_GET(self):
+                asked.append([time.time(), self.path.split("?")[0].rsplit("/", 1)[-1], self.headers.get("Range")])
+                super().do_GET()
+        return Slowed
+    page = open_page(server(root=heavy, handler=slowed))
+    page.wait("HD.songs?.length === 4")
+    page.tab("Now playing")
+    return page, asked
+
+
+NEXT = "document.querySelector('#next').click()"
+
+
+def test_the_song_that_plays_comes_first(line):
+    page, asked = line
+    del asked[:]
+    page.js("HD.play(HD.songs, 0)")
+    page.wait(PLAYS)
+    begun = time.time()
+    assert not [a for a in asked if a[1] == "02.flac"]
+    assert sum(int(a[2].split("-")[1] or 0) for a in asked if a[1] == "01.flac") < 1e6  # besides the song itself, a little to find its silence
+    page.wait("HD.audio.currentTime > 5.5")
+    page.wait("HD.players.some(a => a !== HD.audio && a.readyState > 2)")  # and then the next one is ready
+    assert min(a[0] for a in asked if a[1] == "02.flac") - begun > 4
+    page.js(NEXT)
+    page.wait("HD.state.pos === 1 && !HD.audio.paused && HD.audio.currentTime > 0", 1)
+    assert [a[1] for a in asked].count("cover.jpg") == 1 and page.errors == []
+
+
+def test_a_song_that_was_left_is_not_loaded_on(line):
+    """Its loudness is measured from the whole file, and that ends with it."""
+    page, asked = line
+    page.js("HD.play(HD.songs, 0)")
+    pieces = lambda: [a for a in asked if a[1] == "01.flac" and a[2] and a[2].endswith("-2097151")]  # noqa: E731
+    end = time.time() + 20
+    while not pieces() and time.time() < end:
+        time.sleep(.02)
+    assert pieces()
+    page.js(NEXT)
+    page.wait("HD.state.pos === 1 && " + PLAYS)
+    left = time.time()
+    time.sleep(2.5)
+    assert not [a for a in asked if a[1] == "01.flac" and a[0] > left] and page.js("HD.players.filter(a => a.src.includes('01.flac')).length") == 0
+    assert page.errors == []
+
+
+def test_measured_in_pieces(line):
+    """And it comes to the same."""
+    page, asked = line
+    page.js("HD.play(HD.songs, 2)")
+    page.wait("HD.whole.of(HD.songs[2])?.tp !== undefined", 40)
+    assert len([a for a in asked if a[1] == "03.flac" and a[2] and not a[2].endswith("-")]) >= 5
+    whole = page.js("(async () => { const c = new OfflineAudioContext(1, 1, 44100), b = await c.decodeAudioData(await (await fetch('Dude/03.flac')).arrayBuffer());"
+                    "let top = 0; for (const v of b.getChannelData(0)) top = Math.max(top, Math.abs(v)); return [b.duration, 20 * Math.log10(top)] })()")
+    assert whole[0] == pytest.approx(90, abs=.1) and page.js("HD.whole.of(HD.songs[2]).tp") >= whole[1] - .1
+
+
+# ---- a song without a length, and an address that isn't secure ----
+
+def test_a_length_that_nobody_knows(page):
+    """As in a library that was built before Oli could read .m4a files."""
+    page.js("""window.seen = new Set(); new MutationObserver(() => seen.add(document.querySelector('#t1').textContent)).observe(document.querySelector('#t1'), {childList: true, characterData: true, subtree: true});
+        HD.store.change('settings', s => ({...s, quality: 'opus-96'}), {}); HD.songs.find(s => s.t === 'Four').d = 0""")
+    song(page, "Four")
+    page.wait(PLAYS)
+    page.set("#seek", 500)
+    time.sleep(1)
+    page.wait(PLAYS)
+    assert not [t for t in page.js("[...seen]") if "N" in t] and page.errors == []
+
+
+@pytest.fixture
+def plain(server, open_page):
+    page = open_page(server().replace("127.0.0.1", "oli.test"))
+    page.wait("HD.songs?.length === 5")
+    page.js(SAID)
+    return page
+
+
+def test_an_address_that_is_not_secure(plain):
+    """As from another computer. What the browser keeps for https is not offered, and Oli says why."""
+    page = plain
+    assert page.js("isSecureContext") is False
+    page.js("HD.ui.show('songs')")
+    row = "[...document.querySelectorAll('.tr')].find(r => r.textContent.includes('Two')).dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 300, clientY: 200}))"
+    page.js(row)
+    assert "Play next" in " ".join(page.menu()) and "ownload" not in " ".join(page.menu())
+    page.js("HD.offline.download(HD.songs.slice(0, 1))")
+    assert page.js("said.splice(0)") == ["Downloads need a secure address (https). From this one, Oli can\u2019t open without its server."]
+    page.js("HD.settings('data')")
+    assert "secure address" in page.text("#offbox")[0]
+    song(page, "Two")
+    page.wait(PLAYS)
+    page.tab("Sound")
+    page.set(".pane[data-k=spectrum] select", "live")
+    page.wait("said.length")
+    assert page.js("said") == ["The live view needs a secure address (https), so here are the bars."] and page.errors == []
+
+
+def test_downloads_are_offered_where_they_work(page):
+    page.js("HD.ui.show('songs')")
+    page.js("document.querySelector('.tr').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 300, clientY: 200}))")
+    assert "Download for offline" in page.menu()

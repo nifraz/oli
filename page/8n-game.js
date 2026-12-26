@@ -8,7 +8,7 @@ HD.game=()=>{const d=$('game'),box=d.querySelector('.page'),said=d.querySelector
     if((HD.source.directStream||HD.source.kind==='file')&&!HD.offline?.has(s.i)){if(HD.source.usesCors)a.crossOrigin='anonymous';else a.removeAttribute('crossorigin');a.src=HD.source.whole?HD.source.whole(url(s)):url(s);return}
     a.removeAttribute('src');a.load();
     openSong(s).then(file=>{if(mine!==loadTurn||g!==game||a.what!==s)return;blobUrl=URL.createObjectURL(file);a.src=blobUrl},()=>{if(mine===loadTurn&&g===game)a.onerror()})};
-  const quiet=()=>{clearTimeout(stop);a.pause();paint()},hear=whole=>{clearTimeout(stop);const s=g.song;a.volume=muted?0:(volume_/100)**2;const go=()=>{a.currentTime=Math.max(0,(a.duration||s.d)*.3);a.play().catch(()=>{});if(!whole){a.onplaying=()=>{a.onplaying=null;clearTimeout(stop);stop=setTimeout(quiet,FIVE*1000)}}else a.onplaying=null;paint()};if(a.what===s&&a.readyState)go();else setSrc(s,go)};
+  const quiet=()=>{clearTimeout(stop);a.pause();paint()},hear=whole=>{clearTimeout(stop);const s=g.song;a.volume=muted?0:(volume_/100)**2;const go=()=>{a.currentTime=(isFinite(a.duration)?a.duration:s.d||0)*.3;a.play().catch(()=>{});if(!whole){a.onplaying=()=>{a.onplaying=null;clearTimeout(stop);stop=setTimeout(quiet,FIVE*1000)}}else a.onplaying=null;paint()};if(a.what===s&&a.readyState)go();else setSrc(s,go)};
   a.onplay=a.onpause=()=>paint();a.onerror=()=>{if((!a.getAttribute('src')&&!a.what)||g!==game)return;if(++g.lost>3){box.replaceChildren();el('p','The songs would not play. Is the drive connected?',box,'m');return}bad.add(g.song.i);next()};
   const pool=()=>from.value==='known'&&!from.hidden?heardOnes:all;
   /* the wrong answers are near the right one: the same composer and time, but another film */

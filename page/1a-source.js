@@ -5,6 +5,8 @@ const parseAssign=t=>{t=(t||'').trim();if(!t)return null;let s=t[0]==='{'||t[0]=
   if(s.startsWith("JSON.parse('")&&s.endsWith("')"))s=s.slice(12,-2).replace(/\\(.)/g,'$1');
   else if(s.startsWith('JSON.parse("')&&s.endsWith('")'))s=JSON.parse(s.slice(11,-1));
   return JSON.parse(s)};
+/* an ordinary http address, but for this computer's own, gets no AudioWorklet and no service worker from the browser */
+const PLAIN_HTTP=!IS_FILE&&!window.isSecureContext;
 const cleanBase=u=>String(u||'').trim().replace(/\/+$/,'');
 const withToken=(u,tok)=>!tok?u:u+(u.includes('?')?'&':'?')+'token='+encodeURIComponent(tok);
 const fetchHeaders=tok=>tok?{Authorization:'Bearer '+tok}:{};
@@ -13,14 +15,15 @@ const CAN_PLAY_ALAC=(()=>{try{const a=document.createElement('audio');return!!a.
 const strange=s=>!CAN_PLAY_ALAC&&/\.m4a$/i.test(s?.f||'')&&!/^[\d.]+$/.test(s.q||s.al?.q||'');
 
 /* sliceable HTTP reader matching File's slice(a,b).arrayBuffer() and arrayBuffer() for FLAC gapless, silence, mood and waveform */
+/* not through the browser's own store: it would go on loading what nobody wants any more, and one who reads the same song meanwhile would have to begin again */
 class HttpSliceReader{
-  constructor(url,size,type,tok){this.url=url;this.size=size||0;this.type=type||'audio/flac';this.tok=tok||''}
-  async ensureSize(){if(this.size>0)return this.size;const r=await fetch(this.url,{method:'HEAD',headers:fetchHeaders(this.tok)});if(!r.ok)throw Error('HTTP '+r.status);this.size=+(r.headers.get('content-length')||0);return this.size}
+  constructor(url,size,type,tok,signal){this.url=url;this.size=size||0;this.type=type||'audio/flac';this.tok=tok||'';this.signal=signal}
+  async ensureSize(){if(this.size>0)return this.size;const r=await fetch(this.url,{method:'HEAD',headers:fetchHeaders(this.tok),signal:this.signal});if(!r.ok)throw Error('HTTP '+r.status);this.size=+(r.headers.get('content-length')||0);return this.size}
   slice(from=0,to){const self=this;return{async arrayBuffer(){const f=Math.max(0,Math.floor(from));let range='bytes='+f+'-';if(to!=null&&Number.isFinite(to)){const end=Math.max(f,Math.floor(to)-1);range='bytes='+f+'-'+end}
-    const r=await fetch(self.url,{headers:{...fetchHeaders(self.tok),Range:range}});if(!r.ok&&r.status!==206)throw Error('HTTP '+r.status);
+    const r=await fetch(self.url,{headers:{...fetchHeaders(self.tok),Range:range},signal:self.signal,cache:'no-store'});if(!r.ok&&r.status!==206)throw Error('HTTP '+r.status);
     const cr=r.headers.get('content-range');if(cr&&!self.size){const m=/\/(\d+)$/.exec(cr);if(m)self.size=+m[1]}
     const buf=await r.arrayBuffer();if(r.status===200&&to!=null)return buf.slice(f,Math.floor(to));return buf}}}
-  async arrayBuffer(){const r=await fetch(this.url,{headers:fetchHeaders(this.tok)});if(!r.ok)throw Error('HTTP '+r.status);const buf=await r.arrayBuffer();if(!this.size)this.size=buf.byteLength;return buf}}
+  async arrayBuffer(){const r=await fetch(this.url,{headers:fetchHeaders(this.tok),signal:this.signal,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const buf=await r.arrayBuffer();if(!this.size)this.size=buf.byteLength;return buf}}
 
 function fileSource(){
   const rel=s=>within(s.al,s.f);
@@ -77,6 +80,8 @@ function httpSource(base,opts={}){
     const[fmt,br]=q==='orig'?['flac','']:q.split('-');
     const u=(root?root:'')+'/stream/'+enc(rel(s))+'?format='+encodeURIComponent(fmt)+(br?'&bitrate='+encodeURIComponent(br):'')+'&id='+encodeURIComponent(s.i);
     return withToken(u,tok)};
+  /* with the time of the build the browser may keep it, and doesn't ask for each place that shows it */
+  const coverAt=a=>{const u=rawUrl(within(a,a.c));return LIB?.built?u+(u.includes('?')?'&':'?')+'v='+encodeURIComponent(LIB.built):u};
   const fetchText=async path=>{const r=await fetch(withToken((root?root+'/':'')+path,tok),{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.text()};
   return{kind:'http',label:root||'This server',base:root,token:tok,usesCors:true,directStream:true,supportsDirectAudio:true,hasPlayerDir:true,transcodes,canScan,
     isCompact:()=>transcodes&&quality()!=='orig',
@@ -85,11 +90,11 @@ function httpSource(base,opts={}){
     whole:u=>u.includes('/stream/')?u+'&whole=1':u,
     audioUrl:s=>s.al&&!s.gone?streamUrl(s):'',
     sheetUrl:(n,built)=>withToken((root?root+'/':'')+'_Player/covers/'+n+'.webp'+(built?'?v='+encodeURIComponent(built):''),tok),
-    coverUrl:a=>a?.c&&!a.noCover?rawUrl(within(a,a.c)):'',
+    coverUrl:a=>a?.c&&!a.noCover?coverAt(a):'',
     /* the server makes a changed song while it sends it, so that one is taken whole. Of the others only the parts that are needed */
-    async openBytes(s){const u=streamUrl(s);if(changes(s)){const r=await fetch(u,{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.blob()}
-      const r=new HttpSliceReader(u,0,/\.m4a$/i.test(s.f)?'audio/mp4':'audio/flac',tok);await r.ensureSize();return r},
-    async openCover(al){const r=await fetch(rawUrl(within(al,al.c)),{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.blob()},
+    async openBytes(s,signal){const u=streamUrl(s);if(changes(s)){const r=await fetch(u,{headers:fetchHeaders(tok),signal});if(!r.ok)throw Error('HTTP '+r.status);return r.blob()}
+      const r=new HttpSliceReader(u,0,/\.m4a$/i.test(s.f)?'audio/mp4':'audio/flac',tok,signal);await r.ensureSize();return r},
+    async openCover(al){const r=await fetch(coverAt(al),{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.blob()},
     async loadLyrics(){try{return parseAssign(await fetchText('_Player/lyrics.js'))||{}}catch(e){return{}}},
     async loadStory(){try{return parseAssign(await fetchText('_Player/story.js'))||{}}catch(e){return{}}},
     async checkAvailable(){try{const r=await fetch(withToken((root?root+'/':'')+'_Player/library.js',tok),{method:'HEAD',headers:fetchHeaders(tok)});return r.ok}catch(e){return false}},

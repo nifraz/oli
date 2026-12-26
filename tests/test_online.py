@@ -1,4 +1,5 @@
 """Tests for Oli's online capabilities: 18-band EQ presets, static PWA build, and serve.py companion proxy."""
+import gzip
 import http.client
 import json
 import os
@@ -380,3 +381,85 @@ def test_a_link_with_a_server_or_token_still_opens_it(installed, server):
     page.wait("document.body.classList.contains('connecting')")
     page.js(f"launch('./?{f'server={installed.base}&' if server else ''}token=secret123')")
     page.wait("window.HD?.songs?.length === 2")
+
+
+def _raw(url, **headers):
+    """What is sent, without unpacking."""
+    host, _, path = url.removeprefix("http://").partition("/")
+    c = http.client.HTTPConnection(host, timeout=10)
+    c.request("GET", "/" + path, headers=headers)
+    r = c.getresponse()
+    data = r.read()
+    c.close()
+    return r.status, {k.lower(): v for k, v in r.getheaders()}, data
+
+
+def test_text_goes_packed(running_server):
+    """The lyrics of a big library are 16 MB, and a sixth of that when packed."""
+    base, music = running_server
+    file, url = music / "_Player/lyrics.js", f"{base}/_Player/lyrics.js?token=secret123"
+    text = "window.LYRICS=" + json.dumps({"x": "\u0b95\u0bbe\u0ba4\u0bb2\u0bcd " * 5000}, ensure_ascii=False) + ";"
+    file.write_text(text, "utf-8")
+    status, head, data = _raw(url, **{"Accept-Encoding": "gzip, deflate, br"})
+    assert (status, head["content-encoding"], head["content-length"]) == (200, "gzip", str(len(data)))
+    assert gzip.decompress(data).decode("utf-8") == text and len(data) < len(text) / 6 and "Accept-Encoding" in head["vary"]
+    assert _raw(url, **{"Accept-Encoding": "gzip", "If-None-Match": head["etag"]})[0] == 304
+    for plain in ({}, {"Accept-Encoding": "br"}, {"Accept-Encoding": "gzip;q=0"}):
+        _, h, data = _raw(url, **plain)
+        assert "content-encoding" not in h and data.decode("utf-8") == text
+    status, h, data = _raw(url, **{"Accept-Encoding": "gzip", "Range": "bytes=0-5"})
+    assert (status, data, "content-encoding" in h) == (206, b"window", False)
+    file.write_text(text.replace("x", "y"), "utf-8")
+    os.utime(file, (1, 1))
+    assert b'"y"' in gzip.decompress(_raw(url, **{"Accept-Encoding": "gzip"})[2])[:30]
+    assert "content-encoding" not in _raw(f"{base}/Album/01%20-%20Tone.flac?token=secret123", **{"Accept-Encoding": "gzip"})[1]
+
+
+def test_parts_of_a_song_that_has_changed(running_server):
+    """A browser that has the first part of a song must not add the rest of another one to it."""
+    base, music = running_server
+    url = f"{base}/Album/01%20-%20Tone.flac?token=secret123"
+    status, head, data = _raw(url)
+    assert head["etag"].startswith('"')  # with a weak one, browsers keep no parts
+    assert _raw(url, **{"Range": "bytes=10-19", "If-Range": head["etag"]})[::2] == (206, data[10:20])
+    os.utime(music / "Album/01 - Tone.flac", (1, 1))
+    assert _raw(url, **{"Range": "bytes=10-19", "If-Range": head["etag"]})[::2] == (200, data)
+
+
+def test_covers_are_kept_until_the_next_build(running_server):
+    base, music = running_server
+    (music / "Album/cover.jpg").write_bytes(b"x")
+    assert "immutable" in _raw(f"{base}/Album/cover.jpg?token=secret123&v=2026")[1]["cache-control"]
+    assert _raw(f"{base}/Album/cover.jpg?token=secret123")[1]["cache-control"] == "no-cache"
+    assert _raw(f"{base}/Album/01%20-%20Tone.flac?token=secret123&v=2026")[1]["cache-control"] == "no-cache"
+
+
+@needs_script
+def test_asked_again_at_once(slow, monkeypatch):
+    """Whoever asks while the finished song is on its way into the cache gets that one, and not another conversion."""
+    replace = os.replace
+    monkeypatch.setattr(serve.os, "replace", lambda a, b: (time.sleep(.1), replace(a, b)))
+    url, runs, _ = slow("out.write(b'a' * 5000)")
+    for _ in range(3):
+        assert len(_raw(url)[2]) == 5000
+    assert runs.read_text() == "x"
+
+
+@needs_script
+@pytest.mark.parametrize("busy", [3, 99])
+def test_a_scanner_holds_the_new_file(slow, monkeypatch, capfd, busy):
+    """Windows doesn't move a file that another program reads. Oli tries for half a second, and then does without."""
+    replace, tried = os.replace, []
+
+    def move(a, b):
+        tried.append(a)
+        if len(tried) <= busy:
+            raise PermissionError("in use")
+        replace(a, b)
+    monkeypatch.setattr(serve.os, "replace", move)
+    url, runs, cache = slow("out.write(b'a' * 5000)")
+    assert len(_raw(url)[2]) == 5000
+    _until(lambda: len(tried) == min(busy + 1, 10))
+    _until(lambda: [f.suffix for f in cache.iterdir()] == ([".ogg"] if busy == 3 else []))
+    assert ("Could not keep" in capfd.readouterr().err) is (busy == 99)
+    assert len(_raw(url)[2]) == 5000 and runs.read_text() == ("x" if busy == 3 else "xx")

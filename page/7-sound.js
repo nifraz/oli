@@ -6,7 +6,7 @@ const snd=HD.sound={on:false,handle:null,context:null,input:null,pre:null,bands:
 /* handles of files and folders the browser remembers. null takes one away */
 const handleStore=(key,v)=>new Promise((done,no)=>{const q=indexedDB.open('hdplayer',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>no(q.error);
   q.onsuccess=()=>{let r;try{const o=q.result.transaction('k',v===undefined?'readonly':'readwrite').objectStore('k');r=v===undefined?o.get(key):v?o.put(v,key):o.delete(key)}catch(e){q.result.close();return no(e)}r.onsuccess=()=>{done(r.result);q.result.close()};r.onerror=()=>no(r.error)}}),folderStore=v=>handleStore('folder',v);
-async function openSong(s){const b=kept.get(s.i);if(b)return b;if(HD.offline?.has(s.i)){const ob=await HD.offline.getBlob(s.i);if(ob)return ob}return HD.source.openBytes(s)}
+async function openSong(s,signal){const b=kept.get(s.i);if(b)return b;if(HD.offline?.has(s.i)){const ob=await HD.offline.getBlob(s.i);if(ob)return ob}return HD.source.openBytes(s,signal)}
 function initGraph(){if(snd.on)return true;const c=snd.context=new AudioContext({latencyHint:'playback'});snd.input=c.createGain();snd.tap=c.createAnalyser();snd.tap.fftSize=16384;snd.input.connect(snd.tap);snd.pre=c.createGain();snd.input.connect(snd.pre);snd.analyser=c.createAnalyser();snd.analyser.fftSize=8192;snd.analyser.smoothingTimeConstant=.5;snd.master=c.createGain();snd.master.gain.value=muted?0:hush*(volume_/100)**2;
   chain();snd.analyser.connect(snd.master).connect(c.destination);snd.on=true;rewire(element);tell('tools');return true}
 snd.enableHttp=()=>initGraph();
@@ -102,9 +102,9 @@ HD.picture=()=>{const r=P.spectrum.root;if(document.fullscreenElement===r)return
 /* ---- skipping silence ---- quieter than -60 dB counts as silence */
 const QUIET=.001;let skip=setting('skip',true),silentFrom=null;
 HD.setSkip=v=>{skip=v;$('skip').checked=v;setSetting('skip',v)};$('skip').checked=skip;$('skip').onchange=()=>HD.setSkip($('skip').checked);
-/* how many seconds a song is silent at its start, up to 10. The first 3 MB are enough to tell */
-snd.lead=async file=>{const PART=3e6;try{const b=await new OfflineAudioContext(2,1,44100).decodeAudioData(await file.slice(0,PART).arrayBuffer()),n=Math.min(b.length,b.sampleRate*10);let first=n;
-  for(let k=0;k<b.numberOfChannels;k++){const d=b.getChannelData(k);for(let i=0;i<first;i++)if(Math.abs(d[i])>QUIET){first=i;break}}return first===b.length&&file.size<=PART?0:first/b.sampleRate}catch(e){return 0}};
+/* how many seconds a song is silent at its start, up to 10. The first 3 MB are enough to tell. Over a network half a MB is tried first, since most songs begin at once */
+snd.lead=async file=>{for(const PART of file instanceof HttpSliceReader?[5e5,3e6]:[3e6])try{const b=await new OfflineAudioContext(2,1,44100).decodeAudioData(await file.slice(0,PART).arrayBuffer()),n=Math.min(b.length,b.sampleRate*10);let first=n;
+  for(let k=0;k<b.numberOfChannels;k++){const d=b.getChannelData(k);for(let i=0;i<first;i++)if(Math.abs(d[i])>QUIET){first=i;break}}if(first<n||PART===3e6)return first===b.length&&file.size<=PART?0:first/b.sampleRate}catch(e){}return 0};
 /* the next song waits where its sound starts. A song that was clicked starts at once, and jumps ahead when this is known */
 async function skipLead(a,file,mark){const mine=mark||a.blob,t=await snd.lead(file);if((mark?a.u:a.blob)!==mine||t<.3)return;a.from=t-.1;const go=()=>{if((mark?a.u:a.blob)===mine&&a.currentTime<a.from)a.currentTime=a.from};if(a.readyState)go();else a.addEventListener('loadedmetadata',go,{once:true})}
 /* whether the end of the song that plays has been silent for 1.5 seconds. Measured before the equaliser, and without the levelling */

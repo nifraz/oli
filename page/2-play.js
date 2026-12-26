@@ -47,7 +47,7 @@ HD.toggle=()=>{clearTimeout(skipTimer);const a=A[live];if(!cur){playChosen();ret
 const start=a=>{if(!snd.on&&HD.source.supportsDirectAudio){snd.enableHttp();return}snd.wake().then(auto.wake);snd.context?.resume();if(a.opening){paintState();return}a.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;HD.say('Press play to start.');paintState()}})};
 /* u, the link, stays the mark of which song a player holds. With the sound tools on, the song itself comes from the folder a moment later */
 const letGo=a=>{if(a.blob){URL.revokeObjectURL(a.blob);a.blob=null}};
-function attach(a,u,s,at=0){a=fitting(a,u?s:null);a.what=s;a.pause();a.u=u;a.at=at;a.lost=false;a.opening=null;a.from=0;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u)a.currentTime=at},{once:true});
+function attach(a,u,s,at=0){a=fitting(a,u?s:null);a.what=s;a.pause();a.u=u;a.at=at;a.due=!!at;a.lost=false;a.opening=null;a.from=0;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u){a.currentTime=at;a.due=false}},{once:true});
   const cached=s&&(HD.offline?.has(s.i)||kept.has(s.i));
   if(!u){letGo(a);a.removeAttribute('src');return a}
   if(!cached&&HD.source.directStream&&!a.flow){letGo(a);if(HD.source.usesCors)a.crossOrigin='anonymous';else a.removeAttribute('crossorigin');a.src=(at||a!==A[live])&&HD.source.whole?HD.source.whole(u):u;
@@ -56,7 +56,9 @@ function attach(a,u,s,at=0){a=fitting(a,u?s:null);a.what=s;a.pause();a.u=u;a.at=
   if(a.src){a.removeAttribute('src');a.load()}letGo(a);const mine=a.opening={};
   openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;if(a.flow)a.open(file);else{a.blob=URL.createObjectURL(file);a.src=a.blob}if(skip&&!at)skipLead(a,file,a.u);if(a===A[live]&&want)start(a)},e=>{if(a.opening!==mine)return;a.opening=null;if(/NotAllowed|Security/.test(e.name)&&HD.source.kind==='file')return snd.off();a.lost=true;a.onerror()});return a}
 /* puts new players in place of the present ones, and carries on where the song was */
-function rewire(make){endFade();const a=A[live],t=a.ended?0:a.readyState?a.currentTime:a.at||0;for(const x of A){for(const e of EVENTS)x[e]=null;x.pause();x.removeAttribute('src');x.load()}
+/* where the song is, or will be: the length is known a moment before the jump to its place */
+const placeOf=a=>a.readyState&&!a.due?a.currentTime:a.at||0;
+function rewire(make){endFade();const a=A[live],t=a.ended?0:placeOf(a);for(const x of A){for(const e of EVENTS)x[e]=null;x.pause();x.removeAttribute('src');x.load()}
   A.splice(0,2,make(),make());A.forEach(wire);live=0;tried='';let b=A[0];if(cur&&!cur.gone){b=attach(b,url(cur),cur,t);b.song=cur;last=t}volume();if(want&&cur)start(b);paintState()}
 
 function load(p,go,at=0,fade=false){stopWaiting();rescued=null;note();entry=null;clearTimeout(skipTimer);if(!fade)endFade();
@@ -66,6 +68,7 @@ function load(p,go,at=0,fade=false){stopWaiting();rescued=null;note();entry=null
   if(u&&other.u===u&&other.readyState&&!broken(other)){if(!fade)a.pause();live=1-live;a=other;if(!a.armed&&Math.abs(a.currentTime-(a.from||0))>.05)a.currentTime=a.from||0}
   else if(u&&a.u===u&&!broken(a)&&!a.opening)a.currentTime=at||a.from||0;
   else a=attach(a,u,cur,at);
+  const old=A[1-live];if(HD.source.directStream&&!fade&&!old.flow&&old.u){old.u='';old.opening=null;letGo(old);old.removeAttribute('src');old.load()} // it would go on loading
   a.song=cur;tried='';volume();showNow();if(cur)tell('song',cur);if(cur&&!u){if(go)HD.step(way,true)}else if(go)start(a);changed()}
 /* is it the song, or is the whole drive gone? */
 function fail(){const s=cur,t=last||A[live].at||0;if(rescue(t))return;if(!want)return giveUp();const mine=broke={};HD.driveGone().then(gone=>{if(broke!==mine||cur!==s)return;broke=null;if(!want)return giveUp();if(gone)waitForDrive(t);else giveUp()})}
@@ -76,8 +79,14 @@ function giveUp(){bad.add(cur.i);failed++;if(!want){mark();return}
   if(failed>=3){want=false;failed=0;const end=queue.slice(Math.max(0,pos-2),pos+1).map(e=>/\.\w+$/.exec(e.s.f||'')?.[0].toLowerCase());HD.say(end[0]&&end[0]!=='.flac'&&end.every(x=>x===end[0])?'This browser cannot play these '+end[0]+' songs.':'Three songs in a row would not play. Is the drive connected?');paintState();return}
   HD.say('Cannot play '+cur.t+'. Skipping it.');mark();skipTimer=setTimeout(()=>HD.step(way,true),700)}
 
+/* seconds of this song that are here already, from where it is */
+const ahead=a=>{const t=a.currentTime,b=a.buffered;for(let i=0;i<b.length;i++)if(b.start(i)<=t+.1&&t<=b.end(i))return b.end(i)>=a.duration-1||a.readyState===4&&a.networkState===1?1/0:b.end(i)-t;return 0}; // a browser that rests has as much as it wants
+/* Over a network the song that plays comes first. Others are loaded once it has enough for a while */
+const calm=()=>!HD.source.directStream||A[live].flow||ahead(A[live])>=10;
+/* and pictures and words once it sounds, or after 4 seconds */
+const afterStart=f=>{const a=A[live];if(!HD.source.directStream||!cur||!want||a.readyState>2)return f();let t;const go=()=>{clearTimeout(t);a.removeEventListener('playing',go);f()};t=setTimeout(go,4000);a.addEventListener('playing',go)};
 /* the next song is loaded early into the other player, which keeps the gap short */
-let tried='';function prepare(a){if(fading||a.duration-a.currentTime>15+fadeFor)return;if(follows()<0)topUp();const e=repeat==='one'?null:queue[follows()],u=e?url(e.s):'';if(!u||tried===u||a.u===u)return;tried=u;attach(A[1-live],u,e.s)}
+let tried='';function prepare(a){const near=a.duration-a.currentTime<=15+fadeFor;if(fading||!near&&!(HD.source.directStream&&heard>=5&&calm()))return;if(near&&follows()<0)topUp();const e=repeat==='one'?null:queue[follows()],u=e?url(e.s):'';if(!u||tried===u||a.u===u)return;tried=u;attach(A[1-live],u,e.s)}
 HD.enough=d=>Math.min(d/2,240);
 function listen(a){const d=a.currentTime-last;last=a.currentTime;if(d>0&&d<1.5){heard||(startedAt=Date.now());heard+=d}if(!counted&&a.duration&&heard>=HD.enough(a.duration)){counted=true;tell('played',cur)}}
 let dragging=false,savedAt=0;
@@ -86,10 +95,10 @@ const over=()=>{way=1;if(lastOne())return sleepNow();sleepCount();if(repeat==='o
 const EVENTS=['onplay','onpause','onplaying','onseeking','onseeked','ontimeupdate','ondurationchange','onended','onerror'];
 /* until the server has made a song, its length is what the library says, and a jump past what is already here waits for the whole song */
 const LENGTH=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'duration').get,PLACE=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
-const growing=a=>Object.defineProperties(a,{duration:{configurable:true,get(){const d=LENGTH.call(a);return d===1/0&&a.what?.d||d}},
+const growing=a=>Object.defineProperties(a,{duration:{configurable:true,get(){const d=LENGTH.call(a);return d===1/0?a.what?.d||NaN:d}},
   currentTime:{configurable:true,get(){return PLACE.get.call(a)},set(t){const here=()=>{for(let i=0;i<a.buffered.length;i++)if(a.buffered.start(i)<=t&&t<a.buffered.end(i))return true;return false};
     if(LENGTH.call(a)!==1/0||!HD.source.whole||a.src.endsWith('&whole=1')||here())return PLACE.set.call(a,t);
-    const on=!a.paused,u=a.u;a.at=t;a.addEventListener('loadedmetadata',()=>{if(a.u===u)PLACE.set.call(a,t)},{once:true});a.src=HD.source.whole(a.src);if(on)a.play().catch(()=>{})}}});
+    const on=!a.paused,u=a.u;a.at=t;a.due=true;a.addEventListener('loadedmetadata',()=>{if(a.u===u){PLACE.set.call(a,t);a.due=false}},{once:true});a.src=HD.source.whole(a.src);if(on)a.play().catch(()=>{})}}});
 const wire=a=>{if(!a.flow)growing(a);a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
   a.onplay=a.onpause=mine(()=>{if(a.paused){if(!a.ended)endFade();note();joinNext()}paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark()});a.onseeking=mine(()=>{last=a.currentTime;silentFrom=null});a.onseeked=mine(()=>{paintTime();paintLine()});
   a.ontimeupdate=mine(()=>{listen(a);if(endIsSilent(a)){silentFrom=null;return over()}paintTime();prepare(a);joinNext();crossfade(a);paintLine();if(Math.abs(a.currentTime-savedAt)>5)savePlace()});a.ondurationchange=mine(paintTime);
@@ -111,7 +120,7 @@ function crossfade(a){if(!fadeFor||fading||!want||repeat==='one'||lastOne()||!a.
 const inRanks=l=>{const at=new Map([...l].sort((p,q)=>p-q).map((x,i)=>[x,i]));return l.map(x=>at.get(x))};
 const queueNow=(a=0,b=queue.length)=>{const at=new Map(base.map((e,i)=>[e,i])),es=queue.slice(a,b);return{ids:es.map(e=>e.s.i),base:inRanks(es.map(e=>at.get(e))),shuffle,repeat,...es.some(e=>e.why)?{why:es.map((_,i)=>whyOf(a+i))}:{},...dj?{dj:[dj.key,dj.memory,dj.start]}:{}}};
 let saveTimer;const saveQueue=()=>{clearTimeout(saveTimer);saveTimer=null;try{HD.store.change('queue',()=>({...queueNow(),names:queue.length>1000?null:queue.map(e=>e.s.t),name:queueName}))}catch(e){}};
-const savePlace=()=>{if(!cur)return;const a=A[live];savedAt=a.readyState?a.currentTime:a.at||0;try{HD.store.change('place',()=>({pos,t:savedAt}))}catch(e){}};
+const savePlace=()=>{if(!cur)return;const a=A[live];savedAt=placeOf(a);try{HD.store.change('place',()=>({pos,t:savedAt}))}catch(e){}};
 function changed(){if(!ready)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveQueue,200);savePlace();joinNext();panel();mark();keepLater();mini?.next()}
 addEventListener('pagehide',()=>{if(saveTimer)saveQueue();savePlace()});
 const takeQueue=q=>{queue=q.ids.map((i,n)=>({s:HD.byId.get(i)||{i,t:q.names?.[n]||'Song no longer in the library',a:[],gone:true}}));base=[];queue.forEach((e,n)=>base[q.base?.[n]??n]=e);base=base.filter(Boolean);

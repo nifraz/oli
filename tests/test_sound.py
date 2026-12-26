@@ -203,6 +203,21 @@ def test_place_is_kept_when_closed_while_opening(page):
     assert page.js("HD.store.get('place').t") > 5.9
 
 
+def test_place_is_kept_when_closed_just_before_the_jump(page):
+    """The browser knows the length of the song, and is about to tell the player, which then goes to the place."""
+    page.connect()
+    page.js("HD.play(HD.songs, 0)")
+    ticking(page)
+    page.js("HD.audio.currentTime = 6")
+    page.wait("HD.audio.currentTime > 6.1")
+    page.send("Page.addScriptToEvaluateOnNewDocument", source="""const add = EventTarget.prototype.addEventListener; EventTarget.prototype.addEventListener = function(type, f, o) {
+        return add.call(this, type, type !== 'loadedmetadata' ? f : function(e) { if (!window.saved && window.HD) { const at = this.currentTime; dispatchEvent(new Event('pagehide')); window.saved = [at, HD.store.get('place').t] } return f.call(this, e) }, o) }""")
+    page.reload()
+    at, saved = page.wait("window.saved")
+    assert at == 0 and saved > 5.9
+    page.wait("HD.audio.currentTime > 5.9")
+
+
 def forget(page, answer="granted"):
     """The browser takes the permission back while the page is open."""
     page.js(f"""window.asked = 0; window.taken = true; const real = HD.sound.handle, no = () => {{ throw new DOMException('no', 'NotAllowedError') }};

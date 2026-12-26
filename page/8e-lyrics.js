@@ -6,7 +6,7 @@ const linesOf=s=>{const text=LYRICS[s.i],timed=text.split(/\r?\n/).flatMap(x=>{c
 const inTime=l=>l.filter(x=>x.at!=null).sort((p,q)=>p.at-q.at),sung=x=>!!x.t.trim()&&!/:\s*$/.test(x.t)&&!CREDIT.test(x.t);
 let lyricsAsked=null;HD.onLibrary(()=>{delete window.LYRICS;lyricsAsked=null});
 const withLyrics=then=>{if(window.LYRICS)return then();if(lyricsAsked)return lyricsAsked.push(then);lyricsAsked=[then];
-  HD.source.loadLyrics().then(d=>{window.LYRICS=d||{};const all=lyricsAsked||[];lyricsAsked=null;for(const f of all)f()},()=>{window.LYRICS={};const all=lyricsAsked||[];lyricsAsked=null;for(const f of all)f()})};
+  new Promise(afterStart).then(()=>HD.source.loadLyrics()).then(d=>{window.LYRICS=d||{};const all=lyricsAsked||[];lyricsAsked=null;for(const f of all)f()},()=>{window.LYRICS={};const all=lyricsAsked||[];lyricsAsked=null;for(const f of all)f()})};
 
 /* ---- which letters ---- */
 const WHO={'ஆண்':'Male','பெண்':'Female','ஆண்கள்':'Men','பெண்கள்':'Women','குழு':'Chorus','இருவர்':'Both','மற்றும்':'and','வசனம்':'spoken','பாடகர்':'Singer','பாடகி':'Singer','பாடகர்கள்':'Singers','இசை':'Music','அமைப்பாளர்':'by','இசையமைப்பாளர்':'Music by','பாடலாசிரியர்':'Lyrics by'};

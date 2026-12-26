@@ -20,6 +20,9 @@ function SONG_WORKER(){let c,pass=0,at=0,peak,sum,loud,spec,beat,axis,step,next,
     /* a rest between two pieces, so that the music and the page come first */
     setTimeout(()=>postMessage({at:from,done:pass?from/c.length:0}),(performance.now()-began)*.5)}}
 
+/* the whole file. Over a network in pieces, and each when the song that plays has enough */
+const TAKE=1<<21,allOf=async(file,job)=>{if(!(file instanceof HttpSliceReader)||!file.size)return file.arrayBuffer();const all=new Uint8Array(file.size);
+  for(let at=0;at<all.length;at+=TAKE){while(!calm()&&!job.stop)await new Promise(r=>setTimeout(r,300));if(job.stop)throw Error('stopped');all.set(new Uint8Array(await file.slice(at,Math.min(at+TAKE,all.length)).arrayBuffer()),at)}return all.buffer};
 const songStore=(name,mode,work)=>new Promise((done,no)=>{const q=indexedDB.open('hdsongs',1);q.onupgradeneeded=()=>{q.result.createObjectStore('figures');q.result.createObjectStore('pictures').createIndex('at','at')};q.onerror=()=>no(q.error);
   q.onsuccess=()=>{const t=q.result.transaction(name,mode);let r;t.oncomplete=()=>{done(r?.result);q.result.close()};t.onabort=t.onerror=()=>{no(t.error);q.result.close()};try{r=work(t.objectStore(name))}catch(e){no(e);q.result.close()}}});
 /* rate, channels and length from the head of a FLAC file. Of other files the library knows enough */
@@ -43,11 +46,11 @@ const whole=HD.whole={known:new Map(),job:null,picture:null,wanted:false,count:0
 {let timer,running=Promise.resolve();
   const need=async s=>{const k=whole.of(s);if(k?.why)return false;await songStore('figures','readonly',o=>o.get(s.i)).then(r=>{if(r?.v===VERSION&&!measured(whole.known.get(s.i)))whole.learn(s,r)}).catch(()=>{});if(!whole.known.get(s.i)?.tint)return true;if(!whole.wanted)return false;const p=await whole.find(s);return!p||p.mode!==look_.channels};
   /* waits until the song has played for a while. With the picture on screen it starts sooner */
-  const look=()=>{clearTimeout(timer);const s=cur;if(!snd.on||!s||s.gone||!sounding()||whole.job?.s===s)return;timer=setTimeout(async()=>{if(cur!==s||heard<Math.min(whole.after,whole.wanted?1:9))return look();if(await need(s)&&cur===s&&!whole.job)whole.job=start(s)},500)};whole.look=look;
-  const stop=()=>{const j=whole.job;if(!j)return;j.stop=true;j.worker?.done();j.end?.();whole.job=null};
-  const start=s=>{const job={s,done:0};const before=running;running=(async()=>{await before;if(job.stop)return;const cannot=why=>{whole.job=null;if(snd.on)whole.learn(s,{why})};if(shownSong===s)HD.refresh('details');
-      try{const file=await openSong(s),h=await headOf(file,s);if(h.length/h.rate>LONGEST)return cannot('longer than '+LONGEST/60+' minutes.');if(h.length*h.channels*4>BIGGEST)return cannot('too big to take in at once.');if(job.stop)return;
-        let sound;try{whole.count++;sound=await new OfflineAudioContext(1,1,Math.max(8000,h.rate||44100)).decodeAudioData(await file.arrayBuffer())}catch(e){return job.stop?null:cannot('the browser could not read all of it.')}
+  const look=()=>{clearTimeout(timer);const s=cur;if(!snd.on||!s||s.gone||!sounding()||whole.job?.s===s)return;timer=setTimeout(async()=>{if(cur!==s||heard<Math.min(whole.after,whole.wanted?1:9)||!calm())return look();if(await need(s)&&cur===s&&!whole.job)whole.job=start(s)},500)};whole.look=look;
+  const stop=()=>{const j=whole.job;if(!j)return;j.stop=true;j.ctl.abort();j.worker?.done();j.end?.();whole.job=null};
+  const start=s=>{const job={s,done:0,ctl:new AbortController()};const before=running;running=(async()=>{await before;if(job.stop)return;const cannot=why=>{whole.job=null;if(snd.on)whole.learn(s,{why})};if(shownSong===s)HD.refresh('details');
+      try{const file=await openSong(s,job.ctl.signal),h=await headOf(file,s);if(h.length/h.rate>LONGEST)return cannot('longer than '+LONGEST/60+' minutes.');if(h.length*h.channels*4>BIGGEST)return cannot('too big to take in at once.');if(job.stop)return;
+        let sound;try{whole.count++;sound=await new OfflineAudioContext(1,1,Math.max(8000,h.rate||44100)).decodeAudioData(await allOf(file,job))}catch(e){return job.stop?null:cannot('the browser could not read all of it.')}
         if(job.stop)return;const length=sound.length,PART=1<<16,stereo=sound.numberOfChannels>1,mode=look_.channels,w=job.worker=makeWorker(SONG_WORKER);const old=whole.known.get(s.i);let mine=measured(old)?{...old}:{v:VERSION};
         await new Promise((end,no)=>{job.end=end;w.onerror=e=>no(Error(e.message));w.onmessage=({data:m})=>{if(job.stop)return end();
             if(m.at!=null){job.done=m.done||0;if(whole.wanted)whole.show?.();const n=Math.min(PART,length-m.at),l=new Float32Array(n);sound.copyFromChannel(l,0,m.at);let r=l.slice();if(stereo)sound.copyFromChannel(r,1,m.at);return w.postMessage({l,r},[l.buffer,r.buffer])}
