@@ -126,6 +126,11 @@ def test_token(server, open_page, ask):
     page.wait(PLAYS)
 
 
+def test_the_first_visit_opens_once(page):
+    """Only pages of files are given empty storage that isn't theirs, so an address is not opened a second time."""
+    assert page.js("[performance.getEntriesByType('navigation')[0].type, localStorage.getItem('hdplayer:here')]") == ["navigate", None]
+
+
 def test_a_link_with_an_old_token(server, open_page):
     base = server("tok")
     page = open_page(base + "?token=tok")

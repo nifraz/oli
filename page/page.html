@@ -6,6 +6,10 @@
 /*STYLE*/
 </style>
 <script>
+/* Now and then Chrome gives a page of a file empty storage for as long as it is open, and forgets all that the page saves. When the page is opened again, everything is there.
+   So a page that finds nothing leaves a mark and opens once more, before anything else is read. With the mark there, the storage is a real one that was empty. Pages of an address never had this */
+if(location.protocol==='file:')try{const{again=0,...rest}=history.state||{},count=n=>history.replaceState(n?{...rest,again:n}:Object.keys(rest).length?rest:null,'');
+if(localStorage.length){if(again)count(0)}else if(again<5){localStorage.setItem('hdplayer:here',1);count(again+1);window.AGAIN=true;stop();location.reload()}else{count(0);window.UNSAVED=true}}catch(e){}
 /* While the song list is read: Oli as it looked last time (9a-frame.js), in its own colours from the first moment. FRAME is what was remembered, if it is of this page */
 {const r=document.documentElement;r.classList.add('boot');let f;try{f=JSON.parse(localStorage.getItem('hdplayer:frame'))}catch(e){}
 window.FRAME=f&&f.v===1&&f.at===location.pathname&&[f.css,f.cls,f.body,f.bodycss,f.top,f.ws,f.bar,f.light].every(x=>typeof x==='string')?f:null;

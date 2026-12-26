@@ -14,19 +14,14 @@ LOOKS = "[getComputedStyle(document.body).backgroundColor,...['--acc','--pane','
 
 def hold(page, saved=None):
     """Open the page again, with the song list held back. `saved` stands in for what was remembered."""
-    for _ in range(6):  # now and then the browser gives a page empty storage, see Page.goto
-        if saved is not None:
-            page._go(page.browser.blank.as_uri())
-            page.js(f"localStorage.setItem('hdplayer:frame',{json.dumps(saved)})")
-        page.js("localStorage.setItem('test-mark',1);window.__old=1;new Promise(r=>setTimeout(r,100))")
-        page.send("Fetch.enable", patterns=[{"urlPattern": "*library.js"}])
-        page.send("Page.navigate", url=page.html.as_uri())
-        page.wait(f"!window.__old&&!!{COPY}")
-        if page.js("(m=>{localStorage.removeItem('test-mark');return m})(localStorage.getItem('test-mark'))"):
-            return page
-        page.send("Fetch.disable")
+    if saved is not None:
         page._go(page.browser.blank.as_uri())
-    raise RuntimeError("The page never got its storage")
+        page.js(f"localStorage.setItem('hdplayer:frame',{json.dumps(saved)})")
+    page.js("window.__old=1;new Promise(r=>setTimeout(r,100))")
+    page.send("Fetch.enable", patterns=[{"urlPattern": "*library.js"}])
+    page.send("Page.navigate", url=page.html.as_uri())
+    page.wait(f"!window.__old&&!window.AGAIN&&!!{COPY}")
+    return page
 
 
 def let_go(page):

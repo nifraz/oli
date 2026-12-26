@@ -165,37 +165,23 @@ class Page:
             self.js("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
     def goto(self, html):
-        """Open a file, or an address. Now and then the browser gives a new page of a file empty storage, and forgets what that page
-        writes. It does so more often the sooner a page asks (16 of 100 times from a script before the page), so nothing here asks
-        early, and a page that did not get its storage is opened again."""
+        """Open a file, or an address."""
         url = str(html) if str(html).startswith("http") else Path(html).as_uri()
-        if url.startswith("file:"):
+        if not url.startswith("file:"):
+            self.origins.add("/".join(url.split("/")[:3]))
+        elif not self.home:  # as for someone who chose to go on where they were. A new browser then starts on Library
+            # written by an empty page, and not by a script before the page: the sooner storage is asked for, the more often Chrome gives an empty one
             if not self.js("location.href").startswith("file:"):
                 self._go(self.browser.blank.as_uri())
-            if not self.home:  # as for someone who chose to go on where they were. A new browser then starts on Library
-                self.js("""localStorage.getItem('hdplayer:settings') || localStorage.setItem('hdplayer:settings', '{"start":"last"}')""")
-        else:
-            self.origins.add("/".join(url.split("/")[:3]))
-        for _ in range(6):
-            self.browser.count += 1
-            mark = str(self.browser.count)
-            if url.startswith("file:"):
-                self.js(f"localStorage.setItem('test-mark', '{mark}')")
-            self._go(url)
-            if not url.startswith("file:"):
-                break
-            if self.js("(m => { localStorage.removeItem('test-mark'); return m })(localStorage.getItem('test-mark'))") == mark:
-                break
-            self._go(self.browser.blank.as_uri())
-        else:
-            raise RuntimeError("The page never got its storage")
+            self.js("""localStorage.getItem('hdplayer:settings') || localStorage.setItem('hdplayer:settings', '{"start":"last"}')""")
+        self._go(url)
         self._ready_size = True
 
     def _go(self, url):
         # Edge now and then loses what was saved in the last moment before a page goes, also in an empty page (2 of 46 times)
         self.js("window.__old = 1; new Promise(r => setTimeout(r, 100))")
         self.send("Page.navigate", url=url)
-        self.wait("!window.__old && document.readyState === 'complete' && !document.querySelector('#boot')")  # the start view fades out first
+        self.wait("!window.__old && !window.AGAIN && document.readyState === 'complete' && !document.querySelector('#boot')")  # the start view fades out first
 
     def reload(self):
         self.goto(self.html)

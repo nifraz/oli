@@ -418,7 +418,7 @@ def test_boxes_look_the_same_in_full_screen(page):
     """The whole page in full screen: what opens then can sit beside the body, and needs its letters and colour all the same."""
     page.size(1619, 928)
     page.tap("#full")
-    page.wait("document.fullscreenElement?.contains(document.querySelector('#msg')) && HD.ui.shown('spectrum')")  # Oli has seen it too
+    page.wait("document.fullscreenElement && document.querySelector('#msg').parentNode === document.fullscreenElement && HD.ui.shown('spectrum')")  # Oli has seen it too
     page.click(".pane[data-k=spectrum] [aria-label='Settings of the live view']")
     page.js("HD.say('Hello', () => 0)")
     style = "(e => [getComputedStyle(e).fontFamily, getComputedStyle(e).fontSize])"

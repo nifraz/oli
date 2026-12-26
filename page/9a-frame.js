@@ -29,3 +29,4 @@ let rememberSoon;const rememberIt=()=>{clearTimeout(rememberSoon);rememberSoon=s
 /* a page that is left or closed is hidden first */
 document.addEventListener('visibilitychange',()=>{if(document.hidden)remember()});
 BOOTED();
+if(window.UNSAVED)HD.say('This browser does not give Oli what it saved, and what you change now will be lost.',()=>location.reload(),'Open again');
