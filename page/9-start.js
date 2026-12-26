@@ -183,7 +183,20 @@ HD.mountLibrary=(library,infoObj={})=>{
   for(const i of CONNECT_HIDE)$(i).hidden=false;
   HD.query.source={kind:'library'};HD.query.words='';HD.query.pick={};HD.query.not={};HD.query.sort=UI.sort;
   if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}
-  tabs();layout(false);resume();if(!cur)showNow();dressBar(true);if(typeof stepsBegin==='function')stepsBegin();paintSource();paintMnav()};
+  tabs();layout(false);resume();if(!cur)showNow();dressBar(true);if(typeof stepsBegin==='function')stepsBegin();paintSource();paintMnav();grant()};
+
+/* ---- the menu of the icon on the taskbar ---- its Previous, Play or pause and Next, which build_web.py puts in the manifest, open ./?do=...
+   The browser hands that to the window that is open, or to a new one, where it waits for the library */
+const WISHES={prev:()=>HD.step(-1),play:()=>HD.toggle(),next:()=>HD.step(1)};let wish='';
+const grant=()=>{const k=wish;if(!LIB||!k)return;wish='';WISHES[k]()};
+if(!IS_FILE&&window.launchQueue){
+  /* a page that is loaded again hears its last wish once more, as soon as it listens */
+  let again=performance.getEntriesByType('navigation')[0]?.type==='reload';setTimeout(()=>again=false,2000);
+  launchQueue.setConsumer(({targetURL})=>{if(!targetURL)return;const to=new URL(targetURL),k=to.searchParams.get('do');
+    /* a link to a server, or with its token, that comes to a window with another library */
+    if(k===null&&['server','token'].some(p=>to.searchParams.has(p))&&to.href!==location.href){location.href=to.href;return}
+    if(!again&&Object.hasOwn(WISHES,k)){wish=k;grant()}});
+  const here=new URL(location.href);if(here.searchParams.has('do')){here.searchParams.delete('do');history.replaceState(history.state,'',here)}}
 
 /* ---- start ---- */
 choose();

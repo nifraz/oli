@@ -160,6 +160,9 @@ Oli can also run as a hosted static Progressive Web App (GitHub Pages or Cloudfl
 
 Deploy `dist/` to GitHub Pages (via `.github/workflows/pages.yml`) or Cloudflare Pages. Visitors can open a local music folder directly in the browser (using pre-built `_Player` data or by reading the tags of FLAC and M4A files in the browser), or connect to their own companion server.
 
+Installed as an app from Chrome or Edge, Oli has *Previous*, *Play or pause* and *Next* in the menu of its icon: right-click it on the taskbar. They
+control the window that is open.
+
 To stream your library to a phone, unlock zero-prompt Web Audio sound tools across browsers, download albums/playlists for offline playback, and transcode on the fly (Opus/AAC for mobile bandwidth, or FLAC for ALAC `.m4a` files in Chrome/Edge):
 
     python3 serve.py "/path/to/music" --host 0.0.0.0 --port 8080 --web-dir dist

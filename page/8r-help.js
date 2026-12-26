@@ -61,6 +61,7 @@ const HELP=[
 ['Music and data',[['New music','After adding or changing music, double-click “Update Oli” in your music folder, or run <build_player.py>, and reload.',null,'update rebuild add'],
   ['What you save','Favourites, playlists and ratings are saved only in this browser. Settings can keep a copy by itself, in a file you choose once.',()=>inSet('data','auto'),'backup copy export'],
   ['A window of its own','“Oli” in your music folder opens a window of its own, which you can pin to the taskbar.',null,'taskbar shortcut app'],
+  ['From the taskbar','When Oli is installed from its web page, a right-click on its icon on the taskbar has previous, play or pause, and next.',null,'taskbar menu icon controls installed'],
   ['If the drive drops out','The next three songs still play when the sound tools are on. Then Oli waits, and goes on when the drive is back.',null,'usb disconnected'],
   ['Songs that can’t play','Chrome and Edge can’t play .m4a (ALAC) songs. They are marked and skipped.',null,'alac m4a']]]];
 /* the keys by what they are for. Those that can't be changed are [what, keys] */

@@ -31,12 +31,21 @@ MANIFEST = {
     "display": "standalone",
     "background_color": "#090e12",
     "theme_color": "#0a6170",
+    # a second start, or a choice from the menu below, comes to the window that is open. page/9-start.js does what "do" says
+    "launch_handler": {"client_mode": ["focus-existing", "auto"]},
     "icons": [
         {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
         {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
         {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
     ],
+    # the menu of Oli's icon on the taskbar
+    "shortcuts": [{"name": name, "url": f"./?do={do}", "icons": [{"src": f"icons/{do}-96.png", "sizes": "96x96", "type": "image/png"}]}
+                  for do, name in (("prev", "Previous"), ("play", "Play or pause"), ("next", "Next"))],
 }
+# the pictures of that menu, on a square of 24: triangles have three corners, bars are left, top, right, bottom
+SIGNS = {"prev": ([(19, 5), (19, 19), (8, 12)], [(5, 5, 7, 19)]),
+         "play": ([(2, 5), (2, 19), (12, 12)], [(14, 5, 17, 19), (19, 5, 22, 19)]),
+         "next": ([(5, 5), (5, 19), (16, 12)], [(17, 5, 19, 19)])}
 
 CLOUDFLARE_HEADERS = """/*
   X-Content-Type-Options: nosniff
@@ -109,7 +118,7 @@ def _write_icons(out_dir):
     icons_dir.mkdir(parents=True, exist_ok=True)
     ico = HERE / "oli.ico"
     try:
-        from PIL import Image
+        from PIL import Image, ImageDraw
         with Image.open(ico) as im:
             # Pick the largest frame inside oli.ico
             best = im.convert("RGBA")
@@ -120,6 +129,13 @@ def _write_icons(out_dir):
             inner = best.resize((384, 384), Image.Resampling.LANCZOS)
             bg.paste(inner, (64, 64), inner)
             bg.save(icons_dir / "icon-maskable-512.png", "PNG")
+        for name, (triangle, bars) in SIGNS.items():
+            big = Image.new("RGBA", (384, 384), (31, 143, 163, 0))  # drawn large and made smaller, for smooth edges
+            draw = ImageDraw.Draw(big)
+            draw.polygon([(x * 16, y * 16) for x, y in triangle], fill=(31, 143, 163, 255))
+            for bar in bars:
+                draw.rectangle([n * 16 for n in bar], fill=(31, 143, 163, 255))
+            big.resize((96, 96), Image.Resampling.LANCZOS).save(icons_dir / f"{name}-96.png", "PNG")
         return True
     except Exception:
         return False

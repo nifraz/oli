@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 import build_player
 import build_web
@@ -63,6 +64,12 @@ def test_build_web_bundle(tmp_path):
         assert (out / rel).exists(), f"missing {rel}"
     manifest = json.loads((out / "manifest.webmanifest").read_text("utf-8"))
     assert manifest["display"] == "standalone"
+    # the menu of the icon on the taskbar, which reaches the window that is open
+    assert manifest["launch_handler"]["client_mode"][0] == "focus-existing"
+    assert [(s["name"], s["url"]) for s in manifest["shortcuts"]] == [("Previous", "./?do=prev"), ("Play or pause", "./?do=play"), ("Next", "./?do=next")]
+    for icon in (s["icons"][0] for s in manifest["shortcuts"]):
+        with Image.open(out / icon["src"]) as im:
+            assert f"{im.width}x{im.height}" == icon["sizes"] and im.getbbox()
 
 
 @pytest.fixture
@@ -296,3 +303,79 @@ def test_lan_server_builds_the_page_again_when_it_is_older(tmp_path):
     later = time.time() + 5
     os.utime(oli / "page/2-play.js", (later, later))
     assert run() is True
+
+
+@pytest.fixture
+def installed(running_server, open_page, library):
+    """Oli from the server, as an installed app. launch(url) is what the browser does when a shortcut is chosen."""
+    base, _ = running_server
+    page = open_page(library)
+    page.send("Page.addScriptToEvaluateOnNewDocument", source="""Object.defineProperty(window, 'launchQueue', {value: {setConsumer(f) {
+        window.launch = to => f({targetURL: new URL(to, location.href).href}); if (location.search.includes('do=')) launch(location.href) }}})""")
+
+    def go(query=""):
+        page.js("window.__old = 1")
+        page.send("Page.navigate", url=f"{base}/{query}")
+        page.wait("!window.__old && document.readyState === 'complete' && !document.querySelector('#boot') && !!window.launch")
+        return page
+    go.base = base
+    return go
+
+
+SONG = "document.querySelector('#now b')?.textContent"
+SOUNDS = "document.body.classList.contains('sounding')"
+
+
+def test_the_taskbar_menu_controls_the_open_window(installed):
+    page = installed(f"?server={installed.base}&token=secret123")
+    page.wait("window.HD?.songs?.length === 2")
+    page.js("HD.setRepeat('all'); HD.play(HD.songs, 0)")
+    page.wait(SOUNDS)
+    first = page.js(SONG)
+    page.js("launch('./?do=play')")
+    page.wait("!" + SOUNDS)
+    page.js("launch('./?do=next')")
+    page.wait(f"{SONG} !== {json.dumps(first)}")
+    page.js("launch('./?do=prev')")
+    page.wait(f"{SONG} === {json.dumps(first)}")
+    # opening Oli again, or a wish it does not know, changes nothing
+    page.js("launch('./'); launch('./?do=constructor'); launch('./?do=nothing')")
+    assert page.js(SONG) == first and not page.js(SOUNDS)
+    page.js("launch('./?do=play')")
+    page.wait(SOUNDS)
+    assert page.errors == []
+
+
+def test_the_taskbar_menu_waits_for_the_library(installed):
+    page = installed("?do=play")
+    page.wait("document.body.classList.contains('connecting')")
+    assert page.js("location.search") == ""  # so that loading the page again does not ask again
+    page.js(f"HD.connectServer({json.dumps(installed.base)}, 'secret123')")
+    page.wait(SOUNDS)
+    assert page.errors == []
+
+
+def test_a_reload_does_not_repeat_the_taskbar_menu(installed):
+    """Browsers hand the last launch to a page that is loaded again. Here that takes long, as on a busy computer."""
+    page = installed(f"?server={installed.base}&token=secret123")
+    page.wait("window.HD?.songs?.length === 2")
+    page.send("Page.addScriptToEvaluateOnNewDocument", source="""{ const from = performance.now(); while (performance.now() - from < 3200); }
+        document.addEventListener('DOMContentLoaded', () => launch('./?do=play'))""")
+    page.js("window.__old = 1")
+    page.send("Page.reload")
+    page.wait("!window.__old && window.HD?.songs?.length === 2")
+    page.js("new Promise(r => setTimeout(r, 600))")
+    assert not page.js(SOUNDS)
+    page.js("new Promise(r => setTimeout(r, 2000))")
+    page.js("HD.play(HD.songs, 0)")
+    page.wait(SOUNDS)
+    page.js("launch('./?do=play')")
+    page.wait("!" + SOUNDS)
+
+
+@pytest.mark.parametrize("server", [True, False])
+def test_a_link_with_a_server_or_token_still_opens_it(installed, server):
+    page = installed()
+    page.wait("document.body.classList.contains('connecting')")
+    page.js(f"launch('./?{f'server={installed.base}&' if server else ''}token=secret123')")
+    page.wait("window.HD?.songs?.length === 2")
