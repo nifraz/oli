@@ -14,6 +14,7 @@ import mimetypes
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -417,6 +418,16 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
     return server
 
 
+def lan_ip():
+    """Best-effort local LAN IPv4 address for printing a phone-friendly URL."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("10.255.255.255", 1))
+            return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Serve your Oli music library over HTTP with Range and optional transcoding.")
     parser.add_argument("folder", type=Path, nargs="?", default=build_player.music_folder(),
@@ -443,9 +454,15 @@ def main():
     server = make_server(args.folder, host=args.host, port=args.port, web_dir=web_dir,
                          token=args.token, cors_origin=args.cors_origin,
                          cache_dir=args.cache_dir, cache_mb=args.cache_mb)
-    print(f"Serving {args.folder.resolve()} at http://{args.host}:{args.port}")
-    if web_dir:
-        print(f"Web app available at http://{args.host}:{args.port}/")
+    print(f"Serving {args.folder.resolve()}")
+    if args.host in ("0.0.0.0", "::"):
+        ip = lan_ip()
+        print(f"Local:  http://127.0.0.1:{args.port}/")
+        print(f"LAN:    http://{ip}:{args.port}/")
+    else:
+        print(f"URL:    http://{args.host}:{args.port}/")
+    if not web_dir:
+        print("Note:   No dist/ web bundle found. Run `python3 build_web.py --out dist` to serve the web app directly.")
     print("Transcoding:", "enabled (ffmpeg found)" if shutil.which("ffmpeg") else "disabled (ffmpeg not found)")
     if args.token:
         print("Access token required (Bearer header or ?token=...).")
