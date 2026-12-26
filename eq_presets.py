@@ -44,7 +44,7 @@ def parse_feq(text):
         if not math.isfinite(v):
             return None
         clamped = max(-LOUDEST, min(LOUDEST, v))
-        values.append(int(clamped) if clamped.is_integer() else round(clamped, 2))
+        values.append(int(clamped) if clamped == int(clamped) else round(clamped, 2))
     return values if len(values) == 18 else None
 
 

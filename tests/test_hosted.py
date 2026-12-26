@@ -275,7 +275,7 @@ def test_a_folder_that_was_never_built(server, open_page, make_flac, tmp_path):
     (root / "B/02 - Bad.m4a").write_bytes(b"nope")
     build_player.build(root, progress=lambda *_: None)
     page = open_page(server())
-    files = {str(p.relative_to(root)): base64.b64encode(p.read_bytes()).decode() for p in sorted(root.glob("?/*"))}
+    files = {p.relative_to(root).as_posix(): base64.b64encode(p.read_bytes()).decode() for p in sorted(root.glob("?/*"))}
     albums, lyrics = page.js(f"{BUILD}({json.dumps(files)})")
     built = json.dumps((root / "_Player/library.js").read_text("utf-8"))
     want = page.js(f"(() => {{ const w = {{}}; new Function('window', {built})(w); return w.LIBRARY.albums }})()")
