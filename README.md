@@ -173,7 +173,7 @@ Browsers keep some things for secure addresses. When you open Oli from another d
 
 Optional flags: `--token SECRET` (requires `Authorization: Bearer` or `?token=...`), `--cors-origin https://your-host`, `--cache-mb 2048`, and `--build`. A `Dockerfile` is also included for container deployments.
 
-The server gives out songs, covers and the player's own data, and no other files of your music folder.
+The server gives out songs, covers and the player's own data, and no other files of your music folder. Without a token it answers only its own page, the published Oli and pages of the same computer, and only at an IP address, a name without dots or a local name such as `my-pc.local` or a Tailscale name. If you give it a name of your own, such as `music.example.com`, start it with `--token`, or with `--cors-origin` and that address.
 
 To import or refresh 18-band `.feq` equaliser presets into Oli's bundled preset pack:
 

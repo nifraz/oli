@@ -463,3 +463,94 @@ def test_a_scanner_holds_the_new_file(slow, monkeypatch, capfd, busy):
     _until(lambda: [f.suffix for f in cache.iterdir()] == ([".ogg"] if busy == 3 else []))
     assert ("Could not keep" in capfd.readouterr().err) is (busy == 99)
     assert len(_raw(url)[2]) == 5000 and runs.read_text() == ("x" if busy == 3 else "xx")
+
+
+# ---- other websites, when no token is asked for
+@pytest.fixture
+def open_server(tmp_path, monkeypatch):
+    """open_server(**options) starts one without a token. The library is made up, and building() counts the scans."""
+    monkeypatch.setenv("OLI_SERVE_QUIET", "1")
+    scans, running = [], []
+    monkeypatch.setattr(build_player, "build", lambda *a, **k: scans.append(1) or {"songs": 0, "albums": 0})
+    (tmp_path / "m/_Player").mkdir(parents=True)
+    (tmp_path / "m/_Player/library.js").write_text("window.LIBRARY={}", "utf-8")
+
+    def start(**options):
+        srv = serve.make_server(tmp_path / "m", port=0, cache_dir=tmp_path / "c", **options)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        running.append(srv)
+        return srv.server_address[1], scans
+    yield start
+    for srv in running:
+        srv.shutdown()
+        srv.server_close()
+
+
+def _ask(port, method, path, origin=None, host=None):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    c.request(method, path, headers={**({"Origin": origin} if origin else {}), **({"Host": host} if host else {})})
+    r = c.getresponse()
+    r.read()
+    c.close()
+    return r.status, r.headers["Access-Control-Allow-Origin"], r
+
+
+@pytest.mark.parametrize("origin", ["https://evil.example", "null", "http://127.0.0.1.evil.example"])
+def test_other_websites_cannot_read_the_library_or_start_a_scan(open_server, origin):
+    port, scans = open_server()
+    assert _ask(port, "GET", "/_Player/library.js", origin)[1] is None
+    assert _ask(port, "POST", "/api/scan", origin)[:2] == (403, None) and scans == []
+
+
+def test_the_library_is_no_script_for_other_websites(open_server):
+    """A page may load a script from anywhere, without asking. This says that it may not be this one."""
+    port, _ = open_server()
+    assert _ask(port, "GET", "/_Player/library.js")[2].headers["Cross-Origin-Resource-Policy"] == "same-origin"
+
+
+@pytest.mark.parametrize("origin", ["https://nifraz.github.io", "http://192.168.1.5:8080", "http://localhost:3000"])
+def test_oli_itself_can_ask_without_a_token(open_server, origin):
+    port, scans = open_server()
+    host = "192.168.1.5:8080"
+    assert _ask(port, "GET", "/_Player/library.js", origin, host)[:2] == (200, origin)
+    assert _ask(port, "POST", "/api/scan", origin, host)[:2] == (202, origin) and scans == [1]
+    assert _ask(port, "POST", "/api/scan")[0] in (200, 202)  # not from a browser
+
+
+@pytest.mark.parametrize("options", [{"cors_origin": "*"}, {"cors_origin": "https://my.example"}])
+def test_other_addresses_can_be_let_in(open_server, options):
+    port, _ = open_server(**options)
+    assert _ask(port, "GET", "/_Player/library.js", "https://my.example")[1] == "https://my.example"
+    assert _ask(port, "POST", "/api/scan", "https://my.example")[0] == 202
+    if options["cors_origin"] != "*":
+        assert _ask(port, "POST", "/api/scan", "https://evil.example")[0] == 403
+
+
+def test_a_foreign_name_for_this_computer_gets_nothing(open_server):
+    """A website can point its own name at this computer. The browser then takes the server for a part of that website."""
+    port, scans = open_server()
+    for host in ("evil.example", "evil.example:8080", "127.0.0.1.evil.example", "evil-ts.net"):
+        assert _ask(port, "GET", "/_Player/library.js", host=host)[0] == 403, host
+        assert _ask(port, "POST", "/api/scan", f"http://{host}", host)[0] == 403, host
+    assert scans == []
+    for host in ("127.0.0.1:8080", "[::1]:8080", "192.168.1.5", "localhost:8080", "my-pc:8080", "My-PC.local", "my-pc.tail1234.ts.net", "nas.lan"):
+        assert _ask(port, "GET", "/_Player/library.js", host=host)[0] == 200, host
+
+
+@pytest.mark.parametrize("options", [{"token": "abc"}, {"cors_origin": "*"}, {"cors_origin": "https://music.example"}])
+def test_ones_own_name_can_be_used(open_server, options):
+    port, _ = open_server(**options)
+    assert _ask(port, "GET", "/_Player/library.js?token=abc", host="music.example")[0] == 200
+
+
+@pytest.mark.parametrize("token", ["", "abc"])
+def test_its_own_page_can_scan_whatever_else_is_let_in(open_server, token):
+    port, _ = open_server(cors_origin="https://my.example", token=token)
+    for host in ("127.0.0.1:8080", "192.168.1.5:8080"):
+        assert _ask(port, "POST", "/api/scan?token=abc", f"http://{host}", host)[0] in (200, 202), host
+
+
+def test_one_address_let_in_is_not_every_name(open_server):
+    port, scans = open_server(cors_origin="https://my.example")
+    assert _ask(port, "GET", "/_Player/library.js", host="evil.example")[0] == 403
+    assert _ask(port, "POST", "/api/scan", "http://evil.example", "evil.example")[0] == 403 and scans == []

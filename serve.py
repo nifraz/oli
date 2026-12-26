@@ -11,6 +11,7 @@ import contextlib
 import gzip
 import hashlib
 import hmac
+import ipaddress
 import json
 import mimetypes
 import os
@@ -41,6 +42,8 @@ FORMATS = {
     "aac": ("audio/mp4", ".m4a", lambda br: ["-c:a", "aac", "-b:a", f"{br}k", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4"]),
     "flac": ("audio/flac", ".flac", lambda _br: ["-c:a", "flac", "-f", "flac"]),
 }
+HOSTED = "https://nifraz.github.io"  # the published Oli
+LOCAL_NAMES = (".localhost", ".local", ".lan", ".home", ".home.arpa", ".internal", ".test", ".ts.net")
 WEB_PUBLIC = {"", "index.html", "manifest.webmanifest", "sw.js", "presets-pack.json"}
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
@@ -214,7 +217,16 @@ def is_allowed_music_path(rel_path, target):
     return target.suffix.lower() in (AUDIO_EXTS | IMAGE_EXTS)
 
 
-def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="", cors_origin="*",
+def is_local_name(host):
+    """127.0.0.1:8080, my-pc, my-pc.local and the like: names that nobody can hand out on the internet."""
+    name = (urlparse(f"//{host}").hostname or "").rstrip(".") if host.count("[") < 2 else ""
+    with contextlib.suppress(ValueError):
+        ipaddress.ip_address(name)
+        return True
+    return "." not in name or name.endswith(LOCAL_NAMES)
+
+
+def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="", cors_origin="",
                 cache_dir=None, cache_mb=2048, ffmpeg_bin=None):
     music_root = Path(music_root).resolve()
     web_root = Path(web_dir).resolve() if web_dir and Path(web_dir).is_dir() else None
@@ -277,23 +289,46 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
+        def _own_name(self):
+            """Was the server asked by a name that only this network gives? A website can point its own name at this computer, and
+            the browser would then let it read the answers. A token, or --cors-origin, says that other names are fine."""
+            host = self.headers.get("Host", "")
+            return bool(token) or cors_origin == "*" or is_local_name(host) or bool(cors_origin) and host == urlparse(cors_origin).netloc
+
+        def _refuse_name(self):
+            self._send_error(HTTPStatus.FORBIDDEN, "Oli does not know this address. Start serve.py with --token or --cors-origin to use it")
+
         def log_message(self, fmt, *args):
             if os.environ.get("OLI_SERVE_QUIET"):
                 return
             super().log_message(fmt, *args)
 
+        def _welcome(self, origin):
+            """May a page from this address use the server? With a token any may, since it has to know the token. Without one it is
+            the page of this server, the published Oli or a page of this computer: any other website could read the library."""
+            if token or cors_origin in ("*", origin):
+                return True
+            at = urlparse(origin)  # what comes here was asked by a name of its own (_own_name), so the same name is its own page
+            if at.netloc and at.netloc == self.headers.get("Host"):
+                return True
+            return not cors_origin and (origin == HOSTED or at.hostname in ("localhost", "127.0.0.1", "::1"))
+
         def _cors(self):
             origin = self.headers.get("Origin")
-            if cors_origin == "*":
-                allow = origin or "*"
-            else:
+            if cors_origin not in ("", "*"):
                 allow = cors_origin
+            elif origin:
+                allow = origin if self._welcome(origin) else ""
+            else:
+                allow = "*" if cors_origin or token else ""
+            if cors_origin in ("", "*"):
+                self.send_header("Vary", "Origin")
+            if not allow:
+                return
             self.send_header("Access-Control-Allow-Origin", allow)
             self.send_header("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Authorization, Range, Content-Type")
             self.send_header("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges, ETag")
-            if allow != "*":
-                self.send_header("Vary", "Origin")
 
         def _authed(self, qs):
             if not token:
@@ -360,6 +395,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 self._cors()
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Encoding", "gzip")
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")
                 self.send_header("Vary", "Accept-Encoding")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("ETag", etag)
@@ -407,6 +443,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             self.send_header("ETag", etag)
             if path.suffix.lower() in TEXT_EXTS:
                 self.send_header("Vary", "Accept-Encoding")
+                self.send_header("Cross-Origin-Resource-Policy", "same-origin")  # or any website could load the library as a script
             self.send_header("Cache-Control", "public, max-age=31536000, immutable" if immutable else "no-cache")
             if status == HTTPStatus.PARTIAL_CONTENT:
                 self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
@@ -492,6 +529,11 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             qs = parse_qs(parsed.query)
             if not self._authed(qs):
                 return self._send_error(HTTPStatus.UNAUTHORIZED, "Invalid or missing token")
+            if not self._own_name():
+                return self._refuse_name()
+            origin = self.headers.get("Origin")
+            if origin and not self._welcome(origin):
+                return self._send_error(HTTPStatus.FORBIDDEN, "Not from this website. Start serve.py with --token or --cors-origin to let it in")
             if parsed.path == "/api/scan":
                 started = run_scan()
                 return self._send_json(HTTPStatus.ACCEPTED if started else HTTPStatus.OK,
@@ -508,6 +550,8 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             parsed = urlparse(self.path)
             qs = parse_qs(parsed.query)
             raw_path = unquote(parsed.path).lstrip("/")
+            if not self._own_name():
+                return self._refuse_name()
 
             # Static web app shell routes (always public so the UI can load and ask for a token if needed)
             if web_root and (raw_path in WEB_PUBLIC or raw_path.startswith("icons/")):
@@ -563,7 +607,8 @@ def main():
                         help="optional static web bundle directory (default: ./dist if present)")
     parser.add_argument("--token", default=os.environ.get("OLI_TOKEN", ""),
                         help="optional access token (or OLI_TOKEN env var)")
-    parser.add_argument("--cors-origin", default="*", help="Access-Control-Allow-Origin header (default: *)")
+    parser.add_argument("--cors-origin", default="",
+                        help="address of the web page that may use this server, or * for any (default: any with a token, and without one only this server's own page, the published Oli and pages of this computer)")
     parser.add_argument("--cache-dir", type=Path, default=None, help="transcode cache directory")
     parser.add_argument("--cache-mb", type=int, default=2048, help="max transcode cache size in MB (default: 2048)")
     parser.add_argument("--build", action="store_true", help="run build_player.py before starting")
