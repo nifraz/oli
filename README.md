@@ -2,7 +2,7 @@
 <h1 align="center">Oli</h1>
 <p align="center">A player for the music you own, in one page, without a server, an account or the internet.</p>
 
-![The library: filters on the left, the songs, and what plays now with its details on the right](screens/library.webp)
+![The library: filters on the left, the songs under their albums, and what plays now with its details on the right](screens/library.webp)
 
 In Tamil, ஒலி (*oli*) is sound and ஒளி (*oḷi*) is light, so the page takes its colour from the cover of the song that plays.
 
@@ -24,7 +24,7 @@ to install. It only ever reads your music files. The pictures here are from a li
   "S. P.", count as one.
 - **A strip of letters** beside long lists: click K, point at it for Ka, Ki and Ko, or drag along it. Sorted by year or time, it shows
   decades or minutes. Shift and a letter do the same.
-- **A song table** with the columns you choose, star ratings, favourites, and play counts.
+- **Songs under their albums,** as a table with the columns you choose, or on two lines, with star ratings, favourites and play counts.
 - **Fast on a big library.** 14,000 songs open in about two seconds, and search and filters answer as you type.
 
 ## Play
@@ -95,18 +95,27 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 ## Make it yours
 
-![The wall of albums in the light look](screens/light.webp)
+![Nine of the skins: Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text and Nineties](screens/skins.webp)
 
-- **A look of your own:** light, dark or black, your own colour or the colour of the cover, its light along the edges or behind the whole
-  page, density and corners.
 - **Ten skins:** Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text, Nineties, and one that you mix yourself. Each has a light and a
   dark form and draws the song's progress in its own way, from the needle of a dial to the reels of a tape. Panels and buttons stay where they are.
+- **A look of your own:** light, dark or black, your own colour or the colour of the cover, its light along the edges or behind the whole
+  page, density and corners.
+
+![The wall of albums in the light look](screens/light.webp)
+
 - **Six styles for the player bar,** from a slim line to a waveform across the window. Choose its height, the names on it, the format and
   bitrate of the file, the shape of the progress, and which buttons it has, in your order.
+
+![The six styles of the player bar](screens/bars.webp)
+
 - **Panels you arrange yourself.** Drag them, stack them, resize them, fold them, put them in one place as tabs, or enlarge one for a
   while. Keep several arrangements, or start from a ready-made one. Full screen shows the same view without the browser.
 - **Six styles for the panels,** and each panel has choices of its own: songs by album, as a table or on two lines, filters under or
   beside each other, the cover beside, above or behind the title, and what Details and Home show, in your order.
+
+![Songs on two lines, the box with the choices for that panel, and the cover behind the title in Details](screens/panels.webp)
+
 - **Right-click** works on songs, albums, names, filters, playlists and the player bar. A name can also be left out: everyone but one
   composer, for example. What the menu of a song holds is yours to choose.
 - **Keyboard and mouse wheel** for nearly everything. The keys are shown on a picture of the keyboard, and each can be changed.
