@@ -5,11 +5,13 @@ const ME=Math.random();let told=false;const tellTabs=()=>{const on=sounding();if
 addEventListener('storage',e=>{if(e.key!=='hdplayer:playing'||!e.newValue||!sounding())return;HD.toggle();HD.say('Paused, because Oli now plays in another tab.')});
 function paintState(){document.body.classList.toggle('sounding',sounding());tellTabs();put($('pp'),sounding()?'pause':'play',sounding()?'Pause':'Play');mark();tell('state')}
 /* until the file is open, a song that goes on where it was left (at) is shown there */
-function paintTime(){const a=A[live],d=a.duration||cur?.d||0,t=!cur?0:a.readyState?a.currentTime:a.at||0;if(dragging)return paintWave();paintRight(t,d);$('t0').textContent=fmt(Math.floor(t));$('seek').value=d?t/d*1000:0;fill($('seek'));paintWave();mini?.time()}
+let mSeek=null,mT0=null,mT1=null,mDrag=false;
+const paintMsheetTime=(t,d)=>{if(!$('msheet')?.open||!mSeek||mDrag)return;mSeek.value=d?t/d*1000:0;fill(mSeek);if(mT0)mT0.textContent=fmt(Math.floor(t));if(mT1)mT1.textContent=bar_.right==='left'&&cur?'−'+fmt(Math.max(0,Math.floor(d)-Math.floor(t))):fmt(d)};
+function paintTime(){const a=A[live],d=a.duration||cur?.d||0,t=!cur?0:a.readyState?a.currentTime:a.at||0;if(dragging)return paintWave();paintRight(t,d);$('t0').textContent=fmt(Math.floor(t));$('seek').value=d?t/d*1000:0;fill($('seek'));paintWave();mini?.time();paintMsheetTime(t,d)}
 $('seek').oninput=()=>{dragging=true;const d=A[live].duration||0,at=$('seek').value/1000*d;$('t0').textContent=fmt(at);paintRight(at,d);fill($('seek'));paintWave()};$('seek').onchange=()=>{dragging=false;const a=A[live];if(cur&&a.duration)a.currentTime=$('seek').value/1000*a.duration};
 for(const t of['pointerup','pointercancel','blur'])$('seek').addEventListener(t,()=>setTimeout(()=>dragging=false));
 put($('prev'),'prev','Previous (P)').onclick=()=>HD.step(-1);put($('next'),'next','Next (N)').onclick=()=>HD.step(1);$('pp').onclick=()=>HD.toggle();
-$('shuf').onclick=()=>{HD.setShuffle({'':'songs',songs:'albums',albums:''}[shuffle]);HD.say($('shuf').tip)};$('rep').onclick=()=>{HD.setRepeat({'':'all',all:'one',one:''}[repeat]);HD.say($('rep').tip)};
+$('shuf').onclick=()=>{HD.setShuffle({'':'songs',songs:'albums',albums:''}[shuffle]);HD.say($('shuf').tip);paintMsheet()};$('rep').onclick=()=>{HD.setRepeat({'':'all',all:'one',one:''}[repeat]);HD.say($('rep').tip);paintMsheet()};
 $('vol').value=volume_;fill($('vol'));$('vol').oninput=()=>{volume_=+$('vol').value;fill($('vol'));muted=false;paintMute();volume()};$('vol').onchange=()=>setSetting('volume',volume_);
 $('level').value=level;$('level').onchange=()=>{level=$('level').value;setSetting('level',level);volume()};
 const fadeText=()=>$('fadetext').textContent=fadeFor?many(fadeFor,'second'):'off';$('fade').value=fadeFor;fill($('fade'));fadeText();$('fade').oninput=()=>{fadeFor=+$('fade').value;fadeText();setSetting('fade',fadeFor)};
@@ -110,20 +112,28 @@ HD.on('layout',paintMnav);
 
 /* mobile expandable Now Playing sheet */
 const msheet=$('msheet'),mpage=msheet.querySelector('.mpage');
-function paintMsheet(){if(!msheet.open)return;mpage.replaceChildren();if(!cur){el('p','Nothing is playing.',mpage,'m');return}
+function paintMsheet(){if(!msheet.open)return;mpage.replaceChildren();mSeek=mT0=mT1=null;mDrag=false;if(!cur){el('p','Nothing is playing.',mpage,'m');return}
   const top=el('div',null,mpage,'mtop');HD.cover(cur.al,0,top);
   const meta=el('div',null,mpage,'mmeta');el('h3',cur.t,meta);el('div',list(cur.a)||cur.al?.t||'',meta,'m');
   if(cur.al)el('div',[cur.al.t,cur.al.y].filter(Boolean).join(' · '),meta,'m s');
   const rateRow=el('div',null,mpage,'row mrate');stars(cur,rateRow);heart(cur,rateRow);
+  const prog=el('div',null,mpage,'mprog');
+  mSeek=el('input',null,prog);mSeek.type='range';mSeek.min=0;mSeek.max=1000;mSeek.value=0;mSeek.setAttribute('aria-label','Position');
+  mSeek.oninput=()=>{mDrag=true;const d=A[live].duration||cur?.d||0,at=mSeek.value/1000*d;fill(mSeek);if(mT0)mT0.textContent=fmt(Math.floor(at));if(mT1)mT1.textContent=bar_.right==='left'?'−'+fmt(Math.max(0,Math.floor(d)-Math.floor(at))):fmt(d)};
+  mSeek.onchange=()=>{mDrag=false;const a=A[live];if(cur&&a.duration)a.currentTime=mSeek.value/1000*a.duration};
+  for(const ev of['pointerup','pointercancel','blur'])mSeek.addEventListener(ev,()=>setTimeout(()=>mDrag=false));
+  const times=el('div',null,prog,'mtimes m s num');mT0=el('span','0:00',times);mT1=el('span','0:00',times);
+  const a=A[live];paintMsheetTime(a.readyState?a.currentTime:a.at||0,a.duration||cur?.d||0);
   const ctl=el('div',null,mpage,'row mctl');
-  put(el('button',null,ctl,'ic'),'shuf','Shuffle').onclick=()=>$('shuf').click();
+  const sh=put(el('button',null,ctl,'ic'),'shuf',$('shuf').tip||'Shuffle');sh.setAttribute('aria-pressed',!!shuffle);if(shuffle==='albums')el('sup','A',sh);sh.onclick=()=>$('shuf').click();
   put(el('button',null,ctl,'ic'),'prev','Previous').onclick=()=>HD.step(-1);
   const pp=put(el('button',null,ctl,'mpp'),sounding()?'pause':'play',sounding()?'Pause':'Play');pp.onclick=()=>HD.toggle();
   put(el('button',null,ctl,'ic'),'next','Next').onclick=()=>HD.step(1);
-  put(el('button',null,ctl,'ic'),'rep','Repeat').onclick=()=>$('rep').click();
+  const rp=put(el('button',null,ctl,'ic'),'rep',$('rep').tip||'Repeat');rp.setAttribute('aria-pressed',!!repeat);if(repeat==='one')el('sup','1',rp);rp.onclick=()=>$('rep').click();
   const acts=el('div',null,mpage,'row macts');
-  for(const[label,fn]of[['Lyrics',()=>{msheet.close();need('lyrics')}],['Equaliser',()=>{msheet.close();need('eq')}],['Spectrum',()=>{msheet.close();need('spectrum')}],['Details',()=>{msheet.close();HD.about(cur);need('details')}],...(!IS_FILE&&HD.source.kind!=='offline'?[[HD.offline?.has(cur.i)?'Downloaded':'Download album',()=>HD.offline.download(cur.al.s,cur.al.t)]]:[])])el('button',label,acts,'btn').onclick=fn}
-$('now').addEventListener('click',e=>{if(!narrow.matches||!cur||e.target.closest('button'))return;msheet.showModal();paintMsheet()});
+  const allDl=cur.al&&cur.al.s.every(s=>s.gone||HD.offline?.has(s.i));
+  for(const[label,fn]of[['Lyrics',()=>{msheet.close();need('lyrics')}],['Equaliser',()=>{msheet.close();need('eq')}],['Spectrum',()=>{msheet.close();need('spectrum')}],['Details',()=>{msheet.close();HD.about(cur);need('details')}],...(!IS_FILE&&HD.source.kind!=='offline'&&cur.al?[[allDl?'Downloaded':'Download album',()=>HD.offline.download(cur.al.s,cur.al.t)]]:[])])el('button',label,acts,'btn').onclick=fn}
+$('now').addEventListener('click',e=>{if(!narrow.matches||!cur||e.target.closest('button,.opens'))return;msheet.showModal();paintMsheet()});
 for(const ev of['song','state'])HD.on(ev,paintMsheet);
 
 /* ---- connect library screen (for hosted static web mode) ---- */
@@ -166,6 +176,8 @@ function showConnect(canCancel=false){
 }
 
 HD.mountLibrary=(library,infoObj={})=>{
+  endFade();for(const x of A){x.pause();x.u='';letGo(x);x.removeAttribute('src')}
+  cur=null;queue=[];base=[];pos=-1;want=false;bad.clear();
   indexLibrary(library,infoObj);choose();
   document.body.classList.remove('connecting');
   for(const i of CONNECT_HIDE)$(i).hidden=false;
@@ -179,13 +191,14 @@ if(LIB){HD.query.sort=UI.sort;if(setting('start','home')==='home'){const i=UI.la
 else if(IS_FILE){document.body.classList.add('connecting');for(const i of CONNECT_HIDE)$(i).hidden=true;const m=el('div',null,$('ws'),'gone_');el('h1','The song list is missing',m);el('p','Run this in the folder where Oli is, then reload the page:',m);el('pre','python build_player.py',m)}
 else{(async()=>{
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-  const qp=new URLSearchParams(location.search),srvParam=qp.get('server'),tokParam=qp.get('token')||'';
+  const qp=new URLSearchParams(location.search),srvParam=qp.get('server'),tokParam=qp.get('token')||'',saved=sourceCfg();
   if(srvParam){try{return await HD.connectServer(srvParam,tokParam,true)}catch(e){}}
-  /* if hosted directly by serve.py --web-dir dist, auto-connect to same-origin library */
-  try{const r=await fetch('_Player/library.js',{method:'HEAD'});if(r.ok)return await HD.connectServer('',tokParam||sourceCfg()?.token||'',true)}catch(e){}
-  const saved=sourceCfg();
+  /* if hosted directly by serve.py --web-dir dist, auto-connect to same-origin library, with the token of the link or the one of last time.
+     HEAD is never answered from the cache of the service worker, so a server that is off is seen as off */
+  for(const tok of new Set([tokParam,saved?.kind==='http'&&!saved.base&&saved.token||'']))
+    try{const r=await fetch(withToken('_Player/library.js',tok),{method:'HEAD',headers:fetchHeaders(tok)});if(r.ok)return await HD.connectServer('',tok,true)}catch(e){}
   if(saved?.kind==='http'&&saved.base){try{return await HD.connectServer(saved.base,saved.token||'',true)}catch(e){}}
   /* offline fallback when user has downloads and is offline */
-  await new Promise(r=>setTimeout(r,80));
+  await HD.offline?.readyPromise?.catch(()=>{});
   if(!navigator.onLine&&HD.offline?.count()>0){try{return await HD.connectOffline()}catch(e){}}
   showConnect(false);paintSource()})()}

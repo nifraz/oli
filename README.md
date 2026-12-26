@@ -158,13 +158,15 @@ Oli can also run as a hosted static Progressive Web App (GitHub Pages or Cloudfl
 
     python3 build_web.py --out dist
 
-Deploy `dist/` to GitHub Pages (via `.github/workflows/pages.yml`) or Cloudflare Pages. Visitors can open a local music folder directly in the browser (using pre-built `_Player` data or in-browser FLAC scanning), or connect to their own companion server.
+Deploy `dist/` to GitHub Pages (via `.github/workflows/pages.yml`) or Cloudflare Pages. Visitors can open a local music folder directly in the browser (using pre-built `_Player` data or by reading the tags of FLAC and M4A files in the browser), or connect to their own companion server.
 
 To stream your library to a phone, unlock zero-prompt Web Audio sound tools across browsers, download albums/playlists for offline playback, and transcode on the fly (Opus/AAC for mobile bandwidth, or FLAC for ALAC `.m4a` files in Chrome/Edge):
 
     python3 serve.py "/path/to/music" --host 0.0.0.0 --port 8080 --web-dir dist
 
 Optional flags: `--token SECRET` (requires `Authorization: Bearer` or `?token=...`), `--cors-origin https://your-host`, `--cache-mb 2048`, and `--build`. A `Dockerfile` is also included for container deployments.
+
+The server gives out songs, covers and the player's own data, and no other files of your music folder.
 
 To import or refresh 18-band `.feq` equaliser presets into Oli's bundled preset pack:
 
@@ -198,9 +200,9 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 
 - Favourites, ratings, playlists, play counts, bookmarks, notes and the times of lyrics are saved in the browser, not in the music folder. Settings > Your data can keep
   a copy by itself in a file you choose once, and bring it back. Export and Import do the same by hand. They follow the audio itself, so renaming, moving or retagging
-  a file does not lose them.
+  a file does not lose them. Only an `.m4a` file counts as a new song when it is retagged.
 - The folder `_Player` goes along when you copy your music folder to someone, also with `heard.json`, if you have that.
-- Chrome and Edge do not play ALAC (`.m4a`). Those songs are marked and skipped.
+- Chrome and Edge do not play ALAC (`.m4a`). Those songs are marked and skipped, unless they come from `serve.py`, which turns them into FLAC.
 - The sound tools need to read your music folder. The browser asks once, or drop the folder on the page. Everything else
   works without them, and Firefox does not have them.
 - *Join songs without a gap* is off at first. It needs the sound tools, works for FLAC songs, and gives way to crossfade.

@@ -34,7 +34,7 @@ const offline=HD.offline={
   async _cacheCover(al){if(!al)return;
     try{if(al.v){const sh=Math.floor((al.v-1)/64),has=await offDb('covers','readonly',t=>t.objectStore('covers').get('sh:'+sh));
         if(!has){const u=await HD.source.sheetUrl(sh,LIB?.built);if(u){const r=await fetch(u);if(r.ok){const b=await r.blob();await offDb('covers','readwrite',t=>t.objectStore('covers').put(b,'sh:'+sh))}}}}
-      else if(al.c){const has=await offDb('covers','readonly',t=>t.objectStore('covers').get('cv:'+al.p));
+      if(al.c){const has=await offDb('covers','readonly',t=>t.objectStore('covers').get('cv:'+al.p));
         if(!has){const b=await HD.source.openCover(al);if(b)await offDb('covers','readwrite',t=>t.objectStore('covers').put(b,'cv:'+al.p))}}}catch(e){}},
   async download(songs,label){
     const todo=songs.filter(s=>s&&!s.gone&&!offIndex.has(s.i));
@@ -51,8 +51,7 @@ const offline=HD.offline={
       try{
         let blob;
         if(HD.source.kind==='http'){
-          const u=HD.source.transcodes&&fmt!=='orig'?HD.source.streamUrl(s,fmt):HD.source.rawUrl(within(s.al,s.f));
-          const r=await fetch(u,{headers:fetchHeaders(HD.source.token)});if(!r.ok)throw Error('HTTP '+r.status);
+          const r=await fetch(HD.source.streamUrl(s,fmt),{headers:fetchHeaders(HD.source.token)});if(!r.ok)throw Error('HTTP '+r.status);
           blob=await r.blob()}
         else{const f=await HD.source.openBytes(s);blob=new Blob([await f.arrayBuffer()],{type:f.type||'audio/flac'})}
         await offDb('songs','readwrite',t=>t.objectStore('songs').put({blob,fmt,at:Date.now()},s.i));
@@ -60,6 +59,7 @@ const offline=HD.offline={
         if(s.al&&!albumsDone.has(s.al.p)){albumsDone.add(s.al.p);await this._cacheCover(s.al)}
       }catch(e){failed++}
       job.done++;update()}
+    if(!window.LYRICS&&todo.some(s=>s.ly))await new Promise(r=>withLyrics(r));
     if(window.LYRICS){const sub={};for(const id of offIndex.keys())if(window.LYRICS[id])sub[id]=window.LYRICS[id];
       await offDb('meta','readwrite',t=>t.objectStore('meta').put(sub,'lyrics')).catch(()=>{})}
     await this._saveIndex();
@@ -83,4 +83,4 @@ const offline=HD.offline={
     if(n)el('button','Clear downloads',row,'btn').onclick=async()=>{if(await dialog('Remove all '+many(n,'downloaded song')+'?',null,['Remove']))this.clearAll()};
     if(navigator.storage?.estimate)navigator.storage.estimate().then(({usage,quota})=>{if(usage!=null&&quota)el('span','Browser storage: '+fmtBytes(usage)+' of '+fmtBytes(quota),box,'m s')}).catch(()=>{})}};
 
-offline.init();
+offline.readyPromise=offline.init();

@@ -18,6 +18,7 @@ PWA_HEAD = (
     '<link rel="manifest" href="manifest.webmanifest">'
     '<link rel="apple-touch-icon" href="icons/icon-192.png">'
     '<meta name="mobile-web-app-capable" content="yes">'
+    '<meta name="apple-mobile-web-app-capable" content="yes">'
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
 )
 
@@ -74,14 +75,20 @@ self.addEventListener('fetch', e => {{
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   if (url.pathname.includes('/stream/') || url.pathname.includes('/api/')) return;
+  if (req.headers.has('authorization')) return;
+  /* An address with a token is never kept. The app itself still opens from such a link without a connection */
+  if (url.searchParams.has('token')) {{
+    if (req.mode === 'navigate') e.respondWith(fetch(req).catch(() => caches.match('./index.html')));
+    return;
+  }}
   if (req.headers.has('range')) return;
 
-  /* App shell & navigation: network-first with cache fallback so updates arrive promptly while offline still boots */
-  if (req.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/')) {{
+  /* App shell, navigation, and _Player metadata scripts: network-first with cache fallback so updates and rescans arrive promptly */
+  if (req.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/') || /\\/_Player\\/[^/]+\\.js$/.test(url.pathname)) {{
     e.respondWith(fetch(req).then(res => {{
       if (res.ok) {{ const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }}
       return res;
-    }}).catch(() => caches.match('./index.html').then(r => r || caches.match('./'))));
+    }}).catch(() => caches.match(req).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html').then(x => x || caches.match('./')) : undefined))));
     return;
   }}
 

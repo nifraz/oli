@@ -9,6 +9,8 @@ const cleanBase=u=>String(u||'').trim().replace(/\/+$/,'');
 const withToken=(u,tok)=>!tok?u:u+(u.includes('?')?'&':'?')+'token='+encodeURIComponent(tok);
 const fetchHeaders=tok=>tok?{Authorization:'Bearer '+tok}:{};
 const CAN_PLAY_ALAC=(()=>{try{const a=document.createElement('audio');return!!a.canPlayType('audio/mp4; codecs="alac"')}catch(e){return false}})();
+/* ALAC, which Chrome and Edge don't play. An .m4a song without bits is AAC, which every browser plays */
+const strange=s=>!CAN_PLAY_ALAC&&/\.m4a$/i.test(s?.f||'')&&!/^[\d.]+$/.test(s.q||s.al?.q||'');
 
 /* sliceable HTTP reader matching File's slice(a,b).arrayBuffer() and arrayBuffer() for FLAC gapless, silence, mood and waveform */
 class HttpSliceReader{
@@ -70,9 +72,8 @@ function httpSource(base,opts={}){
   const rel=s=>within(s.al,s.f);
   const quality=()=>setting('quality','orig');
   const rawUrl=path=>withToken((root?root+'/':'')+enc(path),tok);
-  const streamUrl=(s,forceFmt)=>{const q=forceFmt||quality(),isAlac=/\.m4a$/i.test(s.f||'')&&!CAN_PLAY_ALAC;
-    if(!transcodes)return rawUrl(rel(s));
-    if(q==='orig'&&!isAlac)return rawUrl(rel(s));
+  const changes=(s,q=quality())=>transcodes&&(q!=='orig'||strange(s));
+  const streamUrl=(s,q=quality())=>{if(!changes(s,q))return rawUrl(rel(s));
     const[fmt,br]=q==='orig'?['flac','']:q.split('-');
     const u=(root?root:'')+'/stream/'+enc(rel(s))+'?format='+encodeURIComponent(fmt)+(br?'&bitrate='+encodeURIComponent(br):'')+'&id='+encodeURIComponent(s.i);
     return withToken(u,tok)};
@@ -80,10 +81,14 @@ function httpSource(base,opts={}){
   return{kind:'http',label:root||'This server',base:root,token:tok,usesCors:true,directStream:true,supportsDirectAudio:true,hasPlayerDir:true,transcodes,canScan,
     isCompact:()=>transcodes&&quality()!=='orig',
     rawUrl,streamUrl,
+    /* a song that the server is still making has no length and can't be searched. This asks for it when it is ready */
+    whole:u=>u.includes('/stream/')?u+'&whole=1':u,
     audioUrl:s=>s.al&&!s.gone?streamUrl(s):'',
     sheetUrl:(n,built)=>withToken((root?root+'/':'')+'_Player/covers/'+n+'.webp'+(built?'?v='+encodeURIComponent(built):''),tok),
     coverUrl:a=>a?.c&&!a.noCover?rawUrl(within(a,a.c)):'',
-    async openBytes(s){const u=this.isCompact()?streamUrl(s):rawUrl(rel(s));const r=new HttpSliceReader(u,0,/\.m4a$/i.test(s.f)?'audio/mp4':'audio/flac',tok);await r.ensureSize();return r},
+    /* the server makes a changed song while it sends it, so that one is taken whole. Of the others only the parts that are needed */
+    async openBytes(s){const u=streamUrl(s);if(changes(s)){const r=await fetch(u,{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.blob()}
+      const r=new HttpSliceReader(u,0,/\.m4a$/i.test(s.f)?'audio/mp4':'audio/flac',tok);await r.ensureSize();return r},
     async openCover(al){const r=await fetch(rawUrl(within(al,al.c)),{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.blob()},
     async loadLyrics(){try{return parseAssign(await fetchText('_Player/lyrics.js'))||{}}catch(e){return{}}},
     async loadStory(){try{return parseAssign(await fetchText('_Player/story.js'))||{}}catch(e){return{}}},

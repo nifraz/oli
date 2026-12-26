@@ -104,9 +104,9 @@ helpBox.oncancel=e=>{if(waiting)e.preventDefault()};helpBox.onclose=()=>{waiting
 /* ---- about ---- */
 let newFolders=[];
 /* [what, whether it is well, how it is, what to do about it, and the work] */
-const states=()=>{const when=t=>new Date(t).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}),data=()=>{helpBox.close();HD.settings('data')},copied=HD.store.get('copiedAt'),n=newFolders.length;
+const states=()=>{const when=t=>new Date(t).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}),data=()=>{helpBox.close();HD.settings('data')},copied=HD.store.get('copiedAt'),n=newFolders.length,canTools=HD.source.supportsDirectAudio||!!window.showDirectoryPicker;
   return[['Song list',!!LIB&&!n,!LIB?'It is missing':n?many(n,'new folder')+(n>1?' are':' is')+' not in it':'Read '+when(LIB.built),'How to update',()=>info('help','Music and data')],
-    ['Sound tools',snd.on,snd.on?'On':window.showDirectoryPicker?'Off: no equaliser and no new waveforms':'This browser does not have them',window.showDirectoryPicker?'Turn on':'',async()=>{await snd.ask();if(helpBox.open&&helpAt==='about')paintHelp(true)}],
+    ['Sound tools',snd.on,snd.on?'On':canTools?'Off: no equaliser and no new waveforms':'This browser does not have them',canTools?'Turn on':'',async()=>{await snd.ask();if(helpBox.open&&helpAt==='about')paintHelp(true)}],
     ['Your data',!!auto.handle&&auto.able&&!auto.odd&&!auto.trouble,!auto.handle?'Only in this browser':!auto.able?'The copy waits for your permission':auto.odd||auto.trouble?'The copy was not written':'Copied by itself'+(copied?', last on '+when(copied*1000):''),auto.handle?'Look':'Keep a copy',data]]};
 const details_=()=>['Oli, version 2',...LIB?[many(HD.songs.length,'song')+', '+many(HD.albums.length,'album')]:[],...states().map(([t,,how])=>t+': '+how),'Window: '+innerWidth+' x '+innerHeight+' at '+Math.round(devicePixelRatio*100)+'%','Browser: '+navigator.userAgent].join('\n');
 /* the sun turns and grows for a moment, and the waves go out from it, one after the other */

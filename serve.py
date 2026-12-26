@@ -7,12 +7,14 @@ optional ffmpeg transcoding (/stream/<path>?format=opus&bitrate=160) for mobile
 bandwidth savings and ALAC .m4a playback in Chrome/Edge. Zero database required.
 """
 import argparse
+import contextlib
 import hashlib
 import hmac
 import json
 import mimetypes
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -29,13 +31,15 @@ import build_player
 
 HERE = Path(__file__).resolve().parent
 AUDIO_EXTS = {".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+PLAYER_PUBLIC = {"_Player/library.js", "_Player/info.js", "_Player/lyrics.js", "_Player/story.js"}
 ALLOWED_BITRATES = {64, 96, 128, 160, 192, 256, 320}
 FORMATS = {
     "opus": ("audio/ogg", ".ogg", lambda br: ["-c:a", "libopus", "-b:a", f"{br}k", "-f", "ogg"]),
     "aac": ("audio/mp4", ".m4a", lambda br: ["-c:a", "aac", "-b:a", f"{br}k", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4"]),
     "flac": ("audio/flac", ".flac", lambda _br: ["-c:a", "flac", "-f", "flac"]),
 }
-WEB_PUBLIC = {"", "index.html", "manifest.webmanifest", "sw.js", "presets-pack.json", "app.js", "style.css", "tap-worklet.js"}
+WEB_PUBLIC = {"", "index.html", "manifest.webmanifest", "sw.js", "presets-pack.json"}
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 mimetypes.add_type("audio/flac", ".flac")
@@ -55,6 +59,10 @@ class TranscodeCache:
         self.lock = threading.Lock()
         if self.dir and self.max_bytes > 0:
             self.dir.mkdir(parents=True, exist_ok=True)
+            for left in self.dir.glob("*.tmp"):  # by a server that was stopped in the middle of a song
+                with contextlib.suppress(OSError):
+                    if time.time() - left.stat().st_mtime > 86400:
+                        left.unlink()
 
     def path_for(self, src_path, fmt, bitrate):
         if not self.dir or self.max_bytes <= 0:
@@ -100,6 +108,78 @@ class TranscodeCache:
                     pass
 
 
+class Transcode:
+    """One run of ffmpeg into a file of its own. Everyone who asks for that song meanwhile reads the file as it grows,
+    so that nobody has to wait for the slowest listener."""
+
+    def __init__(self, cmd, path):
+        self.path, self.changed = path, threading.Condition()
+        self.size, self.ended, self.error, self.listeners = 0, False, "", 0
+        self.errors = tempfile.TemporaryFile()  # a pipe that nobody reads would stop ffmpeg when it is full
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.out = path.open("wb")
+        try:
+            self.process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=self.errors)
+        except OSError:
+            self.out.close()
+            path.unlink(missing_ok=True)
+            raise
+        self.writer = threading.Thread(target=self._write, daemon=True)
+        self.writer.start()
+
+    def _write(self):
+        error = ""
+        try:
+            with self.out:
+                while chunk := self.process.stdout.read1(65536):
+                    self.out.write(chunk)
+                    self.out.flush()
+                    with self.changed:
+                        self.size += len(chunk)
+                        self.changed.notify_all()
+        except OSError as e:  # such as a full disk
+            error = str(e)
+            self.process.kill()
+        failed = self.process.wait() != 0 or not self.size
+        if failed and not error:
+            self.errors.seek(0)
+            error = self.errors.read(8192).decode("utf-8", "replace").strip() or "Transcoding failed"
+        self.errors.close()
+        with self.changed:
+            self.ended, self.error = True, error
+            self.changed.notify_all()
+
+    def wait(self, whole):
+        """For the first bytes, or for the whole file. False when it can't be had."""
+        with self.changed:
+            self.changed.wait_for(lambda: self.ended or self.size and not whole)
+            return self.size > 0 and not (whole and self.error)
+
+    def chunks(self):
+        at = 0
+        with self.path.open("rb") as f:
+            while True:
+                with self.changed:
+                    self.changed.wait_for(lambda: self.size > at or self.ended)
+                    size = self.size
+                if at == size:
+                    return
+                while at < size:
+                    chunk = f.read(min(65536, size - at))
+                    at += len(chunk)
+                    yield chunk
+
+    def close(self, keep_as):
+        """After the last listener. A whole file is kept for the next time, and anything else goes."""
+        if not self.ended:
+            self.process.kill()
+        self.writer.join()
+        if keep_as and not self.error:
+            os.replace(self.path, keep_as)
+        else:
+            self.path.unlink(missing_ok=True)
+
+
 def safe_resolve(root, rel_path):
     """Resolve rel_path under root, returning None on traversal or missing file."""
     cleaned = unquote(rel_path).lstrip("/")
@@ -114,6 +194,17 @@ def safe_resolve(root, rel_path):
         return None
 
 
+def is_allowed_music_path(rel_path, target):
+    """Restrict HTTP serving under music_root to Oli player data, covers, and audio files."""
+    parts = Path(rel_path).parts
+    if not parts or any(p.startswith(".") for p in parts):
+        return False
+    if parts[0].lower() == "_player":
+        norm = "/".join(parts)
+        return norm in PLAYER_PUBLIC or (len(parts) == 3 and parts[1] == "covers" and target.suffix.lower() == ".webp")
+    return target.suffix.lower() in (AUDIO_EXTS | IMAGE_EXTS)
+
+
 def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="", cors_origin="*",
                 cache_dir=None, cache_mb=2048, ffmpeg_bin=None):
     music_root = Path(music_root).resolve()
@@ -122,6 +213,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
     if cache_dir is None:
         cache_dir = Path(tempfile.gettempdir()) / "oli-transcode-cache"
     cache = TranscodeCache(cache_dir, cache_mb)
+    running, running_lock = {}, threading.Lock()  # {(file, format, bitrate): Transcode}
     scan_lock = threading.Lock()
     scan_state = {"running": False, "last": None, "error": ""}
 
@@ -139,6 +231,29 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 scan_lock.release()
         threading.Thread(target=worker, daemon=True).start()
         return True
+
+    @contextlib.contextmanager
+    def transcoding(src, fmt, bitrate, cached_path):
+        """The run of ffmpeg that makes this file, shared with whoever else listens to it."""
+        key = (src, fmt, bitrate)
+        with running_lock:
+            job = running.get(key)
+            if job is None or job.error:
+                cmd = [ffmpeg, "-v", "error", "-nostdin", "-i", str(src), "-vn", *FORMATS[fmt][2](bitrate), "pipe:1"]
+                folder = cached_path.parent if cached_path else Path(tempfile.gettempdir())
+                job = running[key] = Transcode(cmd, folder / f"oli-{os.getpid()}-{secrets.token_hex(8)}.tmp")
+            job.listeners += 1
+        try:
+            yield job
+        finally:
+            with running_lock:
+                job.listeners -= 1
+                last = not job.listeners
+                if last and running.get(key) is job:
+                    del running[key]
+            if last:
+                job.close(cached_path)
+                cache.prune()
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -278,7 +393,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             if bitrate not in ALLOWED_BITRATES:
                 bitrate = min(ALLOWED_BITRATES, key=lambda b: abs(b - bitrate))
 
-            ctype, _ext, args_fn = FORMATS[fmt]
+            ctype = FORMATS[fmt][0]
             cached_path = cache.path_for(src, fmt, bitrate)
             hit = cache.get(cached_path)
             if hit:
@@ -292,70 +407,26 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 self.end_headers()
                 return
 
-            cmd = [ffmpeg, "-v", "error", "-nostdin", "-i", str(src), "-vn", *args_fn(bitrate), "pipe:1"]
-            tmp_path = Path(f"{cached_path}.{os.getpid()}.{threading.get_ident()}.tmp") if cached_path else None
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            tmp_file = None
-            complete = False
-            try:
-                if tmp_path:
-                    tmp_path.parent.mkdir(parents=True, exist_ok=True)
-                    tmp_file = tmp_path.open("wb")
-                # Buffer first chunk to detect immediate ffmpeg failure before sending 200
-                first = proc.stdout.read(32768)
-                if not first:
-                    err = proc.stderr.read().decode("utf-8", "replace").strip()
-                    proc.wait(timeout=5)
-                    return self._send_error(HTTPStatus.INTERNAL_SERVER_ERROR, err or "Transcoding failed")
-                self.send_response(HTTPStatus.OK)
-                self._cors()
-                self.send_header("Content-Type", ctype)
-                self.send_header("Transfer-Encoding", "chunked")
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-
-                def send_chunk(data):
-                    self.wfile.write(f"{len(data):x}\r\n".encode("ascii") + data + b"\r\n")
-                    self.wfile.flush()
-                    if tmp_file:
-                        tmp_file.write(data)
-
-                send_chunk(first)
-                while True:
-                    chunk = proc.stdout.read(32768)
-                    if not chunk:
-                        break
-                    send_chunk(chunk)
-                complete = proc.wait(timeout=10) == 0
-                if tmp_file:
-                    tmp_file.close()
-                    tmp_file = None
-                if tmp_path and complete and cached_path:
-                    try:
-                        os.replace(tmp_path, cached_path)
-                        cache.prune()
-                    except OSError:
-                        tmp_path.unlink(missing_ok=True)
-                    tmp_path = None
-                self.wfile.write(b"0\r\n\r\n")
-                self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError):
-                proc.kill()
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
-                    proc.wait()
-                if tmp_file:
-                    tmp_file.close()
-                if tmp_path:
-                    if complete and cached_path:
-                        try:
-                            os.replace(tmp_path, cached_path)
-                            cache.prune()
-                        except OSError:
-                            tmp_path.unlink(missing_ok=True)
+            with transcoding(src, fmt, bitrate, cached_path) as job:
+                if not job.wait(whole="whole" in qs):
+                    return self._send_error(HTTPStatus.INTERNAL_SERVER_ERROR, job.error)
+                if job.ended and not job.error:  # someone else still listens to it, but the file is whole
+                    return self._send_file(job.path, content_type=ctype, immutable=True)
+                try:
+                    self.send_response(HTTPStatus.OK)
+                    self._cors()
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Transfer-Encoding", "chunked")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    for chunk in job.chunks():
+                        self.wfile.write(f"{len(chunk):x}\r\n".encode("ascii") + chunk + b"\r\n")
+                    if job.error:  # without the end mark the browser knows that a part is missing
+                        self.close_connection = True
                     else:
-                        tmp_path.unlink(missing_ok=True)
+                        self.wfile.write(b"0\r\n\r\n")
+                except (BrokenPipeError, ConnectionResetError):
+                    self.close_connection = True
 
         def do_OPTIONS(self):
             self.send_response(HTTPStatus.NO_CONTENT)
@@ -387,8 +458,8 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
 
             # Static web app shell routes (always public so the UI can load and ask for a token if needed)
             if web_root and (raw_path in WEB_PUBLIC or raw_path.startswith("icons/")):
-                target = web_root / ("index.html" if raw_path == "" else raw_path)
-                if target.is_file():
+                target = safe_resolve(web_root, "index.html" if raw_path == "" else raw_path)
+                if target and target.is_file():
                     return self._send_file(target, head_only=head_only)
 
             if not self._authed(qs):
@@ -408,7 +479,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 return self._handle_stream(raw_path[len("stream/"):], qs, head_only=head_only)
 
             target = safe_resolve(music_root, raw_path)
-            if not target or not target.is_file():
+            if not target or not target.is_file() or not is_allowed_music_path(raw_path, target):
                 return self._send_error(HTTPStatus.NOT_FOUND, "Not found")
             immutable = raw_path.startswith("_Player/covers/") and raw_path.endswith(".webp")
             self._send_file(target, head_only=head_only, immutable=immutable)

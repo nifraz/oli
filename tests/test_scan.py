@@ -77,6 +77,22 @@ def test_songs_read_before_bitrates_were_are_read_again(many, tmp_path, monkeypa
     assert scan(many, cache, **quiet) == first  # with the date they were added
 
 
+def test_songs_that_could_not_be_read_are_tried_again_once(lib, tmp_path, monkeypatch):
+    """After an update Oli may read files that it could not read before. They keep their date."""
+    cache = tmp_path / "c.json"
+    (lib / "1.m4a").write_bytes(b"not a song")
+    monkeypatch.setattr(scanner, "created", lambda stat: 1000)
+    first = scan(lib, cache, **quiet)
+    kept = json.loads(cache.read_text("utf-8"))
+    del kept["files"]["1.m4a"]["reader"]  # as an earlier Oli left it
+    cache.write_text(json.dumps(kept), "utf-8")
+    calls, real = [], scanner.read_audio
+    monkeypatch.setattr(scanner, "read_audio", lambda p: calls.append(p) or real(p))
+    monkeypatch.setattr(scanner, "created", lambda stat: 9000)
+    assert scan(lib, cache, **quiet) == scan(lib, cache, **quiet) == first
+    assert len(calls) == 1
+
+
 def test_added_is_remembered(make_flac, lib, tmp_path, monkeypatch):
     old = make_flac(lib / "A" / "1.flac", TITLE="Old")
     monkeypatch.setattr(scanner, "created", lambda stat: 1000)

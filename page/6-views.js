@@ -215,7 +215,7 @@ HD.panel('albums','Albums',(body,tools)=>{const info=el('span','',tools,'m info'
   return{paint}});
 
 /* ---- details ---- */
-let shownSong=null;HD.about=s=>{shownSong=s;HD.refresh('details')};
+let shownSong=null;HD.about=s=>{shownSong=s;HD.refresh('details')};HD.onLibrary(()=>{shownSong=null;lyricsOf=null});
 /* place of the first song of Side B, or 0 when there are no sides */
 HD.sides=all=>{if(!all||all.length<4||all.some(q=>!(q.d>0)||q.k>1)||new Set(all.map(q=>q.k||1)).size>1)return 0;const total=all.reduce((n,q)=>n+q.d,0);let best=0,diff=Infinity,a=0;
   for(let i=1;i<all.length;i++){a+=all[i-1].d;const d=Math.abs(total-2*a);if(d<diff){diff=d;best=i}}return best};

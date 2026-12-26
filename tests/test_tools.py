@@ -101,7 +101,7 @@ def presets(tmp_path, songs):
 def test_preset_choice(presets):
     page = presets
     groups = page.js(f"[...document.querySelectorAll('{EQ} optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)])")
-    assert groups[0] == ["Your headphones", ["KZ AS16 Pro", "Moondrop Chu II"]] and [g[0] for g in groups] == ["Your headphones", "More"]
+    assert groups[0] == ["Your headphones", ["KZ AS16 Pro", "Moondrop Chu II"]] and [g[0] for g in groups] == ["Your headphones", "More", "Genres (18-band)", "Tone & space (18-band)"]
     assert "Rock" in groups[1][1] and "Bass boost" in groups[1][1]  # yours, and those that come with Oli
     page.set(f"{EQ} select", "KZ AS16 Pro")
     assert page.js("[HD.eq.on, HD.eq.name, HD.eq.bands[6]]") == [True, "KZ AS16 Pro", -2.1]
@@ -260,9 +260,23 @@ def test_preset_with_the_wrong_number_of_bands(songs):
     assert page.js("[HD.eq.bands.length, HD.sound.bands.length]") == [15, 15]
 
 
+def test_other_number_of_bands(tone):
+    """The curve stays, at the frequencies of the new bands. A flat one stays flat."""
+    page = tone
+    page.js("HD.ui.show('eq'); HD.setEq({on: true, name: 'Custom', own: false, bands: Array.from({length: 15}, (_, i) => i - 7)})")
+    page.set(f"{EQ} .eq-bands", "10")
+    bands = page.js("HD.eq.bands")
+    assert len(bands) == 10 and bands == sorted(bands) and bands[0] == -7 and bands[-1] == pytest.approx(6.7, abs=.2)
+    assert page.js("[HD.eq.on, HD.eq.name]") == [True, "Custom"]
+    page.js("HD.setEq({name: 'Flat', own: false, bands: Array(10).fill(0)})")
+    page.set(f"{EQ} .eq-bands", "18")
+    assert page.js("[HD.eq.name, HD.eq.bands.length, Math.max(...HD.eq.bands)]") == ["Flat", 18, 0]
+
+
 def test_wheel_moves_a_band(tone):
     """A notch is half a decibel, anywhere in the column of the band."""
     page = tone
+    page.size(1400, 1000)  # with room for the names under the bands, in the letters of any system
     page.js("HD.ui.show('eq')")
     page.wait("document.querySelectorAll('#bands input').length === 15")
     for selector, dy in [("#bands input", -100), ("#bands input", -100), ("#bands label .m", 100)]:

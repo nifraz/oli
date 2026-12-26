@@ -19,6 +19,7 @@ from covers import lights, sheets
 from scan import ScanStopped, scan, write
 
 HERE = Path(__file__).resolve().parent
+PACK = HERE / "presets" / "eq-presets.json"  # the equaliser presets that come with Oli
 OLD = HERE / "old" / "template.html"  # an earlier page. While it is there, it stays Player.html
 
 
@@ -83,7 +84,11 @@ def _about(file, films, heard):
         presets, bad = info.presets(mine)
         if bad == [mine.name]:
             presets = old
-    return {"v": 1, "presets": presets, **films, **heard}, bad
+    pack = {}
+    if PACK.is_file():  # a copy of Oli without the folder presets still works
+        bundled = json.loads(PACK.read_text("utf-8"))
+        pack = {"eqPack": {"presets": bundled["presets"], "categories": bundled.get("categories", {})}}
+    return {"v": 1, "presets": presets, **pack, **films, **heard}, bad
 
 
 def _catalogue(db, out, ids, lyrics):
@@ -163,7 +168,7 @@ def _album(folder, records, extra=()):
 
 
 def _format(r):
-    return f"{r['bits']}-{r['rate'] / 1000:g}"
+    return f"{r['bits'] or ''}-{r['rate'] / 1000:g}".lstrip("-")  # lossy songs have no bits
 
 
 def _song(r, extra, mixed=False):

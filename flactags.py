@@ -7,8 +7,13 @@ HEAD = 64 * 1024
 NUMBER = re.compile(r"^(?:\d+-)?\d{1,3}(?:\s*-\s+|\.\s+)(?=\S)")
 
 
+MP4_TAGS = {b"\xa9nam": "title", b"\xa9alb": "album", b"\xa9ART": "artist", b"aART": "albumartist", b"\xa9wrt": "composer",
+            b"\xa9gen": "genre", b"\xa9day": "date", b"\xa9lyr": "lyrics", b"\xa9pub": "organization"}
+MP4_NUMBERS = {b"trkn": ("tracknumber", 2), b"disk": ("discnumber", 2), b"tmpo": ("bpm", 0)}  # and where in the value
+
+
 class Unreadable(Exception):
-    """The file opens, but is not FLAC this reader understands."""
+    """The file opens, but is not FLAC or MP4 this reader understands."""
 
 
 def read_audio(path):
@@ -19,19 +24,23 @@ def read_audio(path):
     with open(path, "rb") as f:
         try:
             info, tags = _blocks(f)
+            bits = int.from_bytes(info[10:18], "big")
+            rate, samples = bits >> 44, bits & ((1 << 36) - 1)
+            checksum, start = info[18:34], f.tell()
+            if any(checksum):
+                result["id"] = checksum.hex()[:16]
+            else:
+                result["id"] = _hash(f"{samples} {rate}".encode(), f.read(HEAD))
+            result["sound"] = f.seek(0, 2) - start  # bytes, without the tags and pictures
+            seconds, depth = samples / rate if rate else 0, (bits >> 36 & 31) + 1
         except Unreadable:
             size = f.seek(0, 2)
             f.seek(0)
-            result["id"] = _hash(str(size).encode(), f.read(HEAD))
-            return result
-        bits = int.from_bytes(info[10:18], "big")
-        rate, samples = bits >> 44, bits & ((1 << 36) - 1)
-        checksum, start = info[18:34], f.tell()
-        if any(checksum):
-            result["id"] = checksum.hex()[:16]
-        else:
-            result["id"] = _hash(f"{samples} {rate}".encode(), f.read(HEAD))
-        result["sound"] = f.seek(0, 2) - start  # bytes, without the tags and pictures
+            result["id"] = _hash(str(size).encode(), f.read(HEAD))  # other tags give an MP4 file another ID, as they always did
+            try:
+                seconds, rate, depth, result["sound"], tags = _mp4(f, size)
+            except Unreadable:
+                return result
 
     def first(name):
         return next((v.strip() for v in tags.get(name, []) if v.strip()), "")
@@ -41,11 +50,90 @@ def read_audio(path):
     year = re.search(r"\d{4}", first("date") or first("year"))
     result.update(title=first("title") or result["title"], album=first("album"), year=year[0] if year else "",
                   label=first("organization") or first("label"), track=_int(first("tracknumber")),
-                  disc=_int(first("discnumber")) or 1, seconds=round(samples / rate) if rate else 0,
-                  bits=(bits >> 36 & 31) + 1, rate=rate, gain_track=_gain(first("replaygain_track_gain")),
+                  disc=_int(first("discnumber")) or 1, seconds=round(seconds),
+                  bits=depth, rate=rate, gain_track=_gain(first("replaygain_track_gain")),
                   gain_album=_gain(first("replaygain_album_gain")), bpm=_tempo(tags.get("bpm", []) + tags.get("tbpm", [])),
                   lyrics=first("lyrics") or first("unsyncedlyrics"), ok=True)
     return result
+
+
+def _mp4(f, size):
+    """Return (seconds, rate, bits, bytes of sound, tags) of an MP4 file, such as .m4a. Lossy sound has no bits."""
+    moov, sound, at = b"", 0, 0
+    while at + 8 <= size:
+        f.seek(at)
+        head = f.read(16)
+        length, start = _number(head[:4]), 8
+        if length == 1:
+            length, start = _number(head[8:16]), 16
+        length = length or size - at
+        if at == 0 and head[4:8] != b"ftyp" or length < start:
+            raise Unreadable
+        if head[4:8] == b"moov":
+            f.seek(at + start)
+            moov = f.read(length - start)
+        elif head[4:8] == b"mdat":
+            sound += min(length, size - at) - start
+        at += length
+
+    for start, end in _inside(moov, b"trak", b"mdia"):
+        if any(moov[a + 8:a + 12] == b"soun" for a, _ in _inside(moov, b"hdlr", within=(start, end))):
+            break
+    else:
+        raise Unreadable
+    rate = seconds = bits = 0
+    for a, _ in _inside(moov, b"mdhd", within=(start, end)):
+        rate, length = (_number(moov[a + 20:a + 24]), _number(moov[a + 24:a + 32])) if moov[a:a + 1] == b"\1" else (
+            _number(moov[a + 12:a + 16]), _number(moov[a + 16:a + 20]))
+        seconds = length / rate if rate else 0
+    for a, b in _inside(moov, b"minf", b"stbl", b"stsd", within=(start, end)):
+        for c, d in _inside(moov, b"alac", within=(a + 8, b)):
+            for e, _ in _inside(moov, b"alac", within=(c + 28, d)):  # what the decoder is told
+                bits, rate = _number(moov[e + 9:e + 10]), _number(moov[e + 24:e + 28]) or rate
+    if not rate:
+        raise Unreadable
+
+    tags = {}
+    for a, b in _inside(moov, b"udta", b"meta"):
+        for start, end in _inside(moov, b"ilst", within=(a + 4, b)):
+            for kind, c, d in _boxes(moov, start, end):
+                values = [moov[x + 8:y] for x, y in _inside(moov, b"data", within=(c, d))]
+                if kind == b"----":  # any other name, such as LYRICIST
+                    name = next((moov[x + 4:y].decode("utf-8", "replace").lower() for x, y in _inside(moov, b"name", within=(c, d))), "")
+                    tags.setdefault(name, []).extend(v.decode("utf-8", "replace") for v in values)
+                elif kind in MP4_TAGS:
+                    tags.setdefault(MP4_TAGS[kind], []).extend(v.decode("utf-8", "replace") for v in values)
+                elif kind in MP4_NUMBERS:
+                    name, at = MP4_NUMBERS[kind]
+                    tags.setdefault(name, []).extend(str(_number(v[at:at + 2])) for v in values)
+    return seconds, rate, bits, sound, tags
+
+
+def _boxes(data, at, end):
+    """(kind, start, end) of the boxes in a part of an MP4 file."""
+    while at + 8 <= end:
+        length, start = _number(data[at:at + 4]), 8
+        if length == 1:
+            length, start = _number(data[at + 8:at + 16]), 16
+        length = length or end - at
+        if length < start or at + length > end:
+            return
+        yield data[at + 4:at + 8], at + start, at + length
+        at += length
+
+
+def _inside(data, *names, within=None):
+    """(start, end) of each box at the end of a path of names."""
+    for kind, start, end in _boxes(data, *(within or (0, len(data)))):
+        if kind == names[0]:
+            if names[1:]:
+                yield from _inside(data, *names[1:], within=(start, end))
+            else:
+                yield start, end
+
+
+def _number(data):
+    return int.from_bytes(data, "big")
 
 
 def _blocks(f):

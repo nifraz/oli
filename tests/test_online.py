@@ -1,8 +1,13 @@
 """Tests for Oli's online capabilities: 18-band EQ presets, static PWA build, and serve.py companion proxy."""
+import http.client
 import json
 import os
+import shutil
+import socket
 import subprocess
+import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -139,3 +144,155 @@ def test_serve_transcode_opus_and_alac_with_cache(running_server):
         flac_data = r.read()
         assert r.status == 200 and r.headers["Content-Type"] == "audio/flac"
         assert flac_data.startswith(b"fLaC") and len(flac_data) > 1000
+
+
+def _status(url, headers=None):
+    try:
+        with _get(url, headers) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
+def test_nothing_outside_the_public_folders(running_server, tmp_path):
+    """Before the token is asked for, only the app itself. With it, only what the player needs."""
+    base, music = running_server
+    port = int(base.rpartition(":")[2])
+    (tmp_path / "secret.txt").write_text("secret")
+    for file in ("notes.txt", ".hidden.flac", ".git/x.flac", "_Player/heard.json", "db/tamil-music.db", "Album/cover.jpg"):
+        (music / file).parent.mkdir(parents=True, exist_ok=True)
+        (music / file).write_bytes(b"x")
+
+    def raw(path):  # as it is, where urllib would tidy it up
+        with socket.create_connection(("127.0.0.1", port), 10) as s:
+            s.sendall(f"GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".encode())
+            return int(s.makefile("rb").readline().split()[1])
+    assert raw("/icons/icon-192.png") == 200
+    for path in ("/icons/../../secret.txt", "/icons/%2e%2e/%2e%2e/secret.txt", "/icons/..%2f..%2fsecret.txt", "/icons//etc/passwd"):
+        assert raw(path) in (401, 404), path
+        assert raw(f"{path}?token=secret123") == 404, path
+    for path, want in {"_Player/library.js": 200, "_Player/lyrics.js": 200, "Album/cover.jpg": 200, "Album/01%20-%20Tone.flac": 200, "_Player/cache.json": 404,
+                       "_Player/heard.json": 404, "_player/cache.json": 404, "Player.html": 404, "notes.txt": 404, ".hidden.flac": 404, ".git/x.flac": 404,
+                       "db/tamil-music.db": 404}.items():
+        assert _status(f"{base}/{path}?token=secret123") == want, path
+
+
+@pytest.fixture
+def slow(tmp_path, monkeypatch):
+    """slow(script) starts a server with a stand-in for ffmpeg. Gives the address of a song, the list of runs and the cache."""
+    monkeypatch.setenv("OLI_SERVE_QUIET", "1")
+    running = []
+
+    def start(script, cache_mb=50):
+        (tmp_path / "music").mkdir()
+        (tmp_path / "music/a.flac").write_bytes(b"x")
+        program = tmp_path / "ffmpeg.py"
+        program.write_text(f"#!{sys.executable}\nimport sys, time\nopen({str(tmp_path / 'runs')!r}, 'a').write('x')\nout = sys.stdout.buffer\n{script}\n")
+        program.chmod(0o755)
+        srv = serve.make_server(tmp_path / "music", port=0, cache_dir=tmp_path / "cache", cache_mb=cache_mb, ffmpeg_bin=str(program))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        running.append(srv)
+        return f"http://127.0.0.1:{srv.server_address[1]}/stream/a.flac?format=opus", tmp_path / "runs", tmp_path / "cache"
+    yield start
+    for srv in running:
+        srv.shutdown()
+        srv.server_close()
+
+
+needs_script = pytest.mark.skipif(sys.platform == "win32", reason="Windows can't run a script as a program")
+BIG = "for n in range(300):\n    out.write(bytes([n % 256]) * 100_000)"
+
+
+@needs_script
+def test_a_slow_listener_keeps_nobody_waiting(slow):
+    """An <audio> element stops reading when it has enough. Whoever wants the same song meanwhile gets all of it."""
+    url, runs, _ = slow(BIG)
+    first = _get(url)
+    assert first.read(10) == bytes(10)
+    start = time.time()
+    with _get(url) as r:
+        data = r.read()
+    assert len(data) == 30_000_000 and time.time() - start < 8
+    assert 10 + len(first.read()) == 30_000_000 and runs.read_text() == "x"
+    first.close()
+
+
+@needs_script
+def test_the_whole_song(slow):
+    url, runs, cache = slow("out.write(b'a' * 1000); out.flush(); time.sleep(.5); out.write(b'b' * 1000)")
+    with _get(url + "&whole=1", {"Range": "bytes=1500-"}) as r:
+        assert (r.status, r.headers["Content-Range"], r.read()) == (206, "bytes 1500-1999/2000", b"b" * 500)
+    _until(lambda: [f.stat().st_size for f in cache.iterdir()] == [2000])
+    with _get(url) as r:
+        assert (r.headers["Content-Length"], runs.read_text()) == ("2000", "x")
+
+
+@needs_script
+def test_a_listener_who_leaves(slow):
+    """Nobody listens any more, so ffmpeg stops, and half a song is not kept."""
+    url, runs, cache = slow("while True:\n    out.write(b'a' * 100_000); out.flush(); time.sleep(.01)")
+    first, second = _get(url), _get(url)
+    first.read(10)
+    first.close()
+    assert len(second.read(3_000_000)) == 3_000_000  # the other one still gets it
+    second.close()
+    _until(lambda: not list(cache.iterdir()))
+    assert runs.read_text() == "x"
+
+
+@needs_script
+@pytest.mark.parametrize("script,want", [("sys.exit(1)", 500), ("sys.stderr.write('No such codec' * 20_000); sys.exit(1)", 500), ("", 500)])
+def test_ffmpeg_fails(slow, script, want):
+    url, _, cache = slow(script)
+    assert [_status(url), _status(url)] == [want, want]
+    _until(lambda: not list(cache.iterdir()))
+
+
+@needs_script
+def test_ffmpeg_fails_in_the_middle(slow):
+    """The browser must see that a part is missing, or it would keep half a song."""
+    url, _, cache = slow("out.write(b'a' * 100_000); out.flush(); time.sleep(.3); sys.exit(1)")
+    with pytest.raises(http.client.IncompleteRead), _get(url) as r:
+        r.read()
+    assert _status(url + "&whole=1") == 500
+    _until(lambda: not list(cache.iterdir()))
+
+
+@needs_script
+def test_without_a_cache(slow):
+    url, runs, cache = slow("out.write(b'a' * 1000)", cache_mb=0)
+    for _ in range(2):
+        with _get(url) as r:
+            assert r.read() == b"a" * 1000
+    assert runs.read_text() == "xx" and not cache.exists()
+
+
+def _until(check, seconds=5):
+    end = time.time() + seconds
+    while not check():
+        assert time.time() < end
+        time.sleep(.02)
+
+
+def test_service_worker_never_keeps_a_token(tmp_path):
+    source = build_web._sw_source("1")
+    asks, keeps = source.index("url.searchParams.has('token')"), source.index("c.put(req")
+    assert asks < keeps and r"/\/_Player\/[^/]+\.js$/" in source
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a bash script")
+def test_lan_server_builds_the_page_again_when_it_is_older(tmp_path):
+    here = Path(__file__).resolve().parent.parent
+    shutil.copytree(here, tmp_path / "oli", ignore=shutil.ignore_patterns(".git", "dist", "tests", "screens", "__pycache__", ".pytest_cache"))
+    oli = tmp_path / "oli"
+    (oli / "serve.py").write_text("")
+    (tmp_path / "music").mkdir()
+
+    def run():
+        done = subprocess.run([oli / "lan-server.sh", tmp_path / "music"], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        return "Building Oli" in done.stdout
+    assert [run(), run()] == [True, False]
+    later = time.time() + 5
+    os.utime(oli / "page/2-play.js", (later, later))
+    assert run() is True

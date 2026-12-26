@@ -311,7 +311,7 @@ def test_freeze(page):
 
 
 def test_hold_average(page):
-    play(page, 0, 200)
+    play(page, 0, 600)  # it is the average of all that is on the screen, also of the silence before the song
     page.key("a")
     left = page.wait("HD.live.held && Math.max(...HD.live.held[0])")
     assert -30 < left < -3 and page.js("Math.max(...HD.live.held[1])") < -120
@@ -418,7 +418,7 @@ def test_boxes_look_the_same_in_full_screen(page):
     """The whole page in full screen: what opens then can sit beside the body, and needs its letters and colour all the same."""
     page.size(1619, 928)
     page.tap("#full")
-    page.wait("!!document.fullscreenElement && HD.ui.shown('spectrum')")
+    page.wait("document.fullscreenElement?.contains(document.querySelector('#msg')) && HD.ui.shown('spectrum')")  # Oli has seen it too
     page.click(".pane[data-k=spectrum] [aria-label='Settings of the live view']")
     page.js("HD.say('Hello', () => 0)")
     style = "(e => [getComputedStyle(e).fontFamily, getComputedStyle(e).fontSize])"

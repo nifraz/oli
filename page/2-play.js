@@ -44,22 +44,24 @@ HD.step=(k,auto)=>{if(!queue.length)return;const a=A[live];if(k<0&&!auto&&a.curr
   if(n<0){if(auto){want=false;paintState()}return}load(n,auto||want)};
 HD.toggle=()=>{clearTimeout(skipTimer);const a=A[live];if(!cur){playChosen();return}failed=0;
   if(sounding()){want=false;endFade();a.pause();if(a.opening)paintState()}else if(cur.gone)HD.step(1,true);else if(broken(a))load(pos,true);else if(a.ended){const n=follows();load(n<0?Math.max(0,usable(0,1)):n,true)}else{want=true;start(a)}};
-const start=a=>{if(!snd.on&&HD.source.supportsDirectAudio)snd.enableHttp();snd.wake().then(auto.wake);snd.context?.resume();if(a.opening){paintState();return}a.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;HD.say('Press play to start.');paintState()}})};
+const start=a=>{if(!snd.on&&HD.source.supportsDirectAudio){snd.enableHttp();return}snd.wake().then(auto.wake);snd.context?.resume();if(a.opening){paintState();return}a.play().catch(e=>{if(e.name==='NotAllowedError'){want=false;HD.say('Press play to start.');paintState()}})};
 /* u, the link, stays the mark of which song a player holds. With the sound tools on, the song itself comes from the folder a moment later */
 const letGo=a=>{if(a.blob){URL.revokeObjectURL(a.blob);a.blob=null}};
 function attach(a,u,s,at=0){a=fitting(a,u?s:null);a.what=s;a.pause();a.u=u;a.at=at;a.lost=false;a.opening=null;a.from=0;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u)a.currentTime=at},{once:true});
-  const offline=s&&HD.offline?.has(s.i);
+  const cached=s&&(HD.offline?.has(s.i)||kept.has(s.i));
   if(!u){letGo(a);a.removeAttribute('src');return a}
-  if(!offline&&HD.source.directStream&&!a.flow){letGo(a);if(HD.source.usesCors)a.crossOrigin='anonymous';else a.removeAttribute('crossorigin');a.src=u;
+  if(!cached&&HD.source.directStream&&!a.flow){letGo(a);if(HD.source.usesCors)a.crossOrigin='anonymous';else a.removeAttribute('crossorigin');a.src=(at||a!==A[live])&&HD.source.whole?HD.source.whole(u):u;
     if(snd.on&&skip&&!at&&!HD.source.isCompact?.()){const mark=u;openSong(s).then(file=>{if(a.u===mark)skipLead(a,file,mark)}).catch(()=>{})}return a}
-  if(!offline&&!snd.on&&HD.source.kind==='file'){letGo(a);a.src=u;return a}
+  if(!cached&&!snd.on&&HD.source.kind==='file'){letGo(a);a.src=u;return a}
   if(a.src){a.removeAttribute('src');a.load()}letGo(a);const mine=a.opening={};
-  openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;a.blob=URL.createObjectURL(file);if(a.flow)a.open(file);else a.src=a.blob;if(skip&&!at)skipLead(a,file);if(a===A[live]&&want)start(a)},e=>{if(a.opening!==mine)return;a.opening=null;if(/NotAllowed|Security/.test(e.name)&&HD.source.kind==='file')return snd.off();a.lost=true;a.onerror()});return a}
+  openSong(s).then(file=>{if(a.opening!==mine)return;a.opening=null;if(a.flow)a.open(file);else{a.blob=URL.createObjectURL(file);a.src=a.blob}if(skip&&!at)skipLead(a,file,a.u);if(a===A[live]&&want)start(a)},e=>{if(a.opening!==mine)return;a.opening=null;if(/NotAllowed|Security/.test(e.name)&&HD.source.kind==='file')return snd.off();a.lost=true;a.onerror()});return a}
 /* puts new players in place of the present ones, and carries on where the song was */
 function rewire(make){endFade();const a=A[live],t=a.ended?0:a.readyState?a.currentTime:a.at||0;for(const x of A){for(const e of EVENTS)x[e]=null;x.pause();x.removeAttribute('src');x.load()}
   A.splice(0,2,make(),make());A.forEach(wire);live=0;tried='';let b=A[0];if(cur&&!cur.gone){b=attach(b,url(cur),cur,t);b.song=cur;last=t}volume();if(want&&cur)start(b);paintState()}
 
-function load(p,go,at=0,fade=false){stopWaiting();rescued=null;note();entry=null;clearTimeout(skipTimer);if(!fade)endFade();pos=p;cur=queue[p]?.s||null;want=go&&!!cur;heard=last=0;counted=false;
+function load(p,go,at=0,fade=false){stopWaiting();rescued=null;note();entry=null;clearTimeout(skipTimer);if(!fade)endFade();
+  if(go&&!snd.on&&HD.source.supportsDirectAudio){cur=null;snd.enableHttp()}
+  pos=p;cur=queue[p]?.s||null;want=go&&!!cur;heard=last=0;counted=false;
   const other=A[1-live],u=cur?url(cur):'';let a=A[live];if(other.armed&&(other.u!==u||!a.ended))other.disarm();
   if(u&&other.u===u&&other.readyState&&!broken(other)){if(!fade)a.pause();live=1-live;a=other;if(!a.armed&&Math.abs(a.currentTime-(a.from||0))>.05)a.currentTime=a.from||0}
   else if(u&&a.u===u&&!broken(a)&&!a.opening)a.currentTime=at||a.from||0;
@@ -82,7 +84,13 @@ let dragging=false,savedAt=0;
 /* the song has ended, or only silence is left */
 const over=()=>{way=1;if(lastOne())return sleepNow();sleepCount();if(repeat==='one')load(pos,true);else HD.step(1,true)};
 const EVENTS=['onplay','onpause','onplaying','onseeking','onseeked','ontimeupdate','ondurationchange','onended','onerror'];
-const wire=a=>{a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
+/* until the server has made a song, its length is what the library says, and a jump past what is already here waits for the whole song */
+const LENGTH=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'duration').get,PLACE=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
+const growing=a=>Object.defineProperties(a,{duration:{configurable:true,get(){const d=LENGTH.call(a);return d===1/0&&a.what?.d||d}},
+  currentTime:{configurable:true,get(){return PLACE.get.call(a)},set(t){const here=()=>{for(let i=0;i<a.buffered.length;i++)if(a.buffered.start(i)<=t&&t<a.buffered.end(i))return true;return false};
+    if(LENGTH.call(a)!==1/0||!HD.source.whole||a.src.endsWith('&whole=1')||here())return PLACE.set.call(a,t);
+    const on=!a.paused,u=a.u;a.at=t;a.addEventListener('loadedmetadata',()=>{if(a.u===u)PLACE.set.call(a,t)},{once:true});a.src=HD.source.whole(a.src);if(on)a.play().catch(()=>{})}}});
+const wire=a=>{if(!a.flow)growing(a);a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
   a.onplay=a.onpause=mine(()=>{if(a.paused){if(!a.ended)endFade();note();joinNext()}paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark()});a.onseeking=mine(()=>{last=a.currentTime;silentFrom=null});a.onseeked=mine(()=>{paintTime();paintLine()});
   a.ontimeupdate=mine(()=>{listen(a);if(endIsSilent(a)){silentFrom=null;return over()}paintTime();prepare(a);joinNext();crossfade(a);paintLine();if(Math.abs(a.currentTime-savedAt)>5)savePlace()});a.ondurationchange=mine(paintTime);
   a.onended=mine(()=>{listen(a);note();if(!tooEarly(a))return over();const s=cur,t=a.currentTime;if(!rescue(t))HD.driveGone().then(gone=>{if(cur===s&&want)gone?waitForDrive(t):over()})});a.onerror=()=>{if(!a.u)return;if(a.flow&&!a.lost)return otherwise(a);if(a===A[live])fail();else a.u=''}};A.forEach(wire);

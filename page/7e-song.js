@@ -23,8 +23,9 @@ function SONG_WORKER(){let c,pass=0,at=0,peak,sum,loud,spec,beat,axis,step,next,
 const songStore=(name,mode,work)=>new Promise((done,no)=>{const q=indexedDB.open('hdsongs',1);q.onupgradeneeded=()=>{q.result.createObjectStore('figures');q.result.createObjectStore('pictures').createIndex('at','at')};q.onerror=()=>no(q.error);
   q.onsuccess=()=>{const t=q.result.transaction(name,mode);let r;t.oncomplete=()=>{done(r?.result);q.result.close()};t.onabort=t.onerror=()=>{no(t.error);q.result.close()};try{r=work(t.objectStore(name))}catch(e){no(e);q.result.close()}}});
 /* rate, channels and length from the head of a FLAC file. Of other files the library knows enough */
-const headOf=async(file,s)=>{const b=new DataView(await file.slice(0,42).arrayBuffer());if(b.byteLength===42&&b.getUint32(0)===0x664c6143){const x=b.getUint32(18);return{rate:x>>>12,channels:(x>>>9&7)+1,length:(b.getUint8(21)&15)*2**32+b.getUint32(22)}}
-  const rate=Math.round((+/-([\d.]+)$/.exec(s.al?.q||'')?.[1]||44.1)*1000);return{rate,channels:2,length:Math.round((s.d||0)*rate)}};
+const headOf=async(file,s)=>{let p=0;const h=await bytes(file,0,10);if(h[0]===73&&h[1]===68&&h[2]===51)p=10+((h[6]&127)<<21|(h[7]&127)<<14|(h[8]&127)<<7|h[9]&127); // an ID3 tag in front
+  const b=new DataView((await bytes(file,p,p+42)).buffer);if(b.byteLength===42&&b.getUint32(0)===0x664c6143){const x=b.getUint32(18),length=(b.getUint8(21)&15)*2**32+b.getUint32(22);if(length)return{rate:x>>>12,channels:(x>>>9&7)+1,length}} // ffmpeg doesn't know the length while it sends a song
+  const rate=Math.round((+/([\d.]+)$/.exec(s.q||s.al?.q||'')?.[1]||44.1)*1000);return{rate,channels:2,length:Math.round((s.d||0)*rate)}};
 
 /* pictures are packed before they are kept, which makes them about half as big */
 const packed=async(bytes,how)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(how)).arrayBuffer()),measured=k=>!!k&&'tp'in k;

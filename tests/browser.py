@@ -1,6 +1,7 @@
 """Open pages in headless Chrome or Edge (set PLAYER_BROWSER=edge). One browser per test run, clean storage per test."""
 import atexit
 import base64
+import contextlib
 import json
 import os
 import shutil
@@ -32,6 +33,11 @@ FLAGS = ["--headless=new", "--disable-gpu", "--mute-audio", "--no-first-run", "-
          "--disable-backgrounding-occluded-windows",
          *([] if sys.platform == "win32" else ["--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"])]
 START = 90  # seconds; a busy computer needs long
+# Chrome for Linux crashes when a page of a separate context finds a remembered folder. So there the tests use the browser's
+# own profile, emptied after each test, and it may read folders "on every visit", which Windows gives a separate context by itself
+OWN_PROFILE = sys.platform != "win32"
+ALLOWED = {"profile": {"content_settings": {"exceptions": {"file_system_access_extended_permission": {
+    where: {"setting": 1, "last_modified": "13400000000000000"} for where in ("file:///*,*", "file:///,*")}}}}}
 
 
 def draws():
@@ -43,6 +49,11 @@ def draws():
 class Browser:
     def __init__(self, name):
         self.profile = tempfile.mkdtemp(prefix="player-test-")
+        if OWN_PROFILE:
+            Path(self.profile, "Default").mkdir()
+            Path(self.profile, "Default/Preferences").write_text(json.dumps(ALLOWED))
+        self.blank = Path(self.profile, "blank.html")
+        self.blank.write_text("<!doctype html><title>blank</title>")
         self.process = subprocess.Popen([program(name), *FLAGS, f"--user-data-dir={self.profile}", "about:blank"],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                         start_new_session=sys.platform != "win32")
@@ -54,7 +65,8 @@ class Browser:
             time.sleep(.05)
         port, path = port_file.read_text().split("\n")[:2]
         self.ws = websocket.create_connection(f"ws://127.0.0.1:{port}{path}", timeout=90)
-        self.count, self.pages = 0, {}
+        self.count, self.pages, self.cleaner = 0, {}, None
+        self.first = next(t["targetId"] for t in self.send("Target.getTargets")["targetInfos"] if t["type"] == "page")
 
     @staticmethod
     def _ready(port_file):
@@ -78,6 +90,28 @@ class Browser:
                 if "error" in reply:
                     raise RuntimeError(f"{method}: {reply['error']['message']}")
                 return reply["result"]
+
+    def open_context(self):
+        """Storage of its own for one test. None is the browser's own profile."""
+        return None if OWN_PROFILE else self.send("Target.createBrowserContext")["browserContextId"]
+
+    def close_context(self, context, pages):
+        if context:
+            return self.send("Target.disposeBrowserContext", browserContextId=context)
+        if not self.cleaner:
+            self.cleaner = self.send("Target.createTarget", url=self.blank.as_uri())["targetId"]
+            self.cleaning = self.send("Target.attachToTarget", targetId=self.cleaner, flatten=True)["sessionId"]
+        end = time.time() + 10
+        while others := [t["targetId"] for t in self.send("Target.getTargets")["targetInfos"]  # with the mini player, if a test left it
+                         if t["type"] == "page" and t["targetId"] not in (self.cleaner, self.first)]:
+            if time.time() > end:
+                raise RuntimeError("A page did not close")
+            for target in others:
+                with contextlib.suppress(RuntimeError):  # it is closing already
+                    self.send("Target.closeTarget", targetId=target)
+            time.sleep(.01)
+        for origin in {"file://"}.union(*(page.origins for page in pages)):
+            self.send("Storage.clearDataForOrigin", self.cleaning, origin=origin, storageTypes="all")
 
     def close(self):
         try:
@@ -112,16 +146,14 @@ class Browser:
 
 class Page:
     def __init__(self, browser, context, html, width, height, home=False):
-        self.browser, self.context, self.html, self.errors = browser, context, html, []
-        target = browser.send("Target.createTarget", url="about:blank", browserContextId=context)["targetId"]
-        self.session = browser.send("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+        self.browser, self.context, self.html, self.errors, self.origins = browser, context, html, [], set()
+        self.target = browser.send("Target.createTarget", url="about:blank", **({"browserContextId": context} if context else {}))["targetId"]
+        self.session = browser.send("Target.attachToTarget", targetId=self.target, flatten=True)["sessionId"]
         browser.pages[self.session] = self
         self.send("Runtime.enable")
         self.send("Page.enable")
         self.size(width, height)
-        if not home:  # as for someone who chose to go on where they were. A new browser then starts on Library
-            self.send("Page.addScriptToEvaluateOnNewDocument", source="""if(location.protocol==='file:'&&!localStorage.getItem('hdplayer:settings'))
-                localStorage.setItem('hdplayer:settings','{"start":"last"}')""")
+        self.home = home
         self.goto(html)
 
     def send(self, method, **params):
@@ -133,11 +165,37 @@ class Page:
             self.js("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
     def goto(self, html):
+        """Open a file, or an address. Now and then the browser gives a new page of a file empty storage, and forgets what that page
+        writes. It does so more often the sooner a page asks (16 of 100 times from a script before the page), so nothing here asks
+        early, and a page that did not get its storage is opened again."""
+        url = str(html) if str(html).startswith("http") else Path(html).as_uri()
+        if url.startswith("file:"):
+            if not self.js("location.href").startswith("file:"):
+                self._go(self.browser.blank.as_uri())
+            if not self.home:  # as for someone who chose to go on where they were. A new browser then starts on Library
+                self.js("""localStorage.getItem('hdplayer:settings') || localStorage.setItem('hdplayer:settings', '{"start":"last"}')""")
+        else:
+            self.origins.add("/".join(url.split("/")[:3]))
+        for _ in range(6):
+            self.browser.count += 1
+            mark = str(self.browser.count)
+            if url.startswith("file:"):
+                self.js(f"localStorage.setItem('test-mark', '{mark}')")
+            self._go(url)
+            if not url.startswith("file:"):
+                break
+            if self.js("(m => { localStorage.removeItem('test-mark'); return m })(localStorage.getItem('test-mark'))") == mark:
+                break
+            self._go(self.browser.blank.as_uri())
+        else:
+            raise RuntimeError("The page never got its storage")
+        self._ready_size = True
+
+    def _go(self, url):
         # Edge now and then loses what was saved in the last moment before a page goes, also in an empty page (2 of 46 times)
         self.js("window.__old = 1; new Promise(r => setTimeout(r, 100))")
-        self.send("Page.navigate", url=Path(html).as_uri())
+        self.send("Page.navigate", url=url)
         self.wait("!window.__old && document.readyState === 'complete' && !document.querySelector('#boot')")  # the start view fades out first
-        self._ready_size = True
 
     def reload(self):
         self.goto(self.html)
@@ -266,6 +324,10 @@ _browser = None
 
 def browser():
     global _browser
+    if _browser is not None and _browser.process.poll() is not None:  # it crashed. The next test should not suffer
+        atexit.unregister(_browser.close)
+        _browser.stop()
+        _browser = None
     if _browser is None:
         _browser = Browser(os.environ.get("PLAYER_BROWSER", "chrome"))
         atexit.register(_browser.close)
@@ -276,16 +338,17 @@ def browser():
 def open_page():
     """open_page(html) opens a page. Pages of one test share their storage, like tabs of one browser."""
     b = browser()
-    context = b.send("Target.createBrowserContext")["browserContextId"]
+    context = b.open_context()
     pages = []
 
     def start(html, width=1400, height=850, home=False):
-        pages.append(Page(b, context, Path(html), width, height, home))
+        pages.append(Page(b, context, html, width, height, home))
         return pages[-1]
     yield start
     for page in pages:
         b.pages.pop(page.session, None)
-    b.send("Target.disposeBrowserContext", browserContextId=context)
+    if b.process.poll() is None:
+        b.close_context(context, pages)
 
 
 @pytest.fixture(scope="session")

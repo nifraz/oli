@@ -42,7 +42,13 @@ if [[ -z "$MUSIC_DIR" || ! -d "$MUSIC_DIR" ]]; then
     exit 1
 fi
 
-if [[ ! -f "${HERE}/dist/index.html" ]]; then
+need_web_build() {
+    local index="${HERE}/dist/index.html"
+    [[ ! -f "$index" ]] && return 0
+    [[ -n "$(find "${HERE}/page" "${HERE}/presets" "${HERE}/build_web.py" "${HERE}/build_player.py" "${HERE}/eq_presets.py" "${HERE}/oli.ico" -maxdepth 2 -newer "$index" -print -quit 2>/dev/null || true)" ]]
+}
+
+if need_web_build; then
     echo "Building Oli web bundle in ${HERE}/dist..."
     python3 "${HERE}/build_web.py" --out "${HERE}/dist"
 fi

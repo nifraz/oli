@@ -9,4 +9,5 @@ HD.latin=text=>text.normalize('NFC').replace(/[\u0b82-\u0bff]+/g,(w,at,all)=>{co
     else if(!p||sign==='்')x=stop[0];else if(STOPS[dead])x=c==='ச'?'ch':stop[0];else x=stop[1];
     out+=x+(sign==='ே'&&i<u.length-1?'e':sign?SIGNS[sign]:'a')});return out});
 /* names written in Tamil are found in English letters too */
-for(const a of every)for(const s of a.s){const t=[s.t,a.t,...s.a].filter(t=>TAMIL.test(t));if(t.length)s.x_+=index(t.map(HD.latin))}
+const indexTamil=()=>{for(const a of every)for(const s of a.s){const t=[s.t,a.t,...s.a].filter(t=>TAMIL.test(t));if(t.length)s.x_+=index(t.map(HD.latin))}};
+indexTamil();HD.onLibrary(indexTamil);

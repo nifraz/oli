@@ -89,6 +89,7 @@ function choose(){groupCache={};const all=setting('hidden',false);HD.albums=ever
 /* a small cover, from the sheets the build makes. Without them the image itself, and without that the initial */
 /* a sheet with 64 covers comes from the disk once. Until then the boxes are plain, and then their covers fade in */
 const sheets=new Map(),onSheet=(src,box)=>{let who=sheets.get(src);if(who===true)return;if(!who){sheets.set(src,who=[]);const i=new Image(),go=()=>{sheets.set(src,true);for(const b of who){b.classList.remove('waits');fadeIn(b,220)}};i.src=src;i.decode().then(go,go)}box.classList.add('waits');who.push(box)};
+HD.onLibrary(()=>sheets.clear());
 /* the place of a small cover on its sheet */
 const sheetOf=(a,s,box)=>{const n=a.v-1,put=src=>{if(!src)return;s.backgroundImage='url("'+src+'")';s.backgroundSize='800%';s.backgroundPosition=n%8/7*100+'% '+Math.floor(n%64/8)/7*100+'%';if(box)onSheet(src,box)};
   const u=HD.source.sheetUrl(Math.floor(n/64),LIB?.built);if(typeof u==='string'){put(u);return u}if(u?.then)u.then(put,()=>{});return''};
