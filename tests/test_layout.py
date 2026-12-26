@@ -274,7 +274,7 @@ def contrast(page):
 
 
 def test_every_colour_can_be_read(page):
-    accents = page.js("document.querySelectorAll('#accents button').length")
+    accents = page.js("document.querySelectorAll('#accents button:not([hidden])').length")
     assert accents == 8
     page.js("HD.settings('look')")
     for theme in ("light", "dark"):

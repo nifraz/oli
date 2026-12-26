@@ -99,6 +99,8 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 - **A look of your own:** light, dark or black, your own colour or the colour of the cover, its light along the edges or behind the whole
   page, density and corners.
+- **Ten skins:** Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text, Nineties, and one that you mix yourself. Each has a light and a
+  dark form and draws the song's progress in its own way, from the needle of a dial to the reels of a tape. Panels and buttons stay where they are.
 - **Six styles for the player bar,** from a slim line to a waveform across the window. Choose its height, the names on it, the format and
   bitrate of the file, the shape of the progress, and which buttons it has, in your order.
 - **Panels you arrange yourself.** Drag them, stack them, resize them, and keep several arrangements as tabs. Full screen shows the same

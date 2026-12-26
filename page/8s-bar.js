@@ -50,7 +50,7 @@ function barShow(){const o=bar_,g=barAt.gone,b=$('bar'),can=new Set(barButtons()
   /* the line between two groups goes when one of them is empty */
   let seen=false,line=null;for(const k in BARTOOLS)$(k).hidden=true;for(const k of shown){if(!BARTOOLS[k]){if(seen)line=k;continue}if(g.has(k))continue;if(line)$(line).hidden=false;line=null;$(k).hidden=false;seen=true}
   const m=$('barmore');m.hidden=!folded.length;m.folded=folded;const said='More: '+folded.map(k=>BARTOOLS[k][0]).join(', ');if(said!==barSaid)put(m,'dots',barSaid=said)}
-function dressBar(must){const o=bar_,w=innerWidth,fs=setting('fs',13),key=[w,fs,document.documentElement.style.getPropertyValue('--rad')].join();if(!must&&key===barKey)return;barKey=key;const b=$('bar'),grow=Math.max(1,fs/13);
+function dressBar(must){const o=bar_,w=innerWidth,fs=setting('fs',13),root=document.documentElement,key=[w,fs,root.dataset.shape,...['rad','gap','ff','fh'].map(k=>root.style.getPropertyValue('--'+k))].join();if(!must&&key===barKey)return;barKey=key;const b=$('bar'),grow=Math.max(1,fs/13);
   const rows=barPhone()||o.prog!=='edge'&&(w<940&&o.arr!=='wide'||w<=1200&&o.narrow==='rows'&&(o.arr==='row'||o.arr==='two')),arr=rows?'rows':o.arr==='row'&&w<1100&&o.prog!=='edge'?'two':o.arr,thin=o.prog==='edge'&&(arr==='row'||arr==='two'||arr==='centre');
   const high=Math.round(Math.max(o.high,BARLOW[arr]||0)*grow),pad=high<64&&!rows?6:9,room=rows?Math.round(70*grow):high-2*pad-(o.look==='float'?2:0),cover=arr==='wide'?room-Math.round((room-4)*.36)-4:room,wave=arr==='wide'?room-cover-4:arr==='centre'?room-42:rows?44:room;
   const was=[barAt.cover,barAt.fits].join();barAt={cover,arr,thin,gone:new Set(),fits:Math.max(1,Math.floor((cover+3-1.4*fs)/(1.302*fs)))};

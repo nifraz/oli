@@ -145,7 +145,7 @@ def test_wheel_on_every_slider(page):
     page.size(1619, 928)
     for part, slider, notch in [("look", "#rowh", 1), ("look", "#fsz", 1), ("bar", "#barhigh", 4), ("sound", "#fade", 1)]:
         page.js(f"HD.settings('{part}')")
-        page.js(f"(e => {{ e.value = +e.min + {3 * notch}; e.dispatchEvent(new Event('input', {{bubbles: true}})) }})(document.querySelector('{slider}')); new Promise(r => setTimeout(r, 300))")
+        page.js(f"(e => {{ e.value = +e.min + {3 * notch}; e.dispatchEvent(new Event('input', {{bubbles: true}})); e.scrollIntoView({{block: 'center'}}) }})(document.querySelector('{slider}')); new Promise(r => setTimeout(r, 300))")
         start = page.js(f"+document.querySelector('{slider}').value")
         wheel(page, slider, -100)
         assert page.js(f"+document.querySelector('{slider}').value") == start + notch, slider
