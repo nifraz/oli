@@ -125,12 +125,15 @@ $('now').addEventListener('click',e=>{if(!narrow.matches||!cur||e.target.closest
 for(const ev of['song','state'])HD.on(ev,paintMsheet);
 
 /* ---- connect library screen (for hosted static web mode) ---- */
+const CONNECT_HIDE=['tabs','q','ck','panels','sides','bar'];
 function showConnect(canCancel=false){
-  if(!canCancel)for(const i of['tabs','q','panels'])$(i).hidden=true;
+  const empty=!canCancel||!LIB;
+  document.body.classList.toggle('connecting',empty);
+  if(empty)for(const i of CONNECT_HIDE)$(i).hidden=true;
   const ws=$('ws');ws.replaceChildren();
   const box=el('div',null,ws,'connect');
   const hd=el('div',null,box,'chd');el('h1','Open your music in Oli',hd);
-  if(canCancel&&LIB)el('button','Back to library',hd,'btn').onclick=()=>{for(const i of['tabs','q','panels'])$(i).hidden=false;layout(false)};
+  if(canCancel&&LIB)el('button','Back to library',hd,'btn').onclick=()=>{document.body.classList.remove('connecting');for(const i of CONNECT_HIDE)$(i).hidden=false;layout(false);dressBar(true)};
   el('p','Oli runs entirely in your browser. Nothing is uploaded and no account is needed. Your playlists, ratings and plays stay in this browser.',box,'m');
   const status=el('p','',box,'m cstatus');status.id='cstatus';
   const cards=el('div',null,box,'ccards');
@@ -149,7 +152,7 @@ function showConnect(canCancel=false){
   el('p','Stream from serve.py or any CORS-enabled static server. Unlocks mobile playback, zero-prompt sound tools, Opus/AAC and ALAC transcoding, and offline downloads.',c2,'m s');
   const saved=sourceCfg(),form=el('form',null,c2,'cform');
   const urlIn=el('input',null,form);urlIn.type='url';urlIn.placeholder='https://music.example.com or http://192.168.1.10:8080';urlIn.value=saved?.base??'';urlIn.setAttribute('aria-label','Server URL');
-  const tokIn=el('input',null,form);tokIn.type='password';tokIn.placeholder='Access token (optional)';tokIn.value=saved?.token??'';tokIn.setAttribute('aria-label','Access token');
+  const tokIn=el('input',null,form);tokIn.type='password';tokIn.autocomplete='off';tokIn.placeholder='Access token (optional)';tokIn.value=saved?.token??'';tokIn.setAttribute('aria-label','Access token');
   const r2=el('div',null,form,'row');const goBtn=el('button','Connect',r2,'btn go');goBtn.type='submit';
   form.onsubmit=async e=>{e.preventDefault();status.textContent='Connecting…';goBtn.disabled=true;try{await HD.connectServer(urlIn.value,tokIn.value)}catch(err){status.textContent=err.message}finally{goBtn.disabled=false}};
 
@@ -162,15 +165,16 @@ function showConnect(canCancel=false){
 
 HD.mountLibrary=(library,infoObj={})=>{
   indexLibrary(library,infoObj);choose();
-  for(const i of['tabs','q','panels','sides'])$(i).hidden=false;
+  document.body.classList.remove('connecting');
+  for(const i of CONNECT_HIDE)$(i).hidden=false;
   HD.query.source={kind:'library'};HD.query.words='';HD.query.pick={};HD.query.not={};HD.query.sort=UI.sort;
   if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}
-  tabs();layout(false);resume();if(!cur)showNow();if(typeof stepsBegin==='function')stepsBegin();paintSource();paintMnav()};
+  tabs();layout(false);resume();if(!cur)showNow();dressBar(true);if(typeof stepsBegin==='function')stepsBegin();paintSource();paintMnav()};
 
 /* ---- start ---- */
 choose();
 if(LIB){HD.query.sort=UI.sort;if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}tabs();layout(false);resume();if(!cur)showNow();stepsBegin();paintSource();paintMnav()}
-else if(IS_FILE){for(const i of['tabs','q','panels','sides'])$(i).hidden=true;const m=el('div',null,$('ws'),'gone_');el('h1','The song list is missing',m);el('p','Run this in the folder where Oli is, then reload the page:',m);el('pre','python build_player.py',m)}
+else if(IS_FILE){document.body.classList.add('connecting');for(const i of CONNECT_HIDE)$(i).hidden=true;const m=el('div',null,$('ws'),'gone_');el('h1','The song list is missing',m);el('p','Run this in the folder where Oli is, then reload the page:',m);el('pre','python build_player.py',m)}
 else{(async()=>{
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   const qp=new URLSearchParams(location.search),srvParam=qp.get('server'),tokParam=qp.get('token')||'';
