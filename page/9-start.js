@@ -5,8 +5,9 @@ const ME=Math.random();let told=false;const tellTabs=()=>{const on=sounding();if
 addEventListener('storage',e=>{if(e.key!=='hdplayer:playing'||!e.newValue||!sounding())return;HD.toggle();HD.say('Paused, because Oli now plays in another tab.')});
 function paintState(){document.body.classList.toggle('sounding',sounding());tellTabs();put($('pp'),sounding()?'pause':'play',sounding()?'Pause':'Play');mark();tell('state')}
 /* until the file is open, a song that goes on where it was left (at) is shown there */
-let mSeek=null,mT0=null,mT1=null,mDrag=false;
-const paintMsheetTime=(t,d)=>{if(!$('msheet')?.open||!mSeek||mDrag)return;mSeek.value=d?t/d*1000:0;fill(mSeek);if(mT0)mT0.textContent=fmt(Math.floor(t));if(mT1)mT1.textContent=bar_.right==='left'&&cur?'−'+fmt(Math.max(0,Math.floor(d)-Math.floor(t))):fmt(d)};
+let mSeek=null,mWave=null,mT0=null,mT1=null,mDrag=false;
+const paintMwave=again=>{if(mWave)mWave.parentNode.classList.toggle('on',waveInto(mWave,mWave.parentNode,mSeek.value/1000,again))};
+const paintMsheetTime=(t,d)=>{if(!$('msheet')?.open||!mSeek||mDrag)return;mSeek.value=d?t/d*1000:0;fill(mSeek);paintMwave();if(mT0)mT0.textContent=fmt(Math.floor(t));if(mT1)mT1.textContent=bar_.right==='left'&&cur?'−'+fmt(Math.max(0,Math.floor(d)-Math.floor(t))):fmt(d)};
 function paintTime(){const a=A[live],d=a.duration||cur?.d||0,t=!cur?0:a.readyState?a.currentTime:a.at||0;if(dragging)return paintWave();paintRight(t,d);$('t0').textContent=fmt(Math.floor(t));$('seek').value=d?t/d*1000:0;fill($('seek'));paintWave();mini?.time();paintMsheetTime(t,d)}
 $('seek').oninput=()=>{dragging=true;const d=A[live].duration||0,at=$('seek').value/1000*d;$('t0').textContent=fmt(at);paintRight(at,d);fill($('seek'));paintWave()};$('seek').onchange=()=>{dragging=false;const a=A[live];if(cur&&a.duration)a.currentTime=$('seek').value/1000*a.duration};
 for(const t of['pointerup','pointercancel','blur'])$('seek').addEventListener(t,()=>setTimeout(()=>dragging=false));
@@ -57,8 +58,10 @@ put($('person').querySelector('.prior'),'left','Back');put($('bh'),'help','Help 
 /* a window beside which Oli stays in sight, so that every change is seen at once */
 const SECTIONS={look:'Look',panels:'Panels',bar:'Player bar',menus:'Menus',library:'Library',sound:'Sound',data:'Your data'};let section='look';
 const setNav=$('set').querySelector('nav');for(const k in SECTIONS){const b=el('button',SECTIONS[k],setNav);b.dataset.s=k;b.onclick=()=>HD.settings(k)}
-HD.settings=(k=section)=>{section=SECTIONS[k]?k:'look';paintMood();for(const b of setNav.children)b.setAttribute('aria-pressed',b.dataset.s===section);for(const x of $('set').querySelectorAll('section'))x.hidden=x.dataset.s!==section;$('sett').textContent=SECTIONS[section];const was=$('set').hidden;$('set').hidden=false;$('set').querySelector('.pg').scrollTop=0;paintPics();if(was)setNav.querySelector('[aria-pressed=true]').focus({preventScroll:true})};
+/* it is no window, so it would be behind one */
+HD.settings=(k=section)=>{$('msheet').close();section=SECTIONS[k]?k:'look';paintMood();for(const b of setNav.children)b.setAttribute('aria-pressed',b.dataset.s===section);for(const x of $('set').querySelectorAll('section'))x.hidden=x.dataset.s!==section;$('sett').textContent=SECTIONS[section];const was=$('set').hidden;$('set').hidden=false;$('set').querySelector('.pg').scrollTop=0;paintPics();if(was)setNav.querySelector('[aria-pressed=true]').focus({preventScroll:true})};
 put($('bs'),'gear','Settings').onclick=()=>$('set').hidden?HD.settings():$('set').hidden=true;put($('set').querySelector('.shut'),'x','Close (Esc)').onclick=()=>$('set').hidden=true;
+{let watch;new MutationObserver(()=>{watch?.destroy();watch=$('set').hidden?null:backShuts(()=>$('set').hidden=true)}).observe($('set'),{attributes:true,attributeFilter:['hidden']})}
 addEventListener('pointerdown',e=>{if(!$('set').hidden&&!e.target.closest('#set,#bs,#dlg,#msg,#menu,#submenu,#came'))$('set').hidden=true},true);
 tickList('menuticks',Object.entries(MENUPARTS),k=>!menuOff().includes(k),(k,yes)=>{const off=menuOff().filter(x=>x!==k);if(!yes)off.push(k);setSetting('menuoff',off.length?off:undefined)});
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>look());
@@ -112,14 +115,17 @@ HD.on('layout',paintMnav);
 
 /* mobile expandable Now Playing sheet */
 const msheet=$('msheet'),mpage=msheet.querySelector('.mpage');
-function paintMsheet(){if(!msheet.open)return;mpage.replaceChildren();mSeek=mT0=mT1=null;mDrag=false;if(!cur){el('p','Nothing is playing.',mpage,'m');return}
+/* the menu of the song, with what the bar offers on a big screen */
+const mmore=put(el('button',null,null,'ic songmore'),'dots','More for this song');msheet.querySelector('.shut').before(mmore);mmore.onclick=()=>{if(mmore.shut){mmore.shut=false;return}const r=mmore.getBoundingClientRect();songMenu(r.left,r.bottom+3,[cur],mmore,()=>{A[live].currentTime=0;if(!sounding())HD.toggle()},[{t:'Show it in the list',i:'spot',f:HD.spot}],'Start over')};
+function paintMsheet(){if(!msheet.open)return;mpage.replaceChildren();mSeek=mWave=mT0=mT1=null;mmore.hidden=!cur?.al;mDrag=false;if(!cur){el('p','Nothing is playing.',mpage,'m');return}
   const top=el('div',null,mpage,'mtop');HD.cover(cur.al,0,top);
-  const meta=el('div',null,mpage,'mmeta');el('h3',cur.t,meta);el('div',list(cur.a)||cur.al?.t||'',meta,'m');
-  if(cur.al)el('div',[cur.al.t,cur.al.y].filter(Boolean).join(' · '),meta,'m s');
+  const meta=el('div',null,mpage,'mmeta');el('h3',cur.t,meta);if(cur.a.length)people(cur.a,'a',meta);
+  if(cur.al){const d=el('div',null,meta);el('button',cur.al.t,d,'nm').onclick=()=>HD.only('al',cur.al.p);if(cur.al.y)el('span',' · '+cur.al.y.slice(0,4),d,'m')}
+  if(cur.al&&cur.c?.length){const d=el('div',null,meta);el('span','Music: ',d,'m');people(cur.c,'c',d,'in_')}
   const rateRow=el('div',null,mpage,'row mrate');stars(cur,rateRow);heart(cur,rateRow);
   const prog=el('div',null,mpage,'mprog');
-  mSeek=el('input',null,prog);mSeek.type='range';mSeek.min=0;mSeek.max=1000;mSeek.value=0;mSeek.setAttribute('aria-label','Position');
-  mSeek.oninput=()=>{mDrag=true;const d=A[live].duration||cur?.d||0,at=mSeek.value/1000*d;fill(mSeek);if(mT0)mT0.textContent=fmt(Math.floor(at));if(mT1)mT1.textContent=bar_.right==='left'?'−'+fmt(Math.max(0,Math.floor(d)-Math.floor(at))):fmt(d)};
+  const wave=el('div',null,prog,'prog');mWave=el('canvas',null,wave);mWave.setAttribute('aria-hidden','true');mSeek=el('input',null,wave);mSeek.type='range';mSeek.min=0;mSeek.max=1000;mSeek.value=0;mSeek.setAttribute('aria-label','Position');
+  mSeek.oninput=()=>{mDrag=true;const d=A[live].duration||cur?.d||0,at=mSeek.value/1000*d;fill(mSeek);paintMwave();if(mT0)mT0.textContent=fmt(Math.floor(at));if(mT1)mT1.textContent=bar_.right==='left'?'−'+fmt(Math.max(0,Math.floor(d)-Math.floor(at))):fmt(d)};
   mSeek.onchange=()=>{mDrag=false;const a=A[live];if(cur&&a.duration)a.currentTime=mSeek.value/1000*a.duration};
   for(const ev of['pointerup','pointercancel','blur'])mSeek.addEventListener(ev,()=>setTimeout(()=>mDrag=false));
   const times=el('div',null,prog,'mtimes m s num');mT0=el('span','0:00',times);mT1=el('span','0:00',times);
@@ -132,12 +138,14 @@ function paintMsheet(){if(!msheet.open)return;mpage.replaceChildren();mSeek=mT0=
   const rp=put(el('button',null,ctl,'ic'),'rep',$('rep').tip||'Repeat');rp.setAttribute('aria-pressed',!!repeat);if(repeat==='one')el('sup','1',rp);rp.onclick=()=>$('rep').click();
   const acts=el('div',null,mpage,'row macts');
   const allDl=cur.al&&cur.al.s.every(s=>s.gone||HD.offline?.has(s.i));
-  for(const[label,fn]of[['Lyrics',()=>{msheet.close();need('lyrics')}],['Equaliser',()=>{msheet.close();need('eq')}],['Spectrum',()=>{msheet.close();need('spectrum')}],['Details',()=>{msheet.close();HD.about(cur);need('details')}],...(!IS_FILE&&HD.source.kind!=='offline'&&cur.al?[[allDl?'Downloaded':'Download album',()=>HD.offline.download(cur.al.s,cur.al.t)]]:[])])el('button',label,acts,'btn').onclick=fn}
-$('now').addEventListener('click',e=>{if(!narrow.matches||!cur||e.target.closest('button,.opens'))return;msheet.showModal();paintMsheet()});
+  for(const[label,fn]of[['Lyrics',()=>{msheet.close();need('lyrics')}],['Equaliser',()=>{msheet.close();need('eq')}],['Spectrum',()=>{msheet.close();need('spectrum')}],['Details',()=>{msheet.close();HD.about(cur);need('details')}],[sleepAt?sleepText():'Sleep timer',e=>menuUnder(e.currentTarget,sleepItems().map(i=>i&&{...i,f:()=>{i.f();paintMsheet()}}))],...(!IS_FILE&&HD.source.kind!=='offline'&&cur.al?[[allDl?'Downloaded':'Download album',()=>HD.offline.download(cur.al.s,cur.al.t)]]:[])])el('button',label,acts,'btn').onclick=fn}
+const openMsheet=()=>{msheet.showModal();paintMsheet();paintMwave(true)};
+$('now').addEventListener('click',e=>{if(narrow.matches&&cur&&!e.target.closest('button,.opens'))openMsheet()});
+$('now').addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target!==$('now')||!cur)return;e.preventDefault();e.stopPropagation();openMsheet()});
 for(const ev of['song','state'])HD.on(ev,paintMsheet);
 
 /* ---- connect library screen (for hosted static web mode) ---- */
-const CONNECT_HIDE=['tabs','q','ck','panels','sides','bar'];
+const CONNECT_HIDE=['tabs','q','ck','panels','sides','topmore','bar'];
 function showConnect(canCancel=false){
   const empty=!canCancel||!LIB;
   document.body.classList.toggle('connecting',empty);

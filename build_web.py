@@ -30,7 +30,7 @@ MANIFEST = {
     "scope": "./",
     "display": "standalone",
     "background_color": "#090e12",
-    "theme_color": "#0a6170",
+    "theme_color": "#090e12",  # Android also paints the bar at the bottom of the screen with it
     # a second start, or a choice from the menu below, comes to the window that is open. page/9-start.js does what "do" says
     "launch_handler": {"client_mode": ["focus-existing", "auto"]},
     "icons": [

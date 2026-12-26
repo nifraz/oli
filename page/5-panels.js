@@ -1,9 +1,12 @@
+/* the Back of a phone first closes what lies over the page. Windows do that by themselves; for the rest Chrome asks a CloseWatcher. Without one, 8v-ways.js sees to it */
+const backShuts=shut=>{if(!phone.matches||!window.CloseWatcher)return null;const w=new CloseWatcher();w.onclose=shut;return w};
 /* ---- menus ---- items are {t: text, f: what it does, on: ticked, i: icon, key: the key that does the same, sub: more items, or a function that gives them, pic: makes a small picture}, or null for a line.
    {head: text} is a title, {strip: [[icon, word, whole name, what it does]]} a row of big buttons, and {stars: songs} a row with their rating and the heart */
-HD.menu=(x,y,items,from)=>{closeMenu();const m=fillMenu('menu',items);m.from=from;from?.setAttribute('aria-expanded',true);
+HD.menu=(x,y,items,from)=>{closeMenu();const m=fillMenu('menu',items);m.from=from;m.watch=backShuts(closeMenu);from?.setAttribute('aria-expanded',true);
   m.style.left=Math.max(4,Math.min(x,innerWidth-m.offsetWidth-6))+'px';m.style.top=Math.max(4,Math.min(y,innerHeight-m.offsetHeight-6))+'px';m.querySelector('button')?.focus({preventScroll:true})};
 let subSoon;
-function fillMenu(id,items){const m=el('div',null,document.body,'pop');m.id=id;m.setAttribute('role','menu');const done=f=>()=>{closeMenu();f()};
+/* in the window of the song that plays (msheet) a menu is part of it, or it would be behind it */
+function fillMenu(id,items){const m=el('div',null,$('msheet').open?$('msheet'):document.body,'pop');m.id=id;m.setAttribute('role','menu');const done=f=>()=>{closeMenu();f()};
   const button=(par,label)=>{const b=el('button',null,par);b.setAttribute('role','menuitem');b.tabIndex=-1;if(label)b.setAttribute('aria-label',label);b.onpointerenter=e=>{if(e.pointerType==='touch')return;b.focus({preventScroll:true});clearTimeout(subSoon);const open=$('submenu');
       if(id==='menu'){if(b.sub){if(open?.from!==b)subSoon=setTimeout(()=>openSub(b),open?200:120)}else if(open)subSoon=setTimeout(closeSub,250)}};return b};
   for(const i of items){if(!i){if(m.lastChild&&m.lastChild.tagName!=='HR')el('hr',null,m);continue}
@@ -22,7 +25,7 @@ function starRow(m,ss,button){const r=el('div',null,m,'starsr'),same=()=>ss.ever
 function openSub(b,focus){closeSub();const m=fillMenu('submenu',typeof b.sub==='function'?b.sub():b.sub),r=b.getBoundingClientRect(),w=m.offsetWidth;m.from=b;b.setAttribute('aria-expanded',true);
   m.style.left=(r.right+w+8<=innerWidth?r.right+3:r.left-w-3>=4?r.left-w-3:Math.max(4,innerWidth-w-6))+'px';m.style.top=Math.max(4,Math.min(r.top-5,innerHeight-m.offsetHeight-6))+'px';m.addEventListener('pointerenter',()=>clearTimeout(subSoon));if(focus)m.querySelector('button')?.focus({preventScroll:true})}
 function closeSub(focus){clearTimeout(subSoon);const m=$('submenu');if(!m)return;m.remove();m.from.setAttribute('aria-expanded',false);if(focus===true)m.from.focus({preventScroll:true})}
-function closeMenu(){const m=$('menu');closeSub();if(!m)return;m.remove();m.from?.setAttribute('aria-expanded',false);m.from?.focus?.({preventScroll:true})}
+function closeMenu(){const m=$('menu');closeSub();if(!m)return;m.remove();m.watch?.destroy();m.from?.setAttribute('aria-expanded',false);m.from?.focus?.({preventScroll:true})}
 /* under a button. A second click on the button closes it */
 const menuUnder=(b,items)=>{if(b.shut){b.shut=false;return}const r=b.getBoundingClientRect(),h=innerHeight-r.bottom;HD.menu(r.left,r.bottom+3,items,b);const m=$('menu');if(m.offsetHeight+8>h&&r.top>h)m.style.top=Math.max(4,r.top-m.offsetHeight-3)+'px'};
 addEventListener('pointerdown',e=>{const m=$('menu');if(m&&!m.contains(e.target)&&!$('submenu')?.contains(e.target)){const b=m.from;closeMenu();if(b?.contains(e.target)){b.shut=true;setTimeout(()=>b.shut=false,500)}}},true);
@@ -71,7 +74,8 @@ readUI();
 let uiTimer;const flushUI=()=>{if(!uiTimer)return;clearTimeout(uiTimer);uiTimer=null;HD.store.put(UIKEY,UI)},saveUI=()=>{clearTimeout(uiTimer);uiTimer=setTimeout(flushUI,150)};addEventListener('pagehide',flushUI);
 
 /* ---- panels ---- build(body, tools, heading) gives {paint()}. It runs when the panel is first shown */
-const P={},narrow=matchMedia('(max-width:819.98px)');let single=null;
+/* a phone is a small screen under a finger, upright or sideways (the same words are in style.css). It is narrow too, however wide it is sideways: one panel at a time */
+const P={},phone=matchMedia('(pointer:coarse) and (max-width:680px),(pointer:coarse) and (max-height:500px)'),narrow=matchMedia('(max-width:819.98px),(pointer:coarse) and (max-height:500px)');let single=null;
 HD.panel=(key,title,build)=>{P[key]={key,title,build}};
 function made(k){const p=P[k];if(p.root)return p;const r=p.root=el('section',null,null,'pane'),h=p.head=el('header',null,r);r.dataset.k=k;r.setAttribute('aria-label',p.title);const name=p.name=el('h2',p.title,h),tools=p.tools=el('div',null,h,'tools');
   p.big=el('button',null,h,'ic grow');p.big.onclick=()=>HD.ui.big(k);const b=p.more=put(el('button',null,h,'ic more'),'dots',p.title+' panel: look, move or hide');b.onclick=()=>menuUnder(b,panelMenu(k));p.open=el('button',null,h,'ic open_');p.open.onclick=()=>HD.ui.fold(k,false);paneHandle(h,k);
@@ -104,7 +108,7 @@ HD.ui={
   shift(k,dx,dy){const c=lay().cols,at=spot(k);if(!at)return;const[i,j]=at,here=c[i].p;
     if(dy){if(!here[j+dy])return;[here[j],here[j+dy]]=[here[j+dy],here[j]]}
     else{const to=c[i+dx];if(here.length===1){if(!to)return;[c[i],c[i+dx]]=[to,c[i]]}else{here.splice(j,1);if(to)to.p.push({k,h:mean(to.p,'h')});else c.splice(dx<0?0:c.length,0,{w:mean(c,'w')*.8,p:[{k,h:1}]})}}layout()},
-  show(k){if(!P[k]||HD.ui.shown(k))return;single=k;if(!inLayout(k)){if(spot(k))pull(k);const c=lay().cols,l=c[c.length-1];l.p.push({k,h:mean(l.p,'h')})}reveal(k);layout()},
+  show(k){if(!P[k]||HD.ui.shown(k))return;single=k;if(!inLayout(k)){if(spot(k))pull(k);const c=lay().cols,l=c[c.length-1];l.p.push({k,h:mean(l.p,'h')})}reveal(k);layout();if(narrow.matches)step()},
   hide(k){if(!inLayout(k))return;if(keys(lay()).length===1)return HD.say('The last panel has to stay.');pull(k);if(single===k)single=null;if(large===k)large=null;layout()},
   /* only its heading stays. A column in which all are folded becomes a narrow strip */
   fold(k,yes){const x=columnOf(k);if(!x||narrow.matches)return;if(yes&&!inSight().some(y=>y.in.some(p=>!p.f&&p.k!==k&&!(y.c===x.c&&inTabs(x)))))return HD.say('One panel has to stay open.');for(const p of inTabs(x)?x.ps:x.ps.filter(p=>p.k===k))if(yes)p.f=true;else delete p.f;if(yes&&large===k)large=null;layout()},
@@ -114,7 +118,7 @@ HD.ui={
   /* all columns at a side, in every tab */
   sides(yes){for(const c of sideCols())if(yes)c.t=true;else{delete c.t;delete c.f}layout()},
   ready(name){const r=READY().find(r=>r[0]===name);if(!r)return;UI.layouts.push({name:free(name,UI.layouts),cols:r[1]});HD.ui.use(UI.layouts.length-1)},
-  toggle(k){if(!HD.ui.shown(k))HD.ui.show(k);else if(narrow.matches){single=null;layout(false)}else HD.ui.hide(k)},
+  toggle(k){if(!HD.ui.shown(k))HD.ui.show(k);else if(narrow.matches){single=null;layout(false);step()}else HD.ui.hide(k)},
   use(i){if(!UI.layouts[i])return;UI.cur=i;single=large=null;tabs();layout();flushUI();step()},
   add(name){UI.layouts.push({name,cols:structuredClone(lay().cols)});HD.ui.use(UI.layouts.length-1)},
   rename(i,name){UI.layouts[i].name=name;tabs();saveUI()},
@@ -125,8 +129,8 @@ HD.ui={
   reset(i){flushUI();const old=structuredClone(UI),s=standard();if(i==null){HD.store.put(UIKEY,null);readUI(true)}else{const l=s.find(l=>l.name===UI.layouts[i].name);if(!l)return;UI.layouts[i]=l}rebuild();saveUI();HD.say(i==null?'Layouts and columns are back as they were at first.':'The layout is back as it was at first.',()=>{UI=old;rebuild();saveUI()})}};
 function rebuild(){for(const k in P){P[k].root?.remove();delete P[k].root}large=null;if(HD.query.source.kind==='library')HD.query.sort=UI.sort;seen=null;tabs();layout(false)}
 /* the first layout with this panel, if it isn't on screen */
-function need(k){if(HD.ui.shown(k))return;if(inLayout(k))return HD.ui.show(k);const i=UI.layouts.findIndex(l=>visible(l)&&keys(l).includes(k));if(i>=0&&UI.layouts[i]!==lay()){HD.ui.use(i);HD.ui.show(k)}else HD.ui.show(k)}
-function panelMenu(k){const hide={t:'Hide',i:'x',f:()=>HD.ui.hide(k)},look=paneSheet.has(k)?[{t:'Look of this panel…',i:'gear',f:()=>paneSheet(k)}]:[];if(narrow.matches)return[...look,hide];const c=lay().cols,[i]=spot(k),x=columnOf(k),shut=folded.has(k),go=(dx,dy)=>()=>{HD.ui.shift(k,dx,dy);P[k].root?.querySelector('.more').focus()};
+function need(k){$('msheet').close();if(HD.ui.shown(k))return;if(inLayout(k))return HD.ui.show(k);const i=UI.layouts.findIndex(l=>visible(l)&&keys(l).includes(k));if(i>=0&&UI.layouts[i]!==lay()){HD.ui.use(i);HD.ui.show(k)}else HD.ui.show(k)}
+function panelMenu(k){const hide={t:'Hide',i:'x',f:()=>HD.ui.hide(k)},look=paneSheet.has(k)?[{t:'Look of this panel…',i:'gear',f:()=>paneSheet(k)}]:[];if(phone.matches)return[...P[k].onPhone?.()||[],...look];if(narrow.matches)return[...look,hide];const c=lay().cols,[i]=spot(k),x=columnOf(k),shut=folded.has(k),go=(dx,dy)=>()=>{HD.ui.shift(k,dx,dy);P[k].root?.querySelector('.more').focus()};
   const join=c[i].p.length>1?[]:[c[i-1],c[i+1]].flatMap(to=>{const last=to?.p.findLast(p=>P[p.k]);return last?[{t:'Put below '+P[last.k].title,i:'panels',f:()=>HD.ui.place(k,last.k,'down')}]:[]});
   return[...look,...large===k?[]:[{t:shut?'Unfold':'Fold',i:shut?'down':'up',f:()=>HD.ui.fold(k,!shut)}],...large===k||keys(lay()).length>1?[{t:large===k?'Back to its size':'Enlarge for now',i:large===k?'shrink':'grow',f:()=>HD.ui.big(k)}]:[],...x.ps.length>1?[{t:inTabs(x)?'Under each other again':'Tabs in one place',i:'queues',f:()=>HD.ui.tabbed(k,!inTabs(x))}]:[],null,
     {t:'Move left',i:'left',f:go(-1,0)},{t:'Move right',i:'right',f:go(1,0)},{t:'Move up',i:'up',f:go(0,-1)},{t:'Move down',i:'down',f:go(0,1)},...join,null,hide]}
@@ -153,7 +157,7 @@ const between=(par,all,dir,f)=>all.forEach((x,i)=>{if(i){const p=all.slice(0,i).
 /* the heading of a panel for where it is now. x is its column when that has tabs */
 function shaped(k,{fold=false,rail=false,x=null,alone=false}={}){const p=made(k),r=p.root,h=p.head,small=narrow.matches;r.classList.toggle('fold',fold);r.style.flexGrow='';(fold?folded:drawn).add(k);
   r.classList.toggle('bare',k==='filter'&&merges()&&!fold&&!x&&large!==k);
-  h.querySelector('.ptabs')?.remove();p.name.hidden=!!x;p.tools.hidden=p.more.hidden=fold;p.open.hidden=!fold;p.big.hidden=fold||small||alone&&large!==k;
+  h.querySelector('.ptabs')?.remove();p.name.hidden=!!x;p.tools.hidden=fold;p.more.hidden=fold||phone.matches&&!panelMenu(k).length;p.open.hidden=!fold;p.big.hidden=fold||small||alone&&large!==k;
   if(fold)put(p.open,rail||'down','Unfold '+p.title);put(p.big,large===k?'shrink':'grow',large===k?'Back to its size (Esc)':'Enlarge '+p.title+' for now').setAttribute('aria-pressed',large===k);
   h.hint=small||large===k?'':fold?'Click to unfold':pane_.lock?'The panels are locked. “Panels” unlocks them':'Drag to move this panel, double-click to fold it';
   if(x){const t=el('div',null,null,'ptabs');h.prepend(t);for(const q of x.ps){const b=el('button',P[q.k].title,t);b.dataset.to=q.k;b.setAttribute('aria-pressed',q.k===k);b.onclick=()=>{reveal(q.k);layout();P[q.k].head.querySelector('.ptabs [data-to='+q.k+']')?.focus({preventScroll:true})}}}return r}
@@ -166,7 +170,7 @@ function layout(save=true){const was=places(),other=tabWas!==lay();tabWas=lay();
       between(d,x.in.map(p=>{const e=shaped(p.k,{fold:!!p.f,rail,x:inTabs(x)?x:null,alone});if(!p.f)wide(e,p.h);return{o:p,e,shut:!!p.f}}),'y','h');return{o:x.c,e:d,shut:!!rail}}),'x','w')}
   const mid=$('sides');mid.disabled=small||sideBySide().length<2;put(mid,'sides',lay().m?'Bring the other columns back':'Only the middle column').setAttribute('aria-pressed',!!lay().m&&!mid.disabled);
   scrolled(e=>{if(e.y_)e.scrollTop=e.y_});if(save)saveUI();HD.refresh();if(!lessMotion.matches)for(const[k,at]of places())if(!was.has(k)||was.get(k)!==at&&(other||k===large))fadeIn(P[k].root);tell('layout')}
-narrow.onchange=()=>{if(LIB)layout(false)};
+narrow.onchange=()=>{if(LIB)layout(false)};phone.onchange=()=>{if(LIB)layout(false);dressBar(true)};
 HD.refresh=(...only)=>{for(const k in P)if(P[k].root&&(drawn.has(k)||folded.has(k))&&(!only.length||only.includes(k)))P[k].paint?.()};
 const askName=async(q,v)=>(await HD.ask(q,v))?.trim();
 function layoutMenu(i){const l=UI.layouts[i];return[{t:'Rename…',f:async()=>{const n=await askName('Name of this layout',l.name);if(n)HD.ui.rename(UI.layouts.indexOf(l),n)}},...(standard().some(s=>s.name===l.name)?[{t:'Reset',f:()=>HD.ui.reset(UI.layouts.indexOf(l))}]:[]),{t:'Delete',f:()=>HD.ui.remove(UI.layouts.indexOf(l))}]}
@@ -175,4 +179,7 @@ function tabs(){const t=$('tabs');if(!UI.layouts[UI.cur]||!visible(UI.layouts[UI
   UI.layouts.forEach((l,i)=>{if(!visible(l))return;const b=el('button',l.name,t,'tab');b.setAttribute('role','tab');b.setAttribute('aria-selected',l===lay());b.hint='Right-click to rename, reset or delete';b.onclick=()=>HD.ui.use(i);b.oncontextmenu=e=>{e.preventDefault();const r=b.getBoundingClientRect();HD.menu(e.clientX||r.left,e.clientY||r.bottom,layoutMenu(i),b)}});
   const add=put(el('button',null,t,'ic'),'plus','New tab');add.onclick=()=>menuUnder(add,newItems())}
 $('panels').append(ic('panels'),'Panels');$('panels').hint='Show or hide panels';put($('be'),'eq','Equaliser (E)');put($('bf'),'spectrum','Spectrum (S)');put($('bl'),'lyrics','Lyrics (L)');put($('bd'),'details','Details (I)');put($('bq'),'queue','Playing (Q)');
-$('sides').onclick=()=>HD.ui.middle();$('panels').onclick=e=>menuUnder(e.currentTarget,[...Object.values(P).map(p=>({t:p.title,on:inLayout(p.key),f:()=>inLayout(p.key)?HD.ui.hide(p.key):HD.ui.show(p.key)})),null,...sideBySide().length>1&&!narrow.matches?[{t:'Only the middle column',on:!!lay().m,key:keyName(HD.KEYS.middle),f:()=>HD.ui.middle()}]:[],{t:'Lock the panels',on:pane_.lock,f:()=>setPanes({lock:!pane_.lock})},{t:'Look of the panels…',on:false,f:()=>HD.settings('panels')},null,{t:'New layout…',f:newLayout},...layoutMenu(UI.cur).map(m=>({...m,t:{'Rename…':'Rename this layout…',Reset:'Reset this layout',Delete:'Delete this layout'}[m.t]}))]);
+/* on a phone: what has no place at the top or at the bottom */
+const ONPHONE={filter:'filter',details:'details',lyrics:'lyrics',eq:'eq',spectrum:'spectrum',meters:'bars',stats:'most'};
+put($('topmore'),'dots','More').onclick=e=>menuUnder(e.currentTarget,[...$('savesearch').hidden?[]:[{t:'Save this search…',i:'mark',f:()=>$('savesearch').click()},null],...Object.keys(ONPHONE).filter(k=>P[k]).map(k=>({t:P[k].title,i:ONPHONE[k],f:()=>need(k)})),null,{t:'Help',i:'help',f:()=>$('bh').click()}]);
+$('sides').onclick=()=>HD.ui.middle();$('panels').onclick=e=>menuUnder(e.currentTarget,[...Object.values(P).map(p=>narrow.matches?{t:p.title,on:HD.ui.shown(p.key),f:()=>need(p.key)}:{t:p.title,on:inLayout(p.key),f:()=>inLayout(p.key)?HD.ui.hide(p.key):HD.ui.show(p.key)}),null,...sideBySide().length>1&&!narrow.matches?[{t:'Only the middle column',on:!!lay().m,key:keyName(HD.KEYS.middle),f:()=>HD.ui.middle()}]:[],{t:'Lock the panels',on:pane_.lock,f:()=>setPanes({lock:!pane_.lock})},{t:'Look of the panels…',on:false,f:()=>HD.settings('panels')},null,{t:'New layout…',f:newLayout},...layoutMenu(UI.cur).map(m=>({...m,t:{'Rename…':'Rename this layout…',Reset:'Reset this layout',Delete:'Delete this layout'}[m.t]}))]);

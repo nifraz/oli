@@ -37,7 +37,7 @@ const showButton=(k,yes)=>setBar({off:yes?bar_.off.filter(x=>x!==k):[...bar_.off
    At the end, what did not have to go comes back. Nothing here depends on the song, so nothing moves with it */
 const GIVES=['bsing','bm','sleep','bf','mini','song320','be','full','aud','vol','stars','song260','bd','bl','ten','shuf','rep','song200','bq'];
 let barAt={cover:70,fits:3,arr:'two',thin:false,gone:new Set()},barKey='',barSaid='';
-const barPhone=()=>innerWidth<820;
+const barPhone=()=>narrow.matches;
 const barTight=()=>{const wide=e=>e.clientWidth,text=$('now').clientWidth-barAt.cover-12;if(barAt.arr==='rows'?text<(innerWidth<560?130:220):barAt.thin?text<230:barAt.arr==='centre'?text<150:wide($('line'))<300)return true;if($('bar').scrollWidth>wide($('bar'))+1)return true;
   const r=['now','btns','volu','pos','marks','end'].map(i=>$(i)).filter(e=>e.offsetWidth).map(e=>{const q=e.getBoundingClientRect(),o={l:q.left,r:q.right,t:q.top,b:q.bottom};
     /* what is in it may stick out on either side */
@@ -50,13 +50,14 @@ function barShow(){const o=bar_,g=barAt.gone,b=$('bar'),can=new Set(barButtons()
   /* the line between two groups goes when one of them is empty */
   let seen=false,line=null;for(const k in BARTOOLS)$(k).hidden=true;for(const k of shown){if(!BARTOOLS[k]){if(seen)line=k;continue}if(g.has(k))continue;if(line)$(line).hidden=false;line=null;$(k).hidden=false;seen=true}
   const m=$('barmore');m.hidden=!folded.length;m.folded=folded;const said='More: '+folded.map(k=>BARTOOLS[k][0]).join(', ');if(said!==barSaid)put(m,'dots',barSaid=said)}
-function dressBar(must){const o=bar_,w=innerWidth,fs=setting('fs',13),root=document.documentElement,key=[w,fs,root.dataset.shape,...['rad','gap','ff','fh'].map(k=>root.style.getPropertyValue('--'+k))].join();if(!must&&key===barKey)return;barKey=key;const b=$('bar'),grow=Math.max(1,fs/13);
-  const rows=barPhone()||o.prog!=='edge'&&(w<940&&o.arr!=='wide'||w<=1200&&o.narrow==='rows'&&(o.arr==='row'||o.arr==='two')),arr=rows?'rows':o.arr==='row'&&w<1100&&o.prog!=='edge'?'two':o.arr,thin=o.prog==='edge'&&(arr==='row'||arr==='two'||arr==='centre');
-  const high=Math.round(Math.max(o.high,BARLOW[arr]||0)*grow),pad=high<64&&!rows?6:9,room=rows?Math.round(70*grow):high-2*pad-(o.look==='float'?2:0),cover=arr==='wide'?room-Math.round((room-4)*.36)-4:room,wave=arr==='wide'?room-cover-4:arr==='centre'?room-42:rows?44:room;
+/* on a phone it is one row: the cover, the title and singers, play and next. All else is in the window of the song that plays, which a tap on it opens */
+function dressBar(must){const o=bar_,small=phone.matches,w=innerWidth,fs=setting('fs',13),root=document.documentElement,key=[w,fs,root.dataset.shape,...['rad','gap','ff','fh'].map(k=>root.style.getPropertyValue('--'+k))].join();if(!must&&key===barKey)return;barKey=key;const b=$('bar'),grow=Math.max(1,fs/13);
+  const rows=barPhone()||o.prog!=='edge'&&(w<940&&o.arr!=='wide'||w<=1200&&o.narrow==='rows'&&(o.arr==='row'||o.arr==='two')),arr=small?'phone':rows?'rows':o.arr==='row'&&w<1100&&o.prog!=='edge'?'two':o.arr,thin=small||o.prog==='edge'&&(arr==='row'||arr==='two'||arr==='centre');
+  const high=Math.round(Math.max(o.high,BARLOW[arr]||0)*grow),pad=small?5:high<64&&!rows?6:9,room=small?46:rows?Math.round(70*grow):high-2*pad-(o.look==='float'?2:0),cover=arr==='wide'?room-Math.round((room-4)*.36)-4:room,wave=arr==='wide'?room-cover-4:arr==='centre'?room-42:rows?44:room;
   const was=[barAt.cover,barAt.fits].join();barAt={cover,wave:Math.max(16,wave),arr,thin,gone:new Set(),fits:Math.max(1,Math.floor((cover+3-1.4*fs)/(1.302*fs)))};
-  b.className=['a-'+arr,'l-'+o.look,'p-'+o.play,thin?'thin':''].join(' ').trim();document.body.classList.toggle('bartop',o.place==='top');for(const[k,v]of[['--cover',cover],['--pad',pad],['--wave',barAt.wave]])b.style.setProperty(k,v+'px');b.style.height=rows?'':high+'px';placeTimes();
+  b.className=['a-'+arr,'l-'+o.look,'p-'+(small?'plain':o.play),thin?'thin':''].join(' ').trim();document.body.classList.toggle('bartop',o.place==='top');for(const[k,v]of[['--cover',cover],['--pad',pad],['--wave',barAt.wave]])b.style.setProperty(k,v+'px');b.style.height=rows?'':high+'px';placeTimes();
   if($('end').lastChild!==$('barmore')||o.tools.some((k,i)=>$('end').children[i]!==$(k)))$('end').append(...o.tools.map(k=>$(k)),$('barmore'));
-  const gone=barAt.gone;barShow();for(const g of GIVES){if(!barTight())break;const wide=+g.slice(4);if(g.startsWith('song')?o.song<=wide||thin||rows||arr==='centre':g in BARTOOLS?$(g).hidden:g==='aud'?b.classList.contains('nofile'):g==='vol'?$('volu').hidden||o.vol!=='slider':g==='stars'?o.marks!=='both':!o[g])continue;gone.add(g);barShow()}
+  const gone=barAt.gone;barShow();if(!small)for(const g of GIVES){if(!barTight())break;const wide=+g.slice(4);if(g.startsWith('song')?o.song<=wide||thin||rows||arr==='centre':g in BARTOOLS?$(g).hidden:g==='aud'?b.classList.contains('nofile'):g==='vol'?$('volu').hidden||o.vol!=='slider':g==='stars'?o.marks!=='both':!o[g])continue;gone.add(g);barShow()}
   for(const g of[...gone].reverse()){gone.delete(g);barShow();if(barTight()){gone.add(g);barShow()}}
   document.documentElement.style.setProperty('--barh',b.offsetHeight+parseFloat(getComputedStyle(b).marginTop)+parseFloat(getComputedStyle(b).marginBottom)+'px');
   if(must||was!==[cover,barAt.fits].join())showNow();paintBarSet();paintWave(true)}
@@ -65,7 +66,8 @@ addEventListener('resize',()=>dressBar());
 /* ---- the song on it ---- */
 const fileFacts=s=>{const h=k=>bar_.audio.includes(k),q=/^\d/.test(s.q||s.al?.q||'')?s.q||s.al.q:'';return[[h('format')&&s.f?.split('.').pop().toUpperCase(),h('depth')&&quality(q)],[h('rate')&&s.r&&count(s.r)+' kbps',h('size')&&s.z&&(s.z/1024).toFixed(1)+' MB']].map(l=>l.filter(Boolean).join(' · ')).filter(Boolean)};
 /* the names of the next song fade in, and its cover when it is of another album */
-let nowWas=null;function showNow(){const n=$('now'),r=$('marks'),was=nowWas;nowWas=cur;if(was!==cur)Promise.resolve().then(()=>{for(const e of n.children)if(!e.matches('.cov')||was?.al!==cur?.al)fadeIn(e,200)});n.replaceChildren();r.replaceChildren();document.title=cur?cur.t+' – Oli':'Oli';const{cover,fits}=barAt;if(!cur){const c=el('div',null,n,'cov');c.style.width=c.style.height=cover+'px';c.append(ic('note'));el('span','Pick a song to start.',n,'m');paintState();paintTime();return}
+let nowWas=null;function showNow(){const n=$('now'),r=$('marks'),was=nowWas;nowWas=cur;if(was!==cur)Promise.resolve().then(()=>{for(const e of n.children)if(!e.matches('.cov')||was?.al!==cur?.al)fadeIn(e,200)});n.replaceChildren();r.replaceChildren();document.title=cur?cur.t+' – Oli':'Oli';const{cover,fits}=barAt,tap=phone.matches&&!!cur;for(const[k,v]of[['role','button'],['tabindex',0],['aria-haspopup','dialog']])tap?n.setAttribute(k,v):n.removeAttribute(k);if(!cur){const c=el('div',null,n,'cov');c.style.width=c.style.height=cover+'px';c.append(ic('note'));el('span','Pick a song to start.',n,'m');paintState();paintTime();return}
+  if(tap){HD.cover(cur.al,cover,n);const d=el('div',null,n);el('b',cur.t,d,'cut');el('div',list(cur.a)||cur.al?.t||'',d,'m s cut');paintState();paintTime();return}
   const s=cur,al=s.al,has=k=>bar_.lines.includes(k),named=(line,all,kind)=>people(all,kind,line,'in_');const pic=HD.cover(al,cover,n);if(al)opens(pic,al);const d=el('div',null,n);el('b',s.t,d,'cut');const parts=[];
   if(has('singers')&&s.a.length)parts.push(l=>named(l,s.a,'a'));if(al&&has('album'))parts.push(l=>{el('button',al.t,l,'nm').onclick=()=>HD.only('al',al.p);if(al.y)l.append(' · '+al.y.slice(0,4))});
   if(al){const by=[['Music: ',s.c,'c',has('composer')],['Words: ',s.l,'l',has('words')]].filter(x=>x[3]&&x[1].length);if(by.length)parts.push(l=>by.forEach(([word,all,kind],i)=>{l.append((i?' · ':'')+word);named(l,all,kind)}))}
@@ -90,6 +92,7 @@ const barSet=$('set').querySelector('[data-s=bar]'),barPaints=[];const paintBarS
   const list=k=>[x=>bar_[k].includes(x),(x,yes)=>setBar({[k]:yes?[...bar_[k],x]:bar_[k].filter(y=>y!==x)})];
   /* the picture of the bar changes while the slider is held, so the slider itself is never made anew */
   const slide=(name,k,lo,hi)=>{const l=line(name),r=el('input',null,l);r.type='range';r.id='bar'+k;r.max=hi;r.setAttribute('aria-label',name);r.oninput=()=>setBar({[k]:+r.value});barPaints.push(()=>{r.min=lo();r.value=bar_[k];fill(r)});return l};
+  const small=el('p','On a phone the player is always one row. Only the background, the place and the progress count there.',barSet,'m');small.id='barphone';barPaints.push(()=>small.hidden=!phone.matches);
   const cards=el('div',null,barSet,'styles');cards.id='barstyles';cards.setAttribute('role','group');cards.setAttribute('aria-label','Style');
   for(const k in BARSTYLES){const b=el('button',null,cards),p=el('span',null,b,'pic');b.dataset.k=k;for(const[x,y,w,h,c]of BARPICS[k]){const i=el('i',null,p,c);i.style.cssText='left:'+x+'%;top:'+y+'px;width:'+(c==='a'&&w===6?'12px':w+'%')+';height:'+h+'px'}el('b',BARSTYLES[k][0],b);el('span',BARSTYLES[k][1],b,'m s');b.onclick=()=>HD.barStyle(k)}
   barPaints.push(()=>{for(const b of cards.children)b.setAttribute('aria-pressed',b.dataset.k===bar_.style)});

@@ -167,6 +167,8 @@ To stream your library to a phone, unlock zero-prompt Web Audio sound tools acro
 
     python3 serve.py "/path/to/music" --host 0.0.0.0 --port 8080 --web-dir dist
 
+On a phone Oli shows one panel at a time: Home, Library, Albums, Queue and Playlists are at the bottom of the screen, or at the left when the phone is held sideways. Tap the song in the player for its waveform, rating, shuffle, repeat and the sleep timer. The menu beside the search box opens Filter, Details, Lyrics and the sound tools.
+
 Optional flags: `--token SECRET` (requires `Authorization: Bearer` or `?token=...`), `--cors-origin https://your-host`, `--cache-mb 2048`, and `--build`. A `Dockerfile` is also included for container deployments.
 
 The server gives out songs, covers and the player's own data, and no other files of your music folder.

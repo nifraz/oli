@@ -1,21 +1,23 @@
 /* ---- ways through Oli ---- back to where you were, the last searches, and a cover in large */
 
 /* ---- back and forward ---- each search, filter, album and tab is a step in the browser's own history, so that Alt+Left, the button of the mouse and that of the browser all work.
-   A step is the tab, the list with its words and filters, and how far the big lists were scrolled ("tops"). While words are typed there is one step for all of them */
+   A step is the tab, the panel where only one is shown, the list with its words and filters, and how far the big lists were scrolled ("tops"). While words are typed there is one step for all of them */
 const TYPING=2500,tops={};let begun_=false,going=false,stepSoon=false,topsSoon;
-const listed=o=>Object.fromEntries(Object.entries(o).map(([k,x])=>[k,[...x]])),here_=()=>{const q=HD.query;return{oli:1,tab:lay().name,src:{kind:q.source.kind,name:q.source.name},words:q.words,pick:listed(q.pick),not:listed(q.not),sort:q.sort}};
+const listed=o=>Object.fromEntries(Object.entries(o).map(([k,x])=>[k,[...x]])),here_=()=>{const q=HD.query;return{oli:1,tab:lay().name,pane:narrow.matches&&single||undefined,src:{kind:q.source.kind,name:q.source.name},words:q.words,pick:listed(q.pick),not:listed(q.not),sort:q.sort}};
 const lineOf=p=>JSON.stringify([p.tab,p.src,p.pick,p.not]),setStep=(p,more)=>{try{history[more?'pushState':'replaceState'](p,'')}catch(e){}};
 function step(){if(!begun_||going||stepSoon)return;stepSoon=true;const left={...tops};
   /* one click can change the list and the tab, and is one step */
-  queueMicrotask(()=>{stepSoon=false;const p=here_(),had=history.state?.oli?history.state:null,now=Date.now();if(!had)return setStep(p);const same=lineOf(p)===lineOf(had);if(p.words!==had.words)p.typed=now;
+  queueMicrotask(()=>{stepSoon=false;const p=here_(),had=history.state?.oli?history.state:null,now=Date.now();if(!had)return setStep(p);const same=lineOf(p)===lineOf(had)&&(!p.pane||!had.pane||p.pane===had.pane);if(p.words!==had.words)p.typed=now;
     if(same&&(p.words===had.words||had.typed&&p.words&&now-had.typed<TYPING))return setStep({...had,...p,tops:left});clearTimeout(topsSoon);setStep({...had,tops:left});setStep(p,true);const al=p.pick.al;if(!same&&al?.length===1)recentAdd('al',al[0])})}
 const topOf=k=>P[k]?.root?.querySelector(k==='home'?'#home':'.vs');
 $('ws').addEventListener('scroll',e=>{const k=e.target.closest?.('.pane')?.dataset.k;if(!['songs','albums','home'].includes(k)||e.target!==topOf(k))return;tops[k]=e.target.scrollTop;clearTimeout(topsSoon);topsSoon=setTimeout(()=>{if(history.state?.oli)setStep({...history.state,tops:{...tops}})},200)},true);
 function goTo(p){const q=HD.query,sets=o=>Object.fromEntries(Object.entries(o||{}).filter(([k,x])=>FILTERS[k]&&x.length).map(([k,x])=>[k,new Set(x)])),{kind,name}=p.src,there=kind==='library'||kind==='smart'&&SMART[name]||HD.store.get(kind==='rule'?'rules':'lists',[]).some(l=>l.name===name);
   for(const d of document.querySelectorAll('dialog[open]'))if(!/^(rule|dlg)$/.test(d.id))d.close();closeMenu();recentShut();
-  const i=UI.layouts.findIndex(l=>l.name===p.tab&&visible(l));if(i>=0&&UI.layouts[i]!==lay())HD.ui.use(i);
+  const i=UI.layouts.findIndex(l=>l.name===p.tab&&visible(l));if(i>=0&&UI.layouts[i]!==lay())HD.ui.use(i);if(p.pane&&narrow.matches)HD.ui.show(p.pane);
   q.source=there?{kind,name}:{kind:'library'};if(q.source.kind==='library')delete q.source.name;q.pick=sets(p.pick);q.not=sets(p.not);typed(p.words);sel.clear();forget();q.sort=q.source.kind==='library'?UI.sort:p.sort;requery();for(const k in p.tops||{}){const e=topOf(k);if(e)e.scrollTop=tops[k]=p.tops[k]}}
-addEventListener('popstate',e=>{if(!e.state?.oli||!begun_)return;clearTimeout(topsSoon);going=true;try{goTo(e.state)}finally{going=false}});
+/* without a CloseWatcher (see backShuts) the browser has gone back already, so the step is made again */
+const shutOver=()=>{const over=[...document.querySelectorAll('dialog[open]')].at(-1);if(!phone.matches||!over&&!$('menu')&&$('set').hidden)return false;if($('menu'))closeMenu();else if(over)over.close();else $('set').hidden=true;return true};
+addEventListener('popstate',e=>{if(!e.state?.oli||!begun_)return;clearTimeout(topsSoon);if(shutOver())return setStep({...here_(),tops:{...tops}},true);going=true;try{goTo(e.state)}finally{going=false}});
 const stepsBegin=()=>{begun_=true;setStep(here_())};
 
 /* ---- the last searches and albums ---- under the search box while it is empty. Only in this browser */

@@ -164,6 +164,19 @@ class Page:
         if getattr(self, "_ready_size", False):
             self.js("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
+    def phone(self, width=360, height=732):
+        """A small screen under a finger. For a page that starts on a phone, reload after it."""
+        self.send("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
+        self.send("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=2, mobile=True)
+        self.js("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+
+    def finger(self, selector, index=0, x=.5, y=.5):
+        """A real tap. The browser gives it to a button nearby if there is none right under it, as on a phone."""
+        a, b = self.at(selector, index, x, y)
+        self.send("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": a, "y": b}])
+        self.send("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+        self.js("new Promise(r => setTimeout(r, 80))")
+
     def goto(self, html):
         """Open a file, or an address."""
         url = str(html) if str(html).startswith("http") else Path(html).as_uri()

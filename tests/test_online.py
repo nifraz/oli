@@ -64,6 +64,7 @@ def test_build_web_bundle(tmp_path):
         assert (out / rel).exists(), f"missing {rel}"
     manifest = json.loads((out / "manifest.webmanifest").read_text("utf-8"))
     assert manifest["display"] == "standalone"
+    assert manifest["theme_color"] == manifest["background_color"] == "#090e12"  # Android paints the bar below an installed app with it
     # the menu of the icon on the taskbar, which reaches the window that is open
     assert manifest["launch_handler"]["client_mode"][0] == "focus-existing"
     assert [(s["name"], s["url"]) for s in manifest["shortcuts"]] == [("Previous", "./?do=prev"), ("Play or pause", "./?do=play"), ("Next", "./?do=next")]
