@@ -4,7 +4,9 @@ import base64
 import json
 import os
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -12,12 +14,23 @@ from pathlib import Path
 import pytest
 import websocket
 
-EXE = {"chrome": r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-       "edge": r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"}
+WINDOWS = {"chrome": r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+           "edge": r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"}
+LINUX = {"chrome": ["google-chrome", "google-chrome-stable"], "edge": ["microsoft-edge", "microsoft-edge-stable"]}
+
+
+def program(name):
+    if sys.platform == "win32":
+        return WINDOWS[name]
+    found = next(filter(None, map(shutil.which, LINUX[name])), None)
+    if not found:
+        raise RuntimeError(f"{name} is not installed")
+    return found
 FLAGS = ["--headless=new", "--disable-gpu", "--mute-audio", "--no-first-run", "--no-default-browser-check",
          "--autoplay-policy=no-user-gesture-required", "--remote-debugging-port=0", "--remote-allow-origins=*",
          "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
-         "--disable-backgrounding-occluded-windows"]
+         "--disable-backgrounding-occluded-windows",
+         *([] if sys.platform == "win32" else ["--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"])]
 START = 90  # seconds; a busy computer needs long
 
 
@@ -30,8 +43,9 @@ def draws():
 class Browser:
     def __init__(self, name):
         self.profile = tempfile.mkdtemp(prefix="player-test-")
-        self.process = subprocess.Popen([EXE[name], *FLAGS, f"--user-data-dir={self.profile}", "about:blank"],
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.process = subprocess.Popen([program(name), *FLAGS, f"--user-data-dir={self.profile}", "about:blank"],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        start_new_session=sys.platform != "win32")
         port_file, end = Path(self.profile, "DevToolsActivePort"), time.time() + START
         while not self._ready(port_file):
             if time.time() > end:
@@ -78,7 +92,17 @@ class Browser:
 
     def stop(self):
         if self.process.poll() is None:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.process.pid)], capture_output=True)
+            if sys.platform == "win32":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.process.pid)], capture_output=True)
+            else:
+                try:
+                    os.killpg(self.process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                try:
+                    self.process.wait(10)
+                except subprocess.TimeoutExpired:
+                    pass
         for _ in range(20):  # the browser's helpers hold its files a little longer
             shutil.rmtree(self.profile, ignore_errors=True)
             if not Path(self.profile).exists():
@@ -105,12 +129,15 @@ class Page:
 
     def size(self, width, height):
         self.send("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=False)
+        if getattr(self, "_ready_size", False):
+            self.js("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
     def goto(self, html):
         # Edge now and then loses what was saved in the last moment before a page goes, also in an empty page (2 of 46 times)
         self.js("window.__old = 1; new Promise(r => setTimeout(r, 100))")
         self.send("Page.navigate", url=Path(html).as_uri())
         self.wait("!window.__old && document.readyState === 'complete' && !document.querySelector('#boot')")  # the start view fades out first
+        self._ready_size = True
 
     def reload(self):
         self.goto(self.html)

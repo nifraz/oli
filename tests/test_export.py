@@ -80,11 +80,11 @@ def test_export_button_downloads(page):
 def test_m3u8(library, page):
     make(page, "Rain", "Meenamma", "</script>\u2028<b>\"x\"")
     text = page.js("HD.m3u8('Rain')")
-    folder = str(library.parent.resolve())
+    folder = library.parent.resolve()
     lines = text.split("\n")
     assert lines[:2] == ["#EXTM3U", "#EXTINF:1,S. P. Balasubrahmanyam, K. S. Chithra - Meenamma"]
-    assert lines[2] == folder + "\\Tamil\\1990s\\Aasai (1995)\\02 - s.flac"
-    assert lines[4] == folder + "\\Tamil\\2010s\\A #1; 100% (x)\\01 - s.flac" and len(lines) == 6 and lines[5] == ""
+    assert lines[2] == str(folder / "Tamil/1990s/Aasai (1995)/02 - s.flac")
+    assert lines[4] == str(folder / "Tamil/2010s/A #1; 100% (x)/01 - s.flac") and len(lines) == 6 and lines[5] == ""
 
 
 @pytest.mark.parametrize("changed,exported,shown", [(None, None, False), (5, None, False), (31, None, True), (1, 31, True), (1, 5, False),

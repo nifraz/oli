@@ -177,6 +177,47 @@ def test_skipping_draws_once(page):
     assert page.js("drawn") == 1
 
 
+def test_sides(page):
+    """HD.sides splits where the two sides differ least in length, and returns 0 when sides don't apply."""
+    assert page.js("HD.sides([238,359,276,356,222,366,99,345,307,293].map(d => ({d})))") == 5
+    assert page.js("HD.sides([100,100,100,100].map(d => ({d})))") == 2
+    assert page.js("HD.sides([100,100,100,100,100].map(d => ({d})))") == 2  # tie goes to earlier split
+    assert page.js("HD.sides([{d: 200}])") == 0
+    assert page.js("HD.sides([{d: 200}, {d: 200}, {d: 200}])") == 0
+    assert page.js("HD.sides([{d: 200}, {d: 0}, {d: 200}, {d: 200}])") == 0
+    assert page.js("HD.sides([{d: 200, k: 1}, {d: 200, k: 1}, {d: 200, k: 2}, {d: 200, k: 2}])") == 0
+
+
+def test_songs_on_two_sides(page):
+    """In Cassette with >= 2 columns, album songs appear as Side A and Side B reading downwards."""
+    page.size(1400, 1400)
+    page.js("HD.skin('cassette')")
+    about(page, n=2)
+    got = page.js("""(() => { const sides = [...document.querySelectorAll('#det .side')];
+        return sides.map(c => ({head: c.querySelector('.sideh').textContent, hint: c.querySelector('.sideh').hint,
+            songs: [...c.querySelectorAll('.sg .cut')].map(e => e.textContent)})) })()""")
+    assert len(got) == 2
+    assert got[0]["head"].startswith("ASide A") and got[1]["head"].startswith("BSide B")
+    assert got[0]["hint"] == got[1]["hint"] == "Split where half the time is over."
+    # order down Side A then down Side B
+    assert got[0]["songs"] + got[1]["songs"] == [f"Gokulam song {n}" for n in range(1, 10)]
+    assert len(got[0]["songs"]) in (4, 5) and len(got[1]["songs"]) in (4, 5)
+    # click shows a song, double-click plays it
+    page.js("document.querySelectorAll('#det .side')[1].querySelector('.sg').click()")
+    first_b = got[1]["songs"][0]
+    assert page.text("#det h3") == [first_b]
+    page.tap("#det .side:nth-child(2) .sg", 1, clicks=2)
+    assert page.js("HD.state.queue[HD.state.pos].t") == got[1]["songs"][1]
+    # when folded, the shown song is among those seen
+    page.size(1400, 1040)
+    about(page, n=8)
+    assert page.text("#det .songs button.all") == ["Show all 9"] and "Gokulam song 9" in titles(page)
+    # in another skin, no sides
+    page.size(1400, 1400)
+    page.js("HD.skin('oli')")
+    assert page.js("document.querySelectorAll('#det .side').length") == 0 and page.errors == []
+
+
 def test_note_button_takes_no_line(page):
     about(page)
     assert look(page, "Math.abs(box('#det .note_').y - box('#det .hrt').y) <= 1 && box('#det .note_').l >= box('#det .hrt').r")

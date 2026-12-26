@@ -33,8 +33,8 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 <p align="center"><img src="screens/mini.webp" width="620" alt="The mini player in its three shapes: a slim bar, a card, and a big cover with the next songs"></p>
 
-- **A mini player** that stays on top of other windows. Make it small and it is a slim bar, make it larger and it is a card, or a big
-  cover with the next three songs. It takes the colour of the cover, and a click on the cover brings you back to Oli.
+- **A mini player** that stays on top of other windows. Make it small and it is a slim bar, make it larger and it is a card, a big
+  cover with the next three songs, or the skin's own object (such as a cassette). It takes the colour of the cover, and a click on the cover brings you back to Oli.
 - **Playlists, a queue you can reorder, saved searches,** and export to `.m3u8`.
 - **Playlists that fill themselves** from rules, such as one composer, the 1980s, not played for 90 days, 50 songs.
 - **Drag songs or an album** to a place in the queue or to a playlist.
@@ -101,7 +101,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 ![Nine of the skins: Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text and Nineties](screens/skins.webp)
 
 - **Ten skins:** Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text, Nineties, and one that you mix yourself. Each has a light and a
-  dark form and draws the song's progress in its own way, from the needle of a dial to the reels of a tape. Panels and buttons stay where they are.
+  dark form and draws the song's progress in its own way, from the needle of a dial to the reels of a tape. Cassette also puts album covers in plastic cases (or on a shelf of spines), splits albums into Side A and Side B, marks the playing song with a pen stroke, and turns the mini player into a cassette. Panels and buttons stay where they are.
 - **A look of your own:** light, dark or black, your own colour or the colour of the cover, its light along the edges or behind the whole
   page, density and corners.
 
@@ -228,7 +228,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | `page/7a-analysis.js` | the measuring: transforms, loudness by the standard, true peak, tempo. `tests/reference/` holds reference numbers for it |
 | `tests/` | `python tests/run.py` runs everything in Chrome, and the sound, graphics and saving groups in Edge too (`--browser both` for all); add group names such as `songs` to run only those |
 
-The tests need Windows, `pytest`, `websocket-client`, Pillow and `ffmpeg`.
+The tests run on Windows or Linux and need Chrome (or Edge on Windows), `pytest`, `websocket-client`, `mutagen`, `numpy`, Pillow and `ffmpeg`.
 
 ## Author
 

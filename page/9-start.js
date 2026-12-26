@@ -64,13 +64,15 @@ const theme=()=>document.documentElement.dataset.theme=$('theme').value=setting(
 const ACCENTS=[['From the cover'],['Peacock','#0a6170','#56c4d2',205],['Marigold','#735200','#efb93f',84],['Leaf','#27662f','#82cc7e',146],['Indigo','#3e4fae','#a0b0ff',276],['Lotus','#9f2a63','#f492c0',352],['Vermilion','#a03418','#ff9474',35]]; // for light and dark, and the hue for the skins
 const OWN=ACCENTS.push(['Your own'])-1,CORNERS={square:1,round:8,rounder:15},DENSITY={compact:[24,12],normal:[28,13],roomy:[38,14]};
 /* "oli" is sound and light: the page takes its colour from the cover of the song that plays */
+let lastShape='';
 function look(){const k=skinNow(),oli=k==='oli',had=setting('acc',0),n=had==='cover'?0:had||(byCover(k)?0:SKINS_OWN),own=n===OWN,a=n&&!own&&ACCENTS[n]||ACCENTS[1],root=document.documentElement,r=root.style,h=own?setting('hue',200):!n?cur?.al?.h:!oli&&ACCENTS[n]?.[3],light=lightKind(),corner=CORNERS[setting('corner')];
   document.body.classList.toggle('lit',oli&&!!h&&light!=='off');document.body.classList.toggle('whole',light==='whole'&&!!cur?.al);root.classList.toggle('black',oli&&!!setting('black',false));
   /* each skin has its own light and dark, so there a colour is only a hue */
   wear(root,k,{acc:oli?(h||own?'light-dark(oklch(.44 .1 '+(h||0)+'),oklch(.8 .1 '+(h||0)+'))':'light-dark('+a[1]+','+a[2]+')'):h||own?'light-dark(oklch('+(SKINS[k].low||.42)+' .1 '+(h||0)+'),oklch(.82 .1 '+(h||0)+'))':'',pattern:setting('skinpattern','soft'),letters:setting('skinletters','all'),more:setting('contrast')==='more'});
   r.setProperty('--h',h||0);r.setProperty('--fs',setting('fs',13)+'px');if(corner||oli)r.setProperty('--rad',(corner||8)+'px');paintSkins();
   for(const[i,v]of[['rowh',rowH()],['fsz',setting('fs',13)],['hue',setting('hue',200)]]){$(i).value=v;fill($(i))}$('hueline').hidden=!own;[...$('accents').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===n));for(const i of['black','lights','density','corners','patterns','letters_','contrast'])$(i).paint?.();paintLight();dressBar();paintWave();mini?.look();dressPanes();
-  const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=getComputedStyle(document.body).backgroundColor||'#0a6170'}
+  const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=getComputedStyle(document.body).backgroundColor||'#0a6170';
+  const sh=skinShape();if(sh!==lastShape){const was=lastShape;lastShape=sh;if(was)HD.refresh('details')}}
 /* the cover behind everything. It is blurred while it is small and then enlarged, which costs the graphics chip next to nothing */
 let lightOf=null;const lightSize=()=>$('light').style.setProperty('--k',Math.max(innerWidth,innerHeight)/120);addEventListener('resize',lightSize);lightSize();
 const lightKind=()=>skinNow()==='oli'?setting('light','soft'):skinShape()==='glass'?'whole':'off';

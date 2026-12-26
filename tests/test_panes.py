@@ -377,6 +377,49 @@ def test_album_headings_keep_the_place(library, open_page):
         return r.top >= v.top - 1 && r.bottom <= v.bottom + 1 })()""")
 
 
+def test_albums_as_spines(tmp_path, open_page):
+    """Spines show album name, composer and year in one line, keep contrast >= 4.5, play on Enter/double-click, and work with the strip."""
+    from browser import made_up
+    names = [f"{chr(65 + i % 26)} Album {i:03}" for i in range(120)]
+    names[0] = "A Very Long Film Album Title That Must Be Cut With Dots And Never Wrap To A Second Line"
+    albums = [{"p": f"Tamil/1990s/{n} ({1990 + i % 30})", "t": n, "y": str(1990 + i % 30), "by": ["A. R. Rahman"],
+               "s": [{"i": f"s{i}", "f": "1.flac", "t": f"Song {i}", "a": ["Hariharan"], "c": ["A. R. Rahman"], "d": 200, "n": 1}]} for i, n in enumerate(names)]
+    page = open_page(made_up(tmp_path / "sp", albums), 1400, 700)
+    page.tab("Albums")
+    look(page, "albums")
+    pick(page, "aword", "On a spine")
+    page.press("Escape")
+    assert saved(page)["aword"] == "spine"
+    info = page.js("""(() => { const rows = [...document.querySelectorAll('.al.sp')];
+        return rows.map(b => { const t = b.querySelector('.t'), r = t.getBoundingClientRect();
+            return {text: t.textContent, w: r.width, oneLine: r.height <= Math.round(parseFloat(getComputedStyle(t).lineHeight) * 1.4),
+                over: getComputedStyle(t).textOverflow, h: b.getBoundingClientRect().height, bg: getComputedStyle(b).backgroundColor, fg: getComputedStyle(b).color} }) })()""")
+    assert len(info) > 10 and all(x["w"] > 40 and x["oneLine"] and x["over"] == "ellipsis" for x in info)
+    # contrast of all eight spine pairs >= 4.5
+    low_c = page.js("""(() => { const c = document.createElement('canvas').getContext('2d', {willReadFrequently: true}),
+        lum = col => { c.clearRect(0, 0, 1, 1); c.fillStyle = col; c.fillRect(0, 0, 1, 1); const [r, g, b] = [...c.getImageData(0, 0, 1, 1).data].map(x => x / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b };
+        const pairs = [['#8d2016','#fff4e0'],['#e7dcc0','#3a2412'],['#23262d','#f3d9a0'],['#236138','#f3f7e6'],['#1d3557','#f1f5f9'],['#d9a441','#241709'],['#5c2751','#f7edf5'],['#155e63','#eef9f9']];
+        return Math.min(...pairs.map(([bg, fg]) => { const [a, b] = [lum(bg), lum(fg)].sort((x, y) => y - x); return (a + .05) / (b + .05) })) })()""")
+    assert low_c >= 4.5, low_c
+    # double-click plays
+    page.tap(".al.sp", 2, clicks=2)
+    assert page.js("HD.state.queue[HD.state.pos]?.al.t") == page.js("document.querySelectorAll('.al.sp')[2].album.t")
+    # Enter plays the focused spine
+    page.js("document.querySelectorAll('.al.sp')[4].focus()")
+    page.press("Enter")
+    assert page.js("HD.state.queue[HD.state.pos]?.al.t") == page.js("document.querySelectorAll('.al.sp')[4].album.t")
+    # letter strip lands on the right row
+    page.wait("document.querySelectorAll('.pane[data-k=albums] .abc span').length > 5")
+    x, y = page.js("(() => { const r = [...document.querySelectorAll('.pane[data-k=albums] .abc span')].find(e => e.textContent === 'R').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()")
+    page.drag_by(x, y, 0, 0)
+    page.wait("""(() => { const t = document.querySelector('.pane[data-k=albums] .vs').getBoundingClientRect().top;
+        const row = [...document.querySelectorAll('.pane[data-k=albums] .gr')].find(e => e.getBoundingClientRect().bottom > t + 4);
+        return row && [...row.querySelectorAll('.al.sp')].some(b => b.album.t.startsWith('R ')) && document.querySelector('.pane[data-k=albums] .abc .on')?.textContent === 'R' })()""")
+    # survives a reload
+    page.reload()
+    assert page.js("document.querySelectorAll('.al.sp').length") > 10 and page.errors == []
+
+
 def test_a_skin_draws_the_panels_itself(page):
     """It has other text colours on the page behind, so a panel keeps its ground there, and the filter its heading."""
     bare, body = "document.querySelector('.pane[data-k=filter]').classList.contains('bare')", "[...document.body.classList].filter(c => c.startsWith('k-')).join()"

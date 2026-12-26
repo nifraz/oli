@@ -187,17 +187,26 @@ function emptyState(){const q=HD.query,{kind,name}=q.source,words=HD.fold(q.word
 
 /* ---- albums ---- */
 const byName=(p,q)=>compare(p.t,q.t)||compare(p.p,q.p),ALBUMSORTS={'A to Z':byName,'Newest first':(p,q)=>(q.y||0)-(p.y||0)||byName(p,q),'Oldest first':(p,q)=>(p.y||9999)-(q.y||9999)||byName(p,q),'Recently added':(p,q)=>(q.m||0)-(p.m||0)||byName(p,q)};
+/* eight ground/letter pairs for album spines, each with contrast >= 4.5 */
+const SPINES=[['#8d2016','#fff4e0'],['#e7dcc0','#3a2412'],['#23262d','#f3d9a0'],['#236138','#f3f7e6'],['#1d3557','#f1f5f9'],['#d9a441','#241709'],['#5c2751','#f7edf5'],['#155e63','#eef9f9']];
+const spineOf=p=>{let h=0;for(let i=0;i<p.length;i++)h=(h*31+p.charCodeAt(i))|0;return SPINES[Math.abs(h)%SPINES.length]};
 /* a cover with two lines. What a click does is up to the panel */
 const albumTile=(a,par,second,name=a.t)=>{const b=el('button',null,par,'al');b.album=a;b.hint='Click for its songs, double-click to play';b.onpointerdown=e=>dragRow(e,null,null,0,null,()=>a.s);HD.cover(a,0,b);const n=el('div',name,b,'t cut');if(name!==a.t)n.hint='On the album '+a.t;el('div',second,b,'m cut');
   b.oncontextmenu=e=>{e.preventDefault();const q=b.getBoundingClientRect();songMenu(e.clientX||q.left+20,e.clientY||q.top+20,a.s,b)};return b};
 let albumLetters=null;
-HD.panel('albums','Albums',(body,tools)=>{const info=el('span','',tools,'m info'),order=el('select',null,tools,'right'),size=el('input',null,tools),under=()=>pane_.aword==='under'?1+(pane_.ayear||pane_.aby):0;order.setAttribute('aria-label','Order of the albums');for(const k in ALBUMSORTS)el('option',k,order).value=k;if(!ALBUMSORTS[UI.albums])UI.albums='A to Z';order.value=UI.albums;order.onchange=()=>{UI.albums=order.value;saveUI();paint()};
+HD.panel('albums','Albums',(body,tools)=>{const info=el('span','',tools,'m info'),order=el('select',null,tools,'right'),size=el('input',null,tools),spine=()=>pane_.aword==='spine',under=()=>pane_.aword==='under'?1+(pane_.ayear||pane_.aby):0;order.setAttribute('aria-label','Order of the albums');for(const k in ALBUMSORTS)el('option',k,order).value=k;if(!ALBUMSORTS[UI.albums])UI.albums='A to Z';order.value=UI.albums;order.onchange=()=>{UI.albums=order.value;saveUI();paint()};
   size.type='range';size.min=80;size.max=260;size.dataset.notch=10;size.value=UI.tile;fill(size);size.setAttribute('aria-label','Cover size');let all=[],w=130,across=1,ranks={};
-  const L=HD.rows(el('div',null,body,'mid'),()=>w+under()*Math.round(setting('fs',13)*1.4)+(under()?5:0)+(pane_.agap>4?9:4),row=>{const r=el('div',null,null,'gr w-'+pane_.aword);r.style.gap=pane_.agap+'px';r.style.gridTemplateColumns='repeat('+across+',minmax(0,1fr))';for(const i of row){const a=all[i],b=albumTile(a,r,[pane_.ayear&&a.y,pane_.aby&&list(a.by)].filter(Boolean).join(' · '));b.classList.toggle('on',!!HD.query.pick.al?.has(a.p));b.at=i;if(!pane_.ayear&&!pane_.aby)b.lastChild.remove();if(pane_.aword==='none')b.setAttribute('aria-label',a.t);
+  const L=HD.rows(el('div',null,body,'mid'),()=>spine()?Math.round(setting('fs',13)*1.4)+10:w+under()*Math.round(setting('fs',13)*1.4)+(under()?5:0)+(pane_.agap>4?9:4),row=>{const sp=spine(),r=el('div',null,null,'gr w-'+pane_.aword);r.style.gap=pane_.agap+'px';r.style.gridTemplateColumns='repeat('+across+',minmax(0,1fr))';for(const i of row){const a=all[i];let b;
+      if(sp){const[bg,fg]=spineOf(a.p||a.t);b=el('button',null,r,'al sp');b.album=a;b.hint='Click for its songs, double-click to play';b.style.setProperty('--sc',bg);b.style.setProperty('--sf',fg);b.onpointerdown=e=>dragRow(e,null,null,0,null,()=>a.s);
+        b.oncontextmenu=e=>{e.preventDefault();const q=b.getBoundingClientRect();songMenu(e.clientX||q.left+20,e.clientY||q.top+20,a.s,b)};
+        el('span',a.t,b,'t cut');if(pane_.aby&&a.by?.length)el('span',list(a.by),b,'spb cut');if(pane_.ayear&&a.y)el('span',(a.y||'').slice(0,4),b,'spy num')}
+      else{b=albumTile(a,r,[pane_.ayear&&a.y,pane_.aby&&list(a.by)].filter(Boolean).join(' · '));if(!pane_.ayear&&!pane_.aby)b.lastChild.remove();if(pane_.aword==='none')b.setAttribute('aria-label',a.t)}
+      b.classList.toggle('on',!!HD.query.pick.al?.has(a.p));b.at=i;
       b.onclick=e=>{if(e.detail===2){HD.query.pick.al=new Set([a.p]);requery();HD.play(a.s,0)}else HD.setPick('al',a.p,e.ctrlKey);focus(i,!e.detail)}}return r});
   const focus=(i,really=true)=>{if(!really)return;L.show(Math.floor(i/across));[...L.sc.querySelectorAll('.al')].find(b=>b.at===i)?.focus({preventScroll:true})};
-  L.sc.onkeydown=e=>{const i=document.activeElement?.at,to=i==null||e.altKey||e.ctrlKey?null:{ArrowLeft:i-1,ArrowRight:i+1,ArrowUp:i-across,ArrowDown:i+across}[e.key];if(to==null)return;e.preventDefault();e.stopPropagation();if(all[to])focus(to)};
-  const flow=()=>{const W=L.sc.clientWidth-20;if(W<50)return;const g=pane_.agap;across=Math.max(1,Math.floor((W+g)/(+size.value+g)));w=(W-g*(across-1))/across;const rs=[];for(let i=0;i<all.length;i+=across)rs.push(Array.from({length:Math.min(across,all.length-i)},(_,k)=>i+k));L.set(rs,true)};
+  L.sc.onkeydown=e=>{const i=document.activeElement?.at;if(e.key==='Enter'&&i!=null&&!e.altKey&&!e.ctrlKey&&all[i]){e.preventDefault();e.stopPropagation();HD.query.pick.al=new Set([all[i].p]);requery();HD.play(all[i].s,0);return}
+    const to=i==null||e.altKey||e.ctrlKey?null:{ArrowLeft:i-1,ArrowRight:i+1,ArrowUp:i-across,ArrowDown:i+across}[e.key];if(to==null)return;e.preventDefault();e.stopPropagation();if(all[to])focus(to)};
+  const flow=()=>{const W=L.sc.clientWidth-20;if(W<50)return;const g=pane_.agap;across=Math.max(1,Math.floor((W+g)/((spine()?300:+size.value)+g)));w=(W-g*(across-1))/across;const rs=[];for(let i=0;i<all.length;i+=across)rs.push(Array.from({length:Math.min(across,all.length-i)},(_,k)=>i+k));L.set(rs,true)};
   /* the row counts for the letter of its last album, so that no letter is passed over */
   const letters=albumLetters=HD.strip(L,{word:'album',first:()=>Math.min(all.length,(L.top()+1)*across)-1,row:i=>Math.floor(i/across),changed:()=>flow(),land:focus}),lay=()=>{flow();letters.fit()};
   new ResizeObserver(lay).observe(body);size.oninput=()=>{UI.tile=+size.value;saveUI();lay()};
@@ -207,6 +216,9 @@ HD.panel('albums','Albums',(body,tools)=>{const info=el('span','',tools,'m info'
 
 /* ---- details ---- */
 let shownSong=null;HD.about=s=>{shownSong=s;HD.refresh('details')};
+/* place of the first song of Side B, or 0 when there are no sides */
+HD.sides=all=>{if(!all||all.length<4||all.some(q=>!(q.d>0)||q.k>1)||new Set(all.map(q=>q.k||1)).size>1)return 0;const total=all.reduce((n,q)=>n+q.d,0);let best=0,diff=Infinity,a=0;
+  for(let i=1;i<all.length;i++){a+=all[i-1].d;const d=Math.abs(total-2*a);if(d<diff){diff=d;best=i}}return best};
 /* albums with songs by the same composer, or by the same singer when there is none. One pressing of each film, in an order that stays the same for this album */
 const moreBy=s=>{const f=s.c.length?'c':'a',name=s[f][0];if(!name)return null;const key=keyOf(name),own=HD.fold(s.al.t);
   const all=works().map(([al])=>al).filter(al=>HD.fold(al.t)!==own&&al.s.some(q=>keysOf(q,f).includes(key)));return all.length?{f,name,all:HD.draw(all,40,s.al.p)}:null};
@@ -219,7 +231,15 @@ HD.panel('details','Details',body=>{const d=el('div',null,body);d.id='det';d.tab
   const pack=()=>{const{cover,head,who,facts}=parts;facts.prepend(...who.childNodes);who.hidden=true;if(pane_.dcov!=='beside'||!cover?.isConnected||head.offsetLeft<=cover.offsetLeft)return;who.hidden=false;
     while(facts.children.length){const two=[facts.children[0],facts.children[1]];who.append(...two);if(head.offsetHeight>cover.offsetHeight+2){facts.prepend(...two);break}}who.hidden=!who.children.length};
   const songButton=(par,q,s,h)=>{const b=el('button',null,par,'sg'+(q===s?' on':'')+(q===cur?' now':''));b.style.height=h+'px';b.hint='Click for its details, double-click to play';b.onclick=()=>{last=[q,Date.now()];HD.about(q)};b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();const r=b.getBoundingClientRect();songMenu(e.clientX||r.left+20,e.clientY||r.bottom,[q],b)};return b};
-  const songs=(box,s,room)=>{const all=s.al.s;if(all.length<2)return room;const W=box.clientWidth,across=Math.max(1,Math.floor((W+16)/206)),h=Math.round(setting('fs',13)*1.4)+6,rows=Math.ceil(all.length/across),fit=Math.max(0,Math.min(rows,Math.floor((room-h-14)/h))),n=open?rows:fit;
+  const songs=(box,s,room)=>{const all=s.al.s;if(all.length<2)return room;const W=box.clientWidth,across=Math.max(1,Math.floor((W+16)/206)),h=Math.round(setting('fs',13)*1.4)+6,split=skinShape()==='cassette'&&across>=2?HD.sides(all):0;
+    if(split){const halves=[all.slice(0,split),all.slice(split)],tall=Math.max(halves[0].length,halves[1].length),rows=tall+1,fit=Math.max(0,Math.min(rows,Math.floor((room-h-14)/h))),n=open?rows:fit,k=Math.max(0,n-1);
+      const o=el('section',null,box,'songs'),top=el('header',null,o);el('h4','Songs of this album',top);if(fit<rows)el('button',open?'Show fewer':'Show all '+all.length,top,'nm all').onclick=()=>{open=!open;fillUp()};
+      if(k>0){const l=el('div',null,o,'sgs sides_'),idx=all.indexOf(s),pos_=idx<split?idx:idx-split,from=Math.max(0,Math.min(tall-k,pos_-k+1));
+        halves.forEach((half,si)=>{const col=el('div',null,l,'side'),sh=el('div',null,col,'sideh'),letter=si?'B':'A';sh.style.height=h+'px';sh.hint='Split where half the time is over.';
+          el('b',letter,sh);el('span','Side '+letter,sh);el('span',fmt(sum(half)),sh,'m num');
+          for(const q of half.slice(from,from+k)){const b=songButton(col,q,s,h);el('span',q.n||'',b,'m num');el('span',q.t,b,'cut');el('span',q.d?fmt(q.d):'',b,'m num')}})}
+      return room-o.offsetHeight-14}
+    const rows=Math.ceil(all.length/across),fit=Math.max(0,Math.min(rows,Math.floor((room-h-14)/h))),n=open?rows:fit;
     const o=el('section',null,box,'songs'),top=el('header',null,o);el('h4','Songs of this album',top);if(fit<rows)el('button',open?'Show fewer':'Show all '+all.length,top,'nm all').onclick=()=>{open=!open;fillUp()};
     const l=el('div',null,o,'sgs');l.style.gridTemplateColumns='repeat('+across+',minmax(0,1fr))';const from=Math.max(0,Math.min(rows-n,Math.floor(all.indexOf(s)/across)-n+1))*across;
     for(const q of all.slice(from,from+n*across)){const b=songButton(l,q,s,h);el('span',q.n||'',b,'m num');el('span',q.t,b,'cut');el('span',q.d?fmt(q.d):'',b,'m num')}return room-o.offsetHeight-14};

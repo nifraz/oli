@@ -188,10 +188,50 @@ def test_the_times_are_under_the_reels(page, d, fs):
         assert abs(p[time]["x"] - p[reel]["x"]) < 1.5, time
         assert p[time]["t"] >= p[reel]["b"] - 1 and p[time]["b"] <= p["line"]["b"] + 1, (time, p)
         assert p[time]["l"] >= p["line"]["l"] and p[time]["r"] <= p["line"]["r"]
+    # contrast of each time against the lightest pixel behind it (window ground blended with canvas)
+    ratio = page.js("""(() => { const line = document.querySelector('#line'), c = document.querySelector('#wave'), ctx = c.getContext('2d', {willReadFrequently: true}),
+        lr = line.getBoundingClientRect(), bg = getComputedStyle(line).backgroundColor.match(/\\d+/g).map(Number),
+        lum = ([r, g, b]) => { const [R, G, B] = [r, g, b].map(x => x / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * R + .7152 * G + .0722 * B };
+        return ['#t0', '#t1'].map(q => { const e = document.querySelector(q), fg = getComputedStyle(e).color.match(/\\d+/g).map(Number), g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect();
+            const x0 = Math.max(0, Math.floor((r.left - lr.left) / lr.width * c.width)), x1 = Math.min(c.width, Math.ceil((r.right - lr.left) / lr.width * c.width));
+            const y0 = Math.max(0, Math.floor((r.top - lr.top) / lr.height * c.height)), y1 = Math.min(c.height, Math.ceil((r.bottom - lr.top) / lr.height * c.height));
+            const d = ctx.getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)).data; let hi = lum(bg);
+            for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; hi = Math.max(hi, lum([bg[0] * (1 - a) + d[i] * a, bg[1] * (1 - a) + d[i + 1] * a, bg[2] * (1 - a) + d[i + 2] * a])) }
+            const [a, b] = [lum(fg), hi].sort((u, v) => v - u); return (a + .05) / (b + .05) }) })()""")
+    assert min(ratio) >= 4.5, ratio
     assert p["t0"]["r"] <= p["seek"]["l"] and p["t1"]["l"] >= p["seek"]["r"]  # none of it lies over the waveform
     page.tap("#t1")
     assert "−" not in page.js("document.querySelector('#t1').textContent")
     assert page.errors == []
+
+
+def test_the_window_looks_real(page):
+    """Tape packs have windings and sheen, and scale marks sit under the waveform."""
+    tape(page, .4)
+    got = page.js("""(() => { const c = document.querySelector('#wave'), w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data;
+        const lr = document.querySelector('#line').getBoundingClientRect(), rr = document.querySelector('#line .reel.left').getBoundingClientRect();
+        const cx = Math.round(((rr.left + rr.right) / 2 - lr.left) / lr.width * w), cy = Math.round(((rr.top + rr.bottom) / 2 - lr.top) / lr.height * h);
+        const hub = Math.ceil((rr.width / 2) / lr.width * w);
+        const browns = new Set(); for (let dx = hub + 1; dx < cx; dx++) { const i = 4 * (cy * w + cx - dx), [r, g, b, a] = d.slice(i, i + 4);
+            if (a > 200 && r > g && g > b && r - b > 10) browns.add(`${r},${g},${b}`) }
+        const y = Math.round(h * .76); let marks = 0;
+        for (let x = 0; x < w; x++) { const i = 4 * (y * w + x), [r, g, b, a] = d.slice(i, i + 4); if (a > 150 && r > 130 && g > 130 && b > 130) marks++ }
+        return {browns: browns.size, marks} })()""")
+    assert got["browns"] >= 3 and got["marks"] >= 15, got
+
+
+def test_the_strip_without_a_song(library, open_page):
+    """All skins except Oli and Glass draw their strip at rest before a song is chosen."""
+    p = open_page(library, 1622, 900)
+    assert not p.js("document.querySelector('#line').classList.contains('on')")
+    for name in DRAWN:
+        p.js(f"HD.skin('{name}')")
+        assert p.js("document.querySelector('#line').classList.contains('on')"), name
+        assert p.js("(c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(x => x))(document.querySelector('#wave'))"), name
+        p.set("#seek", "500")
+        assert p.js("HD.state.song") is None and p.errors == [], name
+    p.js("HD.skin('oli')")
+    assert not p.js("document.querySelector('#line').classList.contains('on')") and p.errors == []
 
 
 def test_the_times_are_beside_a_low_window(page):
@@ -227,6 +267,7 @@ def test_no_time_over_the_reels(page):
 
 def test_the_tape_is_wound(page):
     """A jump turns the reels fast for a moment, back as well, also while nothing plays. The song itself does not."""
+    page.wait("HD.audio.duration > 0")
     page.js(f"{AASAI}[0].d = 200; 1")
     usual = tape(page, .5)
     jump = "document.querySelector('#seek').value = %d; HD.drawLine(); new Promise(r => setTimeout(() => r([%s, document.querySelector('#line').classList.contains('wind')]), 120))"
@@ -366,6 +407,7 @@ def test_a_skin_of_your_own(page):
     assert text == "oli-skin 100 45 75 radio text led"
 
     def paste(t):
+        page.js("document.querySelector('#msg').hidden = true")
         page.click("#skinown .btn", 1)
         page.js(f"document.querySelector('#dlg input').value = {json.dumps(t)}; document.querySelector('#dlg .go').click()")
         page.wait("!document.querySelector('#dlg').open && !document.querySelector('#msg').hidden")
@@ -391,6 +433,52 @@ def test_found_by_typing(page):
     assert found[0] == "Skin: Radio"
     page.js("HD.lookUp('skin radio').acts[0][3]()")
     assert saved(page)["skin"] == "radio"
+
+
+def test_albums_in_cases(page):
+    """In Cassette, album covers sit in a plastic case with a hinge, keeping their exact size and clicks."""
+    page.js("HD.paneStyle('cards'); 1")  # fixed panel gap so the panel width stays identical across skins
+    page.tab("Albums")
+    box = "(() => { const r = document.querySelector('.al').getBoundingClientRect(); return [r.width, r.height].map(Math.round) })()"
+    before_cls = page.js("getComputedStyle(document.querySelector('.al .cov'), '::before').content")
+    before_box = page.js(box)
+    assert before_cls == "none"
+    page.js("HD.skin('cassette')")
+    cas = page.js("(() => { const s = getComputedStyle(document.querySelector('.al .cov'), '::before'); return [s.content, s.backgroundImage, s.pointerEvents] })()")
+    assert cas[0] != "none" and "gradient" in cas[1] and cas[2] == "none" and page.js(box) == before_box
+    i = page.js("[...document.querySelectorAll('.al')].findIndex(b => b.album.t === 'Alai Payuthey')")
+    page.tap(".al", i)
+    assert page.js("HD.query.pick.al?.has(HD.albums.find(a => a.t === 'Alai Payuthey').p)")
+    page._mouse("mouseMoved", *page.at(".al .cov", i))
+    page.wait("!!document.querySelector('.al .over_ .play')")
+    page.tap(".al .over_ .play")
+    page.wait("HD.state.queue[HD.state.pos]?.al.t === 'Alai Payuthey'")
+    assert page.errors == []
+
+
+def test_pen_mark(page):
+    """In Cassette, the playing row has a pen stroke under its title without changing row height or title width."""
+    page.js("HD.skin('cassette')")
+    got = page.js("""(() => { const rows = [...document.querySelectorAll('.pane[data-k=songs] .tr')];
+        const now = rows.find(r => r.classList.contains('now')), other = rows.find(r => !r.classList.contains('now'));
+        const tn = now.querySelector('[data-c=t]'), to = other.querySelector('[data-c=t]'), sn = getComputedStyle(tn, '::after'), so = getComputedStyle(to, '::after');
+        return {hNow: now.getBoundingClientRect().height, hOther: other.getBoundingClientRect().height,
+            wNow: tn.getBoundingClientRect().width, wOther: to.getBoundingClientRect().width,
+            maskNow: sn.maskImage || sn.webkitMaskImage, contentNow: sn.content, contentOther: so.content} })()""")
+    assert got["hNow"] == got["hOther"] and abs(got["wNow"] - got["wOther"]) <= .5
+    assert got["contentNow"] != "none" and "svg" in got["maskNow"] and got["contentOther"] == "none"
+
+
+def test_windows_letters_come_first(page):
+    first = {"oli": ['"Segoe UI"', '"Segoe UI"', '"Segoe UI"'], "glass": ['"Segoe UI"', '"Segoe UI"', '"Segoe UI"'],
+             "radio": ["Candara", "Candara", "Candara"], "cassette": ['"Segoe UI"', '"Segoe UI"', '"Segoe Print"'],
+             "kolam": ['"Trebuchet MS"', '"Trebuchet MS"', '"Trebuchet MS"'], "book": ["Georgia", "Georgia", "Georgia"],
+             "silk": ["Constantia", '"Palatino Linotype"', '"Palatino Linotype"'], "amp": ["Bahnschrift", "Bahnschrift", "Bahnschrift"],
+             "text": ['"Cascadia Mono"', '"Cascadia Mono"', '"Cascadia Mono"'], "nine": ["Tahoma", "Tahoma", "Tahoma"]}
+    for name, want in first.items():
+        page.js(f"HD.skin('{name}')")
+        got = [css(page, "html", v).split(",")[0].strip() for v in ("--ff", "--fh", "--fn")]
+        assert got == want, (name, got)
 
 
 def test_only_oli_has_black_and_the_light_of_the_cover(page):

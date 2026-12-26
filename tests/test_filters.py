@@ -217,7 +217,7 @@ def test_loose_song_in_the_top_folder(own_library, open_page):
     assert sorted(titles(page)) == ["Pulveli", "bare"] and page.errors == []
     page.js("HD.play(HD.songs.filter(s => s.f === 'loose.flac'), 0); HD.addToList('L', HD.songs.filter(s => s.f === 'bare.m4a'))")
     page.wait("HD.audio.currentTime > 0")
-    assert page.js("HD.m3u8('L')").split("\n")[2] == str(root.resolve()) + "\\bare.m4a"
+    assert page.js("HD.m3u8('L')").split("\n")[2] == str(root.resolve() / "bare.m4a")
 
 
 def test_sorts(tmp_path, open_page):
