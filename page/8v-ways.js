@@ -16,7 +16,7 @@ function goTo(p){const q=HD.query,sets=o=>Object.fromEntries(Object.entries(o||{
   const i=UI.layouts.findIndex(l=>l.name===p.tab&&visible(l));if(i>=0&&UI.layouts[i]!==lay())HD.ui.use(i);if(p.pane&&narrow.matches)HD.ui.show(p.pane);
   q.source=there?{kind,name}:{kind:'library'};if(q.source.kind==='library')delete q.source.name;q.pick=sets(p.pick);q.not=sets(p.not);typed(p.words);sel.clear();forget();q.sort=q.source.kind==='library'?UI.sort:p.sort;requery();for(const k in p.tops||{}){const e=topOf(k);if(e)e.scrollTop=tops[k]=p.tops[k]}}
 /* without a CloseWatcher (see backShuts) the browser has gone back already, so the step is made again */
-const shutOver=()=>{const over=[...document.querySelectorAll('dialog[open]')].at(-1);if(!phone.matches||!over&&!$('menu')&&$('set').hidden)return false;if($('menu'))closeMenu();else if(over)over.close();else $('set').hidden=true;return true};
+const shutOver=()=>{const over=[...document.querySelectorAll('dialog[open]')].at(-1);if(!finger.matches||!over&&!$('menu')&&$('set').hidden&&!atop)return false;if($('menu'))closeMenu();else if(over)over.close();else if(!$('set').hidden)$('set').hidden=true;else filterShut();return true};
 addEventListener('popstate',e=>{if(!e.state?.oli||!begun_)return;clearTimeout(topsSoon);if(shutOver())return setStep({...here_(),tops:{...tops}},true);going=true;try{goTo(e.state)}finally{going=false}});
 const stepsBegin=()=>{begun_=true;setStep(here_())};
 

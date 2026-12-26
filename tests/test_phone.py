@@ -10,6 +10,10 @@ SEEN = "(s => { const e = document.querySelector(s); return !!e && e.checkVisibi
 HIGH = "(s => document.querySelector(s).offsetHeight)"
 PICKS = "Object.entries(HD.query.pick).map(([k, x]) => k + ':' + [...x].join()).join()"
 STEADY = "new Promise(r => setTimeout(r, 120))"
+# buttons in sight that are smaller than that. Not names in a line of text, the letters, which are one long strip, and names in a row that can be tapped anywhere
+SMALL = """[...document.querySelectorAll('button, select, input:not([type=range],[type=checkbox]), summary, [role=button]')].filter(e => e.checkVisibility({visibilityProperty: true, opacityProperty: true}) && !e.closest('.abc, .mmeta, dd, h4, #chips, #now .in_') && !e.matches('.li > .cut, .fr > .cut, #now .nm'))
+    .map(e => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && (r.width < %d || r.height < %d))
+    .map(([e, r]) => (e.id || e.className || e.textContent.slice(0, 20)) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height))"""
 UPRIGHT, SIDEWAYS = [(320, 568), (360, 732), (430, 860)], [(640, 360), (732, 360), (844, 390), (915, 412)]
 
 
@@ -402,3 +406,157 @@ def test_nothing_goes_wrong_on_the_way(phone):
         assert phone.js(f"document.querySelector('#mnav [data-k={k}]').getAttribute('aria-pressed')") == "true"
         assert phone.js("document.documentElement.scrollWidth <= innerWidth")
     assert phone.errors == [] and json.loads(phone.js("JSON.stringify(HD.query.sort)")) == ["al", 1]
+
+
+# ---- fingers on the song that plays
+AT = "HD.state.pos"
+COVER = "#msheet .mtop .cov"
+OPEN = "document.querySelector('#msheet').open"
+
+
+@pytest.mark.parametrize("size", UPRIGHT)
+def test_now_playing_fills_the_phone(sheet, size):
+    sheet.phone(*size)
+    sheet.js(STEADY)
+    w, h, cover = sheet.js("(r => [r.width, r.height, document.querySelector('#msheet .mtop .cov').offsetWidth])(document.querySelector('#msheet').getBoundingClientRect())")
+    assert (w, h) == size and cover >= min(size[0] * .7, size[1] * .3)
+
+
+def test_a_swipe_over_the_cover_changes_the_song(sheet):
+    sheet.js("HD.play(HD.songs, 5); 1")
+    sheet.swipe(COVER, -170, 0)
+    assert sheet.js(AT) == 6 and sheet.js(OPEN)
+    sheet.js("HD.players.forEach(a => Object.defineProperty(a, 'currentTime', {value: 60, writable: true, configurable: true})); 1")
+    sheet.swipe(COVER, 170, 0)  # the song before, also in the middle of this one
+    assert sheet.js(AT) == 5 and sheet.js(OPEN) and sheet.errors == []
+
+
+@pytest.mark.parametrize("dx, dy", [(-30, 0), (0, 40), (-40, 60), (0, -150)])
+def test_a_small_or_slanted_swipe_does_not_change_the_song(sheet, dx, dy):
+    sheet.js("HD.play(HD.songs, 5); 1")
+    sheet.swipe(COVER, dx, dy)
+    assert sheet.js(AT) == 5
+    assert sheet.js("document.querySelector('#msheet .mtop .cov').getBoundingClientRect().left") == pytest.approx(sheet.js("innerWidth - document.querySelector('#msheet .mtop .cov').getBoundingClientRect().right"), abs=2)
+
+
+def test_the_cover_goes_with_the_finger(sheet):
+    here = sheet.js(f"document.querySelector('{COVER}').getBoundingClientRect().left")
+    sheet.swipe(COVER, -60, 0, hold=True)
+    assert sheet.js(f"document.querySelector('{COVER}').getBoundingClientRect().left") < here - 30
+    sheet.lift()
+
+
+@pytest.mark.parametrize("where", [COVER, "#msheet > header h2"])
+def test_now_playing_is_pulled_down_to_close(sheet, where):
+    at = sheet.js(AT)
+    sheet.swipe(where, 0, 260)
+    assert not sheet.js(OPEN) and sheet.js(AT) == at
+    sheet.finger("#now")  # and it is in its place the next time
+    sheet.js(STEADY)
+    assert sheet.js(OPEN) and sheet.js("document.querySelector('#msheet').getBoundingClientRect().top") == 0
+
+
+def test_a_little_pull_leaves_now_playing_open(sheet):
+    sheet.swipe(COVER, 0, 50)
+    assert sheet.js(OPEN) and sheet.js("document.querySelector('#msheet').getBoundingClientRect().top") == 0
+
+
+def test_a_swipe_over_the_names_opens_nothing(sheet):
+    sheet.swipe(".mmeta .nm", -150, 0)
+    assert sheet.js(OPEN) and sheet.js(PICKS) == "" and sheet.js(AT) == 1
+
+
+def test_the_line_of_the_song_is_still_dragged(sheet):
+    at = sheet.js(AT)
+    sheet.swipe(".mprog input", 100, 0, x=.2)
+    assert sheet.js(AT) == at and sheet.js(OPEN) and sheet.js("+document.querySelector('.mprog input').value") > 300
+
+
+def test_a_swipe_over_the_player_changes_the_song(phone):
+    phone.js("HD.play(HD.songs, 5); 1")
+    phone.js(STEADY)
+    phone.swipe("#now", -120, 0)
+    assert phone.js(AT) == 6 and not phone.js(OPEN)
+    phone.swipe("#now", 120, 0)
+    assert phone.js(AT) == 5 and not phone.js(OPEN)
+    phone.swipe("#now", -20, 0)
+    assert phone.js(AT) == 5
+    phone.js("if (document.querySelector('#msheet').open) document.querySelector('#msheet').close(); 1")
+    phone.finger("#now")
+    assert phone.js(OPEN)
+
+
+def test_a_swipe_with_nothing_playing(phone):
+    phone.swipe("#now", -120, 0)
+    assert phone.errors == [] and phone.js("HD.state.queue.length") == 0
+
+
+# ---- lists for a finger
+ORDER = "HD.state.queue.slice(0, 6).map(s => s.i).join()"
+
+
+def test_the_queue_is_put_in_order_by_its_handles(phone):
+    play(phone)
+    go(phone, "queue")
+    assert phone.js("[...document.querySelectorAll('.qi .grip')].slice(0, 5).every(b => b.offsetWidth >= 40 && b.offsetHeight >= 40)")
+    high = phone.js(f"{HIGH}('.qi')")
+    assert high >= 52
+    phone.swipe(".qi .grip", 0, 2.3 * high, index=1)
+    assert phone.js(ORDER) == "0#1,0#3,0#4,0#2,1#1,1#2"
+    phone.swipe(".qi .grip", 0, -3.2 * high, index=3)
+    assert phone.js(ORDER) == "0#2,0#1,0#3,0#4,1#1,1#2" and phone.errors == []
+
+
+def test_the_queue_is_still_scrolled_beside_the_handles(phone):
+    play(phone)
+    go(phone, "queue")
+    before = phone.js(ORDER)
+    phone.swipe(".qi", 0, -200, index=5, x=.4)
+    assert phone.js("document.querySelector('.pane[data-k=queue] .vs').scrollTop") > 100 and phone.js(ORDER) == before
+
+
+def test_a_tap_in_the_queue_plays(phone):
+    play(phone)
+    go(phone, "queue")
+    phone.finger(".qi", 4, .4)
+    assert phone.js(AT) == 4
+
+
+def test_a_mouse_needs_no_handles(phone):
+    phone.send("Emulation.setTouchEmulationEnabled", enabled=False)
+    phone.size(1400, 850)
+    play(phone)
+    phone.wait(f"{SEEN}('.qi')")
+    assert not phone.js(f"{SEEN}('.qi .grip')")
+
+
+def test_playlists_have_rows_for_a_finger(phone):
+    phone.js("HD.addToList('Sunday', HD.songs.slice(0, 3)); 1")
+    go(phone, "lists")
+    assert phone.js("Math.min(...[...document.querySelectorAll('.li')].map(e => e.offsetHeight))") >= 48
+
+
+def test_a_playlist_has_a_button_for_its_menu(phone):
+    """Holding a finger on it opens the menu in Chrome, but not on an iPhone."""
+    phone.js("HD.addToList('Sunday', HD.songs.slice(0, 3)); 1")
+    go(phone, "lists")
+    at = phone.js("[...document.querySelectorAll('.li')].findIndex(e => e.textContent.startsWith('Sunday'))")
+    row = phone.js(f"(e => [e.offsetWidth, e.offsetHeight])([...document.querySelectorAll('.li')][{at}].querySelector('.rowm'))")
+    assert min(row) >= 40
+    a, b = phone.js(f"(r => [r.left + 20, r.top + 20])([...document.querySelectorAll('.li')][{at}].querySelector('.rowm').getBoundingClientRect())")
+    phone.send("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": a, "y": b}])
+    phone.send("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+    phone.js(STEADY)
+    assert {"Open", "Rename…", "Delete"} <= set(phone.menu()) and phone.js(PANE) == "lists" and phone.js("HD.query.source.kind") == "library"
+
+
+@pytest.mark.parametrize("panel", ["songs", "albums", "queue", "lists", "home", "details", "filter"])
+def test_nothing_is_too_small_for_a_finger(phone, panel):
+    play(phone)
+    phone.js(f"HD.ui.show('{panel}'); 1")
+    phone.js(STEADY)
+    assert phone.js(SMALL % (38, 38)) == []
+
+
+def test_now_playing_has_buttons_for_a_finger(sheet):
+    assert sheet.js(SMALL % (30, 38)) == []

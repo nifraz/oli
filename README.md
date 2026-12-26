@@ -158,7 +158,7 @@ Oli can also run as a hosted static Progressive Web App (GitHub Pages or Cloudfl
 
     python3 build_web.py --out dist
 
-Deploy `dist/` to GitHub Pages (via `.github/workflows/pages.yml`) or Cloudflare Pages. Visitors can open a local music folder directly in the browser (using pre-built `_Player` data or by reading the tags of FLAC and M4A files in the browser), or connect to their own companion server.
+Deploy `dist/` to GitHub Pages (via `.github/workflows/pages.yml`) or Cloudflare Pages. Visitors can open a local music folder directly in the browser (using pre-built `_Player` data or by reading the tags of FLAC and M4A files in the browser; Oli says so when a folder has other kinds), or connect to their own companion server.
 
 Installed as an app from Chrome or Edge, Oli has *Previous*, *Play or pause* and *Next* in the menu of its icon: right-click it on the taskbar. They
 control the window that is open.
@@ -167,7 +167,9 @@ To stream your library to a phone, unlock zero-prompt Web Audio sound tools acro
 
     python3 serve.py "/path/to/music" --host 0.0.0.0 --port 8080 --web-dir dist
 
-On a phone Oli shows one panel at a time: Home, Library, Albums, Queue and Playlists are at the bottom of the screen, or at the left when the phone is held sideways. Tap the song in the player for its waveform, rating, shuffle, repeat and the sleep timer. The menu beside the search box opens Filter, Details, Lyrics and the sound tools.
+On a phone Oli shows one panel at a time: Home, Library, Albums, Queue and Playlists are at the bottom of the screen, or at the left when the phone is held sideways. Tap the song in the player for its cover, waveform, rating, shuffle, repeat and the sleep timer. Push the cover or the player to the side for another song, and pull the cover down to close it. In the queue, drag a song by the lines at its end. The menu beside the search box opens Filter, Details, Lyrics and the sound tools.
+
+On a tablet the songs share the screen with one panel: the queue, the details or the lyrics. Filter opens over the songs.
 
 Browsers keep some things for secure addresses. When you open Oli from another device at a plain `http://` address, the live view, the meters, joining songs without a gap, downloads and installing Oli are not there, and the rest works. For those, put `serve.py` behind something that gives it an `https://` address, such as Tailscale Serve or Caddy. `http://127.0.0.1` on the same computer counts as secure.
 

@@ -38,7 +38,7 @@ HD.clearQueue=()=>{const old=[queue,base],e=queue[pos];queue=e?[e]:[];base=[...q
 const usable=(n,k)=>{while(queue[n]?.s.gone)n+=k;return queue[n]?n:-1};
 const follows=()=>{const n=usable(pos+1,1);return n>=0||repeat!=='all'||shuffle?n:usable(0,1)};
 let way=1;
-HD.step=(k,auto)=>{if(!queue.length)return;const a=A[live];if(k<0&&!auto&&a.currentTime>4){a.currentTime=0;return}
+HD.step=(k,auto,swept)=>{if(!queue.length)return;const a=A[live];if(k<0&&!auto&&!swept&&a.currentTime>4){a.currentTime=0;return}
   if(k>0){skipped(auto);if(!auto)passedOver()}if(k>0&&follows()<0)topUp();way=k;let n=usable(pos+k,k);if(n<0&&k<0){way=1;n=repeat==='all'?usable(queue.length-1,-1):usable(0,1)}
   if(n<0&&repeat==='all'){if(shuffle){const e=base[Math.floor(Math.random()*base.length)];arrange(shuffle==='albums'?base.find(x=>x.s.al===e.s.al):e);if(shuffle==='songs')pos=0;n=usable(shuffle==='albums'?0:pos,1)}else n=usable(0,1)}
   if(n<0){if(auto){want=false;paintState()}return}load(n,auto||want)};

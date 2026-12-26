@@ -35,7 +35,7 @@ function dressPanes(){const b=document.body,o=pane_,had=setting('panels'),want=[
   /* a skin may have a gap of its own, which counts until one is chosen here */
   const gap=!skinned()||had?.gap||had?.style?o.gap+'px':'';if(b.style.getPropertyValue('--pgap')!==gap)b.style.setProperty('--pgap',gap);
   const now=[skinned(),merges()].join();if(now!==dressed){const first=!dressed;dressed=now;paintPaneSet();if(!first&&drawn.size)layout(false)}}
-const songH=()=>pane_.srow||rowH(),nameH=()=>Math.max(pane_.frow||rowH(),phone.matches?40:0);
+const songH=()=>pane_.srow||rowH(),nameH=()=>Math.max(pane_.frow||rowH(),finger.matches?44:0);
 /* parts of a panel in their order, without those that are hidden */
 const paneParts=k=>pane_[k].filter(x=>!pane_[PANEOFF[k]].includes(x));
 

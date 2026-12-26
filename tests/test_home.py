@@ -4,6 +4,7 @@ from datetime import datetime
 
 import pytest
 
+from browser import made_up
 from homes import NOW, ago, album, at_home, clock, ids  # noqa: F401
 
 
@@ -120,7 +121,7 @@ def test_details_line(at_home):
 
 TABS = "[...document.querySelectorAll('#tabs .tab')].map(e=>e.textContent)"
 OPEN = "document.querySelector('#tabs [aria-selected=true]').textContent"
-ROWS = "[...document.querySelectorAll('#home h3')].filter(e=>!e.closest('[data-r=start]')).map(e=>e.textContent)"  # "Start something" is always there
+ROWS = "[...document.querySelectorAll('#home h3')].filter(e=>!e.closest('[data-r=start],[data-r=continue],[data-r=back]')).map(e=>e.textContent)"  # the albums that are suggested. "Start something" is always there
 
 
 def tiles(page, row):
@@ -206,7 +207,7 @@ def test_rows(at_home):
     page = at_home([*many(*FILMS), *many(*old), *many("New 1", "New 2")], home=True, films=[(f, f"20{f[1:]}-12-24") for f in FILMS],
                    heard={**heard(400, *[i for t in old for i in ids(t, 1, 2, 3)]), **heard(1, *[i for t in FILMS for i in ids(t, 1)])})
     assert page.js(ROWS) == ["On this day, 24 December", "Not played for a long time", "Never played"]
-    assert page.text("#home h3")[:2] == ["Start something", "On this day, 24 December"]
+    assert page.text("#home h3")[:3] == ["Jump back in", "Start something", "On this day, 24 December"]
     assert tiles(page, "day") == FILMS[:4:-1]
     assert page.text("#home [data-r=day] .al .m")[0] == "2013, 13 years ago"
     page.click("#home [data-r=day] .all")
@@ -217,7 +218,7 @@ def test_rows(at_home):
 
 def test_nearest_day_has_its_own_date(at_home):
     page = at_home([album("F")], films=[("F", "2025-12-26")], heard=heard(1, *ids("F", 1)), home=True)
-    assert page.js(ROWS) == ["On 26 December"] and page.text("#home .al .m") == ["2025, 1 year ago"]
+    assert page.js(ROWS) == ["On 26 December"] and page.text("#home [data-r=day] .al .m") == ["2025, 1 year ago"]
 
 
 def test_others(at_home):
@@ -376,3 +377,52 @@ def test_new_albums(at_home):
     albums[3]["m"], albums[7]["m"] = ago(12), ago(2)
     page = at_home(albums, home=True)
     assert tiles(page, "added") == ["N7", "N3"] and "New since 12 December 2026" in page.js(ROWS)
+
+
+# ---- first of all: what was played last, and everything
+HEADS = "[...document.querySelectorAll('#home h3')].filter(e=>e.checkVisibility()).map(e=>e.textContent)"
+
+
+def test_jump_back_in(at_home):
+    page = at_home(many("Today", "Week", "Month", "Long ago", "Never"), home=True,
+                   heard={**heard(6, *ids("Week", 1, 2)), **heard(0, *ids("Today", 3)), **heard(40, *ids("Month", 1)), **heard(90, *ids("Long ago", 1))})
+    assert page.js(HEADS)[:2] == ["Jump back in", "Start something"]
+    assert tiles(page, "continue") == ["Today", "Week", "Month"]  # the last first, and what is older has a row of its own
+    page.tap("#home [data-r=continue] .al", 1, clicks=2)
+    assert page.wait("HD.state.queue.length") == 4 and page.js("HD.state.queue[0].al.t") == "Week"
+
+
+def test_jump_back_in_stays_while_a_song_plays(at_home):
+    page = at_home(many("A", "B"), heard=heard(3, *ids("A", 1)), home=True)
+    page.js(f"HD.store.change('plays',()=>({{{json.dumps(ids('B', 1)[0])}:[1,{ago(0)}]}}));1")
+    assert tiles(page, "continue") == ["A"]  # or the covers would move under the mouse
+    page.tab("Library")
+    page.tab("Home")
+    assert tiles(page, "continue") == ["B", "A"]
+
+
+def test_jump_back_in_has_one_row(at_home):
+    names = [f"N{n:02}" for n in range(30)]
+    page = at_home(many(*names), heard={i: [ago(n)] for n, t in enumerate(names) for i in ids(t, 1)}, home=True)
+    assert tiles(page, "continue") == names[:len(tiles(page, "continue"))] and len(tiles(page, "continue")) >= 6
+    assert page.js("new Set([...document.querySelectorAll('#home [data-r=continue] .al')].map(e=>e.offsetTop)).size") == 1
+    page.phone(390, 844)
+    page.reload()
+    page.tab("Home") if page.js("!document.querySelector('#home')") else None
+    clock(page, NOW)
+    page.js("HD.refresh('home');1")
+    assert page.js("new Set([...document.querySelectorAll('#home [data-r=continue] .al')].map(e=>e.offsetTop)).size") == 1
+    assert page.js("(e=>e.getBoundingClientRect().bottom<document.querySelector('#bar').getBoundingClientRect().top)([...document.querySelectorAll('#home button')].find(b=>b.textContent==='Shuffle everything'))")
+    assert page.js("document.documentElement.scrollWidth<=innerWidth")
+
+
+def test_shuffle_everything(at_home):
+    page = at_home(many("A", "B", "C"), home=True)
+    assert page.text("#home [data-r=start] .btn")[0] == "Shuffle everything"
+    page.click("#home [data-r=start] .btn")
+    assert page.wait("HD.state.queue.length") == 12 and page.js("document.querySelector('#shuf').getAttribute('aria-pressed')") == "true"
+
+
+def test_who_is_new_is_asked_last(open_page, tmp_path):
+    page = open_page(made_up(tmp_path / "lib", many("A", "B")), home=True)
+    assert page.js(HEADS) == ["Start something", "Never played", "Were you here before?"]

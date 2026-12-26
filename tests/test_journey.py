@@ -246,13 +246,13 @@ def test_nothing_left(at_home):
 
 def test_home_row(at_home):
     page = pretend(at_home(ERAS, fav=ids("Film 1995", 2), home=True))
-    assert page.text("#home [data-r=start] button") == ["Journey", "Pick a DJ", "Surprise me", "Guess the song", "Calm or lively"]
-    page.click("#home [data-r=start] button", 1)
+    assert page.text("#home [data-r=start] button") == ["Shuffle everything", "Journey", "Pick a DJ", "Surprise me", "Guess the song", "Calm or lively"]
+    page.click("#home [data-r=start] button", 2)
     assert [t for t in page.text("#djs .pick b")] == page.js("Object.values(HD.DJS).map(d=>d.name)")
     page.click("#djs .pick", 2)
     assert page.js("HD.djOn()") == "traveller" and not page.js("document.querySelector('#djs').open")
     page.js("HD.play([HD.songs[0]],0);1")
-    page.click("#home [data-r=start] button", 2)
+    page.click("#home [data-r=start] button", 3)
     assert page.js("HD.djOn()") and page.js("HD.state.queue[0].t") == "Film 1995 2"
 
 

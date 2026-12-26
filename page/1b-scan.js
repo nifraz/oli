@@ -1,6 +1,11 @@
 /* ---- in-browser music scanner ---- lets the hosted static app open any local music folder even if build_player.py was never run.
    Reads FLAC STREAMINFO + VORBIS_COMMENT and MP4/M4A (ALAC/AAC) tags directly in the browser, with a pooled IndexedDB cache */
 const SCAN_AUDIO=/\.(flac|m4a)$/i,SCAN_COVER=/^(cover|folder)\.(jpe?g|png|webp)$/i,SCAN_NUM=/^(?:\d+-)?\d{1,3}(?:\s*-\s+|\.\s+)(?=\S)/,SCAN_SKIP=new Set(['db','docs','scripts','tamildb','logs','_player']);
+/* sound that Oli leaves out for now, so that it can say so */
+const SCAN_OTHER=/\.(mp3|ogg|oga|opus|wav|aac|wma|aiff?|ape|wv|alac|dsf|dff)$/i,otherKind=(m,name)=>{const k=SCAN_OTHER.exec(name)?.[1].toUpperCase();if(k)m.set(k,(m.get(k)||0)+1)};
+const howMany=m=>[...m.values()].reduce((x,y)=>x+y,0),saidOthers=m=>{const all=[...m].sort((p,q)=>q[1]-p[1]||compare(p[0],q[0])).map(([k,n])=>n.toLocaleString('en')+' '+k);return[all.slice(0,-1).join(', '),all.at(-1)].filter(Boolean).join(' and ')+(howMany(m)>1?' files':' file')};
+/* a folder with nothing in it for Oli is not opened, and the reason is said */
+const nothingIn=(name,others)=>Error(others.size?'Oli can’t play the songs in “'+name+'”. It plays FLAC and M4A, and this folder has '+saidOthers(others)+'.':'There are no songs in “'+name+'”. Choose the folder that has your FLAC or M4A files.');
 const SCAN_CONC=8,MP4_TAGS={'\xa9nam':'title','\xa9alb':'album','\xa9ART':'artist',aART:'albumartist','\xa9wrt':'composer','\xa9gen':'genre','\xa9day':'date','\xa9lyr':'lyrics','\xa9pub':'organization'},MP4_NUMBERS={trkn:['tracknumber',2],disk:['discnumber',2],tmpo:['bpm',0]};
 
 const openScanDb=()=>new Promise((done,no)=>{const q=indexedDB.open('hdscan',1);q.onupgradeneeded=()=>q.result.createObjectStore('files');q.onerror=()=>no(q.error);q.onsuccess=()=>done(q.result)});
@@ -140,20 +145,22 @@ async function buildScanned(entries,coverFiles,cachePrefix,onProgress){
   return{library:{v:1,built:new Date().toISOString().slice(0,19),albums},lyrics,covers,sheets:new Map()}}
 
 HD.scanFolder=async(handle,onProgress)=>{
-  const entries=[],coverFiles=new Map();
+  const entries=[],coverFiles=new Map(),others=new Map();
   const walk=async(dir,rel)=>{for await(const[name,h]of dir.entries()){
     if(name.startsWith('.'))continue;
     if(h.kind==='directory'){if(!rel&&SCAN_SKIP.has(name.toLowerCase()))continue;await walk(h,rel?rel+'/'+name:name)}
     else if(SCAN_AUDIO.test(name))entries.push([rel?rel+'/'+name:name,()=>h.getFile()]);
-    else if(SCAN_COVER.test(name)&&!coverFiles.has(rel))coverFiles.set(rel,{name,get:()=>h.getFile()})}};
+    else if(SCAN_COVER.test(name)&&!coverFiles.has(rel))coverFiles.set(rel,{name,get:()=>h.getFile()});else otherKind(others,name)}};
   onProgress?.('Listing folder…');await walk(handle,'');entries.sort((a,b)=>compare(a[0],b[0]));
-  return buildScanned(entries,coverFiles,'dir:'+handle.name,onProgress)};
+  if(!entries.length)throw nothingIn(handle.name,others);
+  return{...await buildScanned(entries,coverFiles,'dir:'+handle.name,onProgress),others}};
 
-HD.scanFileMap=async(map,onProgress)=>{
-  const entries=[],coverFiles=new Map();
+HD.scanFileMap=async(map,onProgress,label='this folder')=>{
+  const entries=[],coverFiles=new Map(),others=new Map();
   for(const[rel,f]of map){const parts=rel.split('/'),name=parts.pop(),dir=parts.join('/');
     if(parts[0]&&SCAN_SKIP.has(parts[0].toLowerCase()))continue;
     if(SCAN_AUDIO.test(name))entries.push([rel,async()=>f]);
-    else if(SCAN_COVER.test(name)&&!coverFiles.has(dir))coverFiles.set(dir,{name,get:async()=>f})}
+    else if(SCAN_COVER.test(name)&&!coverFiles.has(dir))coverFiles.set(dir,{name,get:async()=>f});else otherKind(others,name)}
   entries.sort((a,b)=>compare(a[0],b[0]));
-  return buildScanned(entries,coverFiles,'files',onProgress)};
+  if(!entries.length)throw nothingIn(label,others);
+  return{...await buildScanned(entries,coverFiles,'files',onProgress),others}};

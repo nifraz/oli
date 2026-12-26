@@ -178,6 +178,20 @@ class Page:
         self.send("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
         self.js("new Promise(r => setTimeout(r, 80))")
 
+    def swipe(self, selector, dx, dy, index=0, x=.5, y=.5, hold=False):
+        """A finger that is put down, moved and lifted. With hold it stays down, for a look at the page meanwhile, until lift()."""
+        a, b = self.at(selector, index, x, y)
+        self.send("Input.dispatchTouchEvent", type="touchStart", touchPoints=[{"x": a, "y": b}])
+        for n in range(1, 9):
+            self.send("Input.dispatchTouchEvent", type="touchMove", touchPoints=[{"x": a + dx * n / 8, "y": b + dy * n / 8}])
+            self.js("new Promise(r => setTimeout(r, 16))")
+        if not hold:
+            self.lift()
+
+    def lift(self):
+        self.send("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[])
+        self.js("new Promise(r => setTimeout(r, 350))")
+
     def goto(self, html):
         """Open a file, or an address."""
         url = str(html) if str(html).startswith("http") else Path(html).as_uri()

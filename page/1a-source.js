@@ -140,8 +140,9 @@ HD.connectServer=async(base,token='',quiet=false)=>{
   if(!quiet)HD.say('Connected to '+(root||'this server')+(meta.transcode?' (transcoding ready)':'')+'.');
   return src};
 
+const opened=(name,scanned)=>{const out=scanned?.others;return'Opened '+name+' ('+many(HD.songs.length,'song')+').'+(out?.size?' '+saidOthers(out)+(howMany(out)>1?' were':' was')+' left out: Oli plays FLAC and M4A.':'')};
 HD.connectFolder=async(handle,onProgress)=>{
-  if(!handle){if(!window.showDirectoryPicker)throw Error('Your browser does not support folder picking. Use "Select folder files" or connect a server.');
+  if(!handle){if(!window.showDirectoryPicker)throw Error('Your browser does not support folder picking. Use a server instead.');
     handle=await showDirectoryPicker({id:'music',mode:'read'})}
   let library=null,infoObj={},scanned=null;
   try{const p=await handle.getDirectoryHandle('_Player');
@@ -153,7 +154,7 @@ HD.connectFolder=async(handle,onProgress)=>{
   saveSourceCfg({kind:'folder',name:handle.name});
   HD.mountLibrary(library,infoObj);
   if(typeof snd!=='undefined')await snd.connect(handle,true);
-  HD.say('Opened '+handle.name+' ('+many(HD.songs.length,'song')+').');
+  HD.say(opened(handle.name,scanned));
   return src};
 
 HD.connectFiles=async(fileList,onProgress)=>{
@@ -163,11 +164,11 @@ HD.connectFiles=async(fileList,onProgress)=>{
   let library=null,infoObj={},scanned=null;
   const libFile=map.get('_Player/library.js');
   if(libFile){library=parseAssign(await libFile.text());const inf=map.get('_Player/info.js');if(inf)try{infoObj=parseAssign(await inf.text())||{}}catch(e){}}
-  else{scanned=await HD.scanFileMap(map,onProgress);library=scanned.library;infoObj={}}
+  else{scanned=await HD.scanFileMap(map,onProgress,top||'this folder');library=scanned.library;infoObj={}}
   const src=filesSource(map,top||'Selected folder',scanned);
   HD.setSourceBackend(src);
   HD.mountLibrary(library,infoObj);
-  HD.say('Opened '+(top||'folder')+' ('+many(HD.songs.length,'song')+').');
+  HD.say(opened(top||'folder',scanned));
   return src};
 
 HD.connectOffline=async()=>{

@@ -104,7 +104,7 @@ $('quality').onchange=()=>{setSetting('quality',$('quality').value);HD.say('Stre
 $('offfmt').onchange=()=>setSetting('offlineFmt',$('offfmt').value);
 $('srcpick').onclick=()=>{$('set').hidden=true;showConnect(true)};
 $('srcscan').onclick=async()=>{try{$('srcscan').disabled=true;const r=await HD.source.rescan();HD.say(r.started?'Library rescan started on server. Reload in a moment.':'A rescan is already running.')}catch(e){HD.say('Could not start rescan: '+e.message)}finally{$('srcscan').disabled=false}};
-$('dirfile').onchange=()=>{const fs=$('dirfile').files;$('dirfile').value='';if(fs?.length)HD.connectFiles(fs,msg=>{const st=$('cstatus');if(st)st.textContent=msg}).catch(e=>HD.say(e.message))};
+$('dirfile').onchange=()=>{const fs=$('dirfile').files;$('dirfile').value='';if(fs?.length)HD.connectFiles(fs,msg=>{const st=$('cstatus');if(st)st.textContent=msg}).catch(e=>{const st=$('cstatus');if(st)st.textContent=e.message;else HD.say(e.message)})};
 HD.onSourceChange=paintSource;
 
 /* mobile bottom nav */
@@ -118,7 +118,8 @@ const msheet=$('msheet'),mpage=msheet.querySelector('.mpage');
 /* the menu of the song, with what the bar offers on a big screen */
 const mmore=put(el('button',null,null,'ic songmore'),'dots','More for this song');msheet.querySelector('.shut').before(mmore);mmore.onclick=()=>{if(mmore.shut){mmore.shut=false;return}const r=mmore.getBoundingClientRect();songMenu(r.left,r.bottom+3,[cur],mmore,()=>{A[live].currentTime=0;if(!sounding())HD.toggle()},[{t:'Show it in the list',i:'spot',f:HD.spot}],'Start over')};
 function paintMsheet(){if(!msheet.open)return;mpage.replaceChildren();mSeek=mWave=mT0=mT1=null;mmore.hidden=!cur?.al;mDrag=false;if(!cur){el('p','Nothing is playing.',mpage,'m');return}
-  const top=el('div',null,mpage,'mtop');HD.cover(cur.al,0,top);
+  const top=el('div',null,mpage,'mtop'),pic=HD.cover(cur.al,0,top);
+  /* the small cover until the big one is there */if(cur.al?.v&&cur.al.c&&!cur.al.noCover){const g=el('img',null,pic),gone=()=>g.remove();g.alt='';g.onerror=gone;setCoverImg(g,cur.al,gone)}
   const meta=el('div',null,mpage,'mmeta');el('h3',cur.t,meta);if(cur.a.length)people(cur.a,'a',meta);
   if(cur.al){const d=el('div',null,meta);el('button',cur.al.t,d,'nm').onclick=()=>HD.only('al',cur.al.p);if(cur.al.y)el('span',' · '+cur.al.y.slice(0,4),d,'m')}
   if(cur.al&&cur.c?.length){const d=el('div',null,meta);el('span','Music: ',d,'m');people(cur.c,'c',d,'in_')}
@@ -144,6 +145,19 @@ $('now').addEventListener('click',e=>{if(narrow.matches&&cur&&!e.target.closest(
 $('now').addEventListener('keydown',e=>{if(e.key!=='Enter'||e.target!==$('now')||!cur)return;e.preventDefault();e.stopPropagation();openMsheet()});
 for(const ev of['song','state'])HD.on(ev,paintMsheet);
 
+/* ---- a finger on the song that plays ---- to the side for the next one or the one before, and down to close the window. parts() are what goes along with the finger.
+   Far enough or fast enough counts, and anything less goes back to its place */
+function swiped(on,parts,pulls){let busy=false;on.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||!e.isPrimary||!finger.matches||!cur||busy||e.target.closest('input,.ic'))return;
+  const x=e.clientX,y=e.clientY,from=e.timeStamp,W=innerWidth,H=innerHeight;let way='',by=0;const what=()=>way==='down'?[msheet]:parts(),at=d=>way==='down'?'0 '+d+'px':d+'px 0';
+  const place=d=>{for(const p of what()){p.style.translate=d?at(d):'';p.style.opacity=d&&way==='side'?1-Math.min(.7,Math.abs(d)/W):''}},glide=(frames,ms)=>Promise.all(what().map(p=>p.animate(frames,{duration:lessMotion.matches?0:ms,easing:'ease-out'}).finished.catch(()=>{})));
+  const move=v=>{const a=v.clientX-x,b=v.clientY-y;if(!way){if(Math.hypot(a,b)<12)return;way=Math.abs(a)>Math.abs(b)?'side':b>0&&pulls?'down':'none'}if(way!=='none')place(by=way==='side'?a:Math.max(0,b))};
+  const end=async v=>{for(const[t,f]of all)removeEventListener(t,f,true);if(!way||way==='none')return;const far=Math.abs(by),fast=far/Math.max(1,v.timeStamp-from),yes=v.type==='pointerup'&&(way==='side'?far>W*.3||far>50&&fast>.5:far>H*.25||far>90&&fast>.6),off=way==='down'?H:Math.sign(by)*W*.6;busy=true;
+    try{if(!yes){const was=by;place(0);return await glide([{translate:at(was)},{translate:at(0)}],160)}
+      await glide([{translate:at(off),opacity:way==='down'?1:0}],140);place(0);if(way==='down')return msheet.close();
+      HD.step(by<0?1:-1,false,true);await glide([{translate:at(-off/2),opacity:0},{translate:at(0),opacity:1}],160)}finally{busy=false}};
+  const still=v=>{if(way&&way!=='none'&&v.cancelable)v.preventDefault()},all=[['pointermove',move],['pointerup',end],['pointercancel',end],['touchmove',still]];for(const[t,f]of all)addEventListener(t,f,{capture:true,passive:false})})}
+swiped(msheet,()=>[...mpage.querySelectorAll('.mtop,.mmeta')],true);swiped($('now'),()=>[...$('now').children]);
+
 /* ---- connect library screen (for hosted static web mode) ---- */
 const CONNECT_HIDE=['tabs','q','ck','panels','sides','topmore','bar'];
 function showConnect(canCancel=false){
@@ -154,33 +168,29 @@ function showConnect(canCancel=false){
   const box=el('div',null,ws,'connect');
   const hd=el('div',null,box,'chd');el('h1','Open your music in Oli',hd);
   if(canCancel&&LIB)el('button','Back to library',hd,'btn').onclick=()=>{document.body.classList.remove('connecting');for(const i of CONNECT_HIDE)$(i).hidden=false;layout(false);dressBar(true)};
-  el('p','Oli runs entirely in your browser. Nothing is uploaded and no account is needed. Your playlists, ratings and plays stay in this browser.',box,'m');
-  const status=el('p','',box,'m cstatus');status.id='cstatus';
-  const cards=el('div',null,box,'ccards');
+  el('p','Oli plays the FLAC and M4A files that you have. Nothing is uploaded, no account is needed, and your playlists, ratings and plays stay in this browser.',box,'m');
 
-  /* Card 1: Local folder */
-  const c1=el('section',null,cards,'ccard');el('h2','Local music folder',c1);
-  el('p','Pick a folder on this computer. Works with pre-built _Player data or scans FLAC tags directly in the browser.',c1,'m s');
-  const r1=el('div',null,c1,'row');
-  if(window.showDirectoryPicker){
-    el('button','Choose folder…',r1,'btn go').onclick=async()=>{status.textContent='Opening folder…';try{await HD.connectFolder(null,t=>status.textContent=t)}catch(e){if(e.name!=='AbortError')status.textContent=e.message;else status.textContent=''}}}
-  el('button',window.showDirectoryPicker?'Or pick folder files…':'Select folder files…',r1,'btn'+(window.showDirectoryPicker?'':' go')).onclick=()=>$('dirfile').click();
-  folderStore().then(h=>{if(!h)return;const rb=el('button','Reconnect “'+h.name+'”',r1,'btn');rb.onclick=async()=>{status.textContent='Reconnecting…';try{if(await h.requestPermission({mode:'read'})==='granted')await HD.connectFolder(h,t=>status.textContent=t);else status.textContent='Permission was not granted.'}catch(e){status.textContent=e.message}}}).catch(()=>{});
+  /* one thing to do: choose the folder, or open the one of last time again. All else is below it */
+  const main=el('section',null,box,'cmain'),row=el('div',null,main,'row'),pick=el('button','Choose your music folder',row,'btn go');
+  const status=el('p','',main,'cstatus');status.id='cstatus';status.setAttribute('role','status');const say=t=>status.textContent=t;
+  const tries=async(word,f)=>{say(word);try{await f()}catch(e){say(e.name==='AbortError'?'':e.message)}};
+  pick.onclick=()=>window.showDirectoryPicker?tries('Opening the folder…',()=>HD.connectFolder(null,say)):$('dirfile').click();
+  if(window.showDirectoryPicker)el('button','Nothing happens? Choose it in another window',main,'nm s other_').onclick=()=>$('dirfile').click();
+  folderStore().then(h=>{if(!h)return;const b=el('button','Open “'+h.name+'” again',null,'btn go');pick.textContent='Choose another folder';pick.classList.remove('go');row.prepend(b);
+    b.onclick=()=>tries('Opening the folder…',async()=>{if(await h.requestPermission({mode:'read'})!=='granted')throw Error('The browser may not read “'+h.name+'” now. Press the button again to allow it.');await HD.connectFolder(h,say)})}).catch(()=>{});
 
-  /* Card 2: Companion HTTP / static server */
-  const c2=el('section',null,cards,'ccard');el('h2','Music server (LAN / Tailscale / URL)',c2);
-  el('p','Stream from serve.py or any CORS-enabled static server. Unlocks mobile playback, zero-prompt sound tools, Opus/AAC and ALAC transcoding, and offline downloads.',c2,'m s');
-  const saved=sourceCfg(),form=el('form',null,c2,'cform');
+  /* songs that were downloaded play without any of this */
+  if(HD.offline?.count()>0){const c=el('section',null,box,'ccard');el('h2','Offline downloads',c);
+    el('p',many(HD.offline.count(),'song')+' on this device ('+fmtBytes(HD.offline.totalBytes())+'). They play without a network or a server.',c,'m s');
+    el('button','Open offline library',el('div',null,c,'row'),'btn').onclick=()=>tries('Opening…',()=>HD.connectOffline())}
+
+  const saved=sourceCfg(),srv=el('details',null,box,'ccard');el('summary','Play from a server instead',srv);srv.open=saved?.kind==='http'&&!!saved.base;
+  el('p','For music on another computer, and for phones that can’t open a folder. It is serve.py, or any web server that allows other pages (CORS). With serve.py songs can also be made smaller on the way, and be downloaded.',srv,'m s');
+  const form=el('form',null,srv,'cform');
   const urlIn=el('input',null,form);urlIn.type='url';urlIn.placeholder='https://music.example.com or http://192.168.1.10:8080';urlIn.value=saved?.base??'';urlIn.setAttribute('aria-label','Server URL');
   const tokIn=el('input',null,form);tokIn.type='password';tokIn.autocomplete='off';tokIn.placeholder='Access token (optional)';tokIn.value=saved?.token??'';tokIn.setAttribute('aria-label','Access token');
-  const r2=el('div',null,form,'row');const goBtn=el('button','Connect',r2,'btn go');goBtn.type='submit';
-  form.onsubmit=async e=>{e.preventDefault();status.textContent='Connecting…';goBtn.disabled=true;try{await HD.connectServer(urlIn.value,tokIn.value)}catch(err){status.textContent=err.message}finally{goBtn.disabled=false}};
-
-  /* Card 3: Offline downloads (if any) */
-  if(HD.offline?.count()>0){
-    const c3=el('section',null,cards,'ccard');el('h2','Offline downloads',c3);
-    el('p',many(HD.offline.count(),'song')+' cached on this device ('+fmtBytes(HD.offline.totalBytes())+'). Plays without any network or server.',c3,'m s');
-    el('button','Open offline library',c3,'btn go').onclick=async()=>{try{await HD.connectOffline()}catch(e){status.textContent=e.message}}}
+  const goBtn=el('button','Connect',el('div',null,form,'row'),'btn');goBtn.type='submit';
+  form.onsubmit=async e=>{e.preventDefault();goBtn.disabled=true;await tries('Connecting…',()=>HD.connectServer(urlIn.value,tokIn.value));goBtn.disabled=false}
 }
 
 HD.mountLibrary=(library,infoObj={})=>{

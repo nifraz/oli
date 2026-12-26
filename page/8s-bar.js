@@ -39,8 +39,8 @@ const GIVES=['bsing','bm','sleep','bf','mini','song320','be','full','aud','vol',
 let barAt={cover:70,fits:3,arr:'two',thin:false,gone:new Set()},barKey='',barSaid='';
 const barPhone=()=>narrow.matches;
 const barTight=()=>{const wide=e=>e.clientWidth,text=$('now').clientWidth-barAt.cover-12;if(barAt.arr==='rows'?text<(innerWidth<560?130:220):barAt.thin?text<230:barAt.arr==='centre'?text<150:wide($('line'))<300)return true;if($('bar').scrollWidth>wide($('bar'))+1)return true;
-  const r=['now','btns','volu','pos','marks','end'].map(i=>$(i)).filter(e=>e.offsetWidth).map(e=>{const q=e.getBoundingClientRect(),o={l:q.left,r:q.right,t:q.top,b:q.bottom};
-    /* what is in it may stick out on either side */
+  const r=['now','btns','volu','pos','marks','end'].map(i=>$(i)).filter(e=>e.getClientRects().length).map(e=>{const q=e.getBoundingClientRect(),o={l:q.left,r:q.right,t:q.top,b:q.bottom};
+    /* what is in it may stick out on either side, also when it was pressed to no width at all */
     if(e.id!=='now')for(const c of e.children)if(c.offsetWidth&&getComputedStyle(c).position!=='absolute'){const x=c.getBoundingClientRect();o.l=Math.min(o.l,x.left);o.r=Math.max(o.r,x.right)}return o});
   return r.some((p,i)=>r.some((q,j)=>j>i&&p.l<q.r-1&&q.l<p.r-1&&p.t<q.b-1&&q.t<p.b-1))};
 function barShow(){const o=bar_,g=barAt.gone,b=$('bar'),can=new Set(barButtons().map(x=>x[0])),phone=barPhone(),shown=o.tools.filter(k=>!o.off.includes(k)&&(!BARTOOLS[k]||can.has(k)&&!(phone&&(k==='mini'||k==='full')))),folded=shown.filter(k=>BARTOOLS[k]&&g.has(k));

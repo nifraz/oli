@@ -1,5 +1,5 @@
 /* the Back of a phone first closes what lies over the page. Windows do that by themselves; for the rest Chrome asks a CloseWatcher. Without one, 8v-ways.js sees to it */
-const backShuts=shut=>{if(!phone.matches||!window.CloseWatcher)return null;const w=new CloseWatcher();w.onclose=shut;return w};
+const backShuts=shut=>{if(!finger.matches||!window.CloseWatcher)return null;const w=new CloseWatcher();w.onclose=shut;return w};
 /* ---- menus ---- items are {t: text, f: what it does, on: ticked, i: icon, key: the key that does the same, sub: more items, or a function that gives them, pic: makes a small picture}, or null for a line.
    {head: text} is a title, {strip: [[icon, word, whole name, what it does]]} a row of big buttons, and {stars: songs} a row with their rating and the heart */
 HD.menu=(x,y,items,from)=>{closeMenu();const m=fillMenu('menu',items);m.from=from;m.watch=backShuts(closeMenu);from?.setAttribute('aria-expanded',true);
@@ -32,7 +32,7 @@ addEventListener('pointerdown',e=>{const m=$('menu');if(m&&!m.contains(e.target)
 /* up and down go from row to row, left and right inside a row, and into a submenu and out of it */
 addEventListener('keydown',e=>{const m=$('menu');if(!m){if(e.key!=='Escape'||document.querySelector('dialog[open]'))return;
       /* first what lies over the panels, then the panel that is enlarged */
-      if(!$('set').hidden)$('set').hidden=true;else if(large&&!fly&&!$('looks')&&!$('plook')&&!document.fullscreenElement&&e.target.tagName!=='INPUT'){HD.ui.big(null);e.preventDefault()}return}
+      if(!$('set').hidden)$('set').hidden=true;else if(atop&&!fly&&!/^(INPUT|SELECT)$/.test(e.target.tagName)){filterShut();e.preventDefault()}else if(large&&!fly&&!$('looks')&&!$('plook')&&!document.fullscreenElement&&e.target.tagName!=='INPUT'){HD.ui.big(null);e.preventDefault()}return}
   const on=document.activeElement,s=$('submenu'),box=s?.contains(on)?s:m,stops=[...box.children].filter(x=>x.querySelector('button')||x.tagName==='BUTTON'),at=stops.findIndex(x=>x.contains(on)),row=on&&box.contains(on)&&on.parentNode!==box?[...on.parentNode.querySelectorAll('button')].filter(b=>b.style.visibility!=='hidden'):null;
   const go={ArrowDown:at+1,ArrowUp:at<0?-1:at-1,Home:0,End:-1}[e.key];
   if(go!=null){const to=stops.at(go%stops.length);(to?.tagName==='BUTTON'?to:to?.querySelector('button'))?.focus()}
@@ -74,8 +74,10 @@ readUI();
 let uiTimer;const flushUI=()=>{if(!uiTimer)return;clearTimeout(uiTimer);uiTimer=null;HD.store.put(UIKEY,UI)},saveUI=()=>{clearTimeout(uiTimer);uiTimer=setTimeout(flushUI,150)};addEventListener('pagehide',flushUI);
 
 /* ---- panels ---- build(body, tools, heading) gives {paint()}. It runs when the panel is first shown */
-/* a phone is a small screen under a finger, upright or sideways (the same words are in style.css). It is narrow too, however wide it is sideways: one panel at a time */
-const P={},phone=matchMedia('(pointer:coarse) and (max-width:680px),(pointer:coarse) and (max-height:500px)'),narrow=matchMedia('(max-width:819.98px),(pointer:coarse) and (max-height:500px)');let single=null;
+/* a phone is a small screen under a finger, upright or sideways (the same words are in style.css). It is narrow too, however wide it is sideways: one panel at a time.
+   A tablet is a larger one: the songs and one panel beside them. "finger" is either */
+const P={},phone=matchMedia('(pointer:coarse) and (max-width:680px),(pointer:coarse) and (max-height:500px)'),finger=matchMedia('(pointer:coarse) and (max-width:1400px),(pointer:coarse) and (max-height:500px)'),tablet={get matches(){return finger.matches&&!phone.matches}},
+  narrow=matchMedia('(max-width:680px),(max-width:819.98px) and (pointer:fine),(max-width:819.98px) and (pointer:none),(pointer:coarse) and (max-height:500px)');let single=null;
 HD.panel=(key,title,build)=>{P[key]={key,title,build}};
 function made(k){const p=P[k];if(p.root)return p;const r=p.root=el('section',null,null,'pane'),h=p.head=el('header',null,r);r.dataset.k=k;r.setAttribute('aria-label',p.title);const name=p.name=el('h2',p.title,h),tools=p.tools=el('div',null,h,'tools');
   p.big=el('button',null,h,'ic grow');p.big.onclick=()=>HD.ui.big(k);const b=p.more=put(el('button',null,h,'ic more'),'dots',p.title+' panel: look, move or hide');b.onclick=()=>menuUnder(b,panelMenu(k));p.open=el('button',null,h,'ic open_');p.open.onclick=()=>HD.ui.fold(k,false);paneHandle(h,k);
@@ -83,7 +85,7 @@ function made(k){const p=P[k];if(p.root)return p;const r=p.root=el('section',nul
 /* what a panel is moved, folded and right-clicked by: its heading, or in Filter the first line of a list */
 function paneHandle(h,k){dragPane(h,k);const free=e=>!e.target.closest('button,input,select');h.oncontextmenu=e=>{if(!free(e))return;e.preventDefault();HD.menu(e.clientX,e.clientY,panelMenu(k),P[k].more)};
   /* a click on a folded one opens it, and the second click of a double one must not fold it again */
-  h.onclick=e=>{if(P[k].root.classList.contains('fold')&&free(e)&&Date.now()-(h.moved||0)>400){HD.ui.fold(k,false);P[k].opened=Date.now()}};h.ondblclick=e=>{if(!free(e)||pane_.lock||narrow.matches||large||Date.now()-(P[k].opened||0)<700)return;HD.ui.fold(k,!P[k].root.classList.contains('fold'))}}
+  h.onclick=e=>{if(P[k].root.classList.contains('fold')&&free(e)&&Date.now()-(h.moved||0)>400){HD.ui.fold(k,false);P[k].opened=Date.now()}};h.ondblclick=e=>{if(!free(e)||pane_.lock||narrow.matches||tablet.matches||large||Date.now()-(P[k].opened||0)<700)return;HD.ui.fold(k,!P[k].root.classList.contains('fold'))}}
 const lay=()=>UI.layouts[UI.cur],keys=l=>l.cols.flatMap(c=>c.p.map(p=>p.k)).filter(k=>P[k]),visible=l=>!!P.eq||!keysAll(l).includes('eq'),keysAll=l=>l.cols.flatMap(c=>c.p.map(p=>p.k));
 const spot=(k,cols=lay().cols)=>{for(let i=0;i<cols.length;i++){const j=cols[i].p.findIndex(p=>p.k===k);if(j>=0)return[i,j]}return null};
 const pull=k=>{const c=lay().cols,[i,j]=spot(k);c[i].p.splice(j,1);if(!c[i].p.length)c.splice(i,1)},mean=(l,f)=>l.length?l.reduce((n,x)=>n+x[f],0)/l.length:1;
@@ -97,23 +99,28 @@ const middle=all=>all.reduce((p,q)=>q.c.w>p.c.w?q:p),inTabs=x=>!!x.c.t&&x.ps.len
 const inSight=()=>{let all=sideBySide();if(lay().m&&all.length>1)all=[middle(all)];for(const x of all)x.in=inTabs(x)?[inFront(x)]:x.ps;if(all.length&&!all.some(x=>x.in.some(p=>!p.f)))delete middle(all).in[0].f;return all};
 /* unfolds it, brings it to the front of its tabs and its column back */
 const reveal=k=>{if(large!==k)large=null;const x=columnOf(k);if(!x)return;if(lay().m&&sideBySide().length>1&&middle(sideBySide()).c!==x.c)delete lay().m;if(inTabs(x)){x.c.f=k;for(const p of x.ps)delete p.f}else delete x.ps.find(p=>p.k===k).f};
+/* ---- a tablet ---- shows the widest column of the tab, and beside it one of the other panels with tabs to change it. Filter lies on top of them (atop). aside_ has the one that was chosen in each tab, or false when it was put away. None of this is saved, so the tab is as it was with a mouse */
+const aside_=new WeakMap(),ASIDE=['queue','details','lyrics'];let atop=null;
+const onTablet=()=>{const all=sideBySide(),but=x=>x.ps.filter(p=>p.k!=='filter'),has=all.filter(x=>but(x).length),x=middle(has.length?has:all),ps=has.length?but(x):x.ps,own=ps.map(p=>p.k),want=aside_.get(lay()),rest=has.flatMap(but).map(p=>p.k).filter(k=>!own.includes(k));
+  const tabs=rest.length||want?[...new Set([...rest,...ASIDE,...want?[want]:[]])].filter(k=>P[k]&&!own.includes(k)):[];return{main:{c:x.c,ps},own,tabs,front:want===false?null:tabs.includes(want)?want:tabs[0]}};
+const filterShut=()=>{if(!atop)return;atop.watch?.destroy();atop=null;layout(false)};
 /* the panels that go well together as tabs at a side */
 const SIDEPANELS=['queue','details','lyrics','spectrum','meters','eq','stats'],sideCols=()=>UI.layouts.flatMap(l=>l.cols).filter(c=>c.p.every(p=>SIDEPANELS.includes(p.k)));
 HD.ui={
   grid:()=>lay().cols.map(c=>c.p.map(p=>p.k).filter(k=>P[k])).filter(c=>c.length),
   /* on screen now. In a narrow window that is one panel only */
-  shown:k=>!!P[k]&&inLayout(k)&&drawn.has(k),
+  shown:k=>!!P[k]&&(tablet.matches||inLayout(k))&&drawn.has(k),
   place(k,near,side){if(k===near||!P[k]||!spot(near))return;if(spot(k))pull(k);const c=lay().cols,[i,j]=spot(near);
     if(side==='left'||side==='right')c.splice(i+(side==='right'?1:0),0,{w:mean(c,'w')*.8,p:[{k,h:1}]});else{c[i].p.splice(j+(side==='down'?1:0),0,{k,h:mean(c[i].p,'h')});if(c[i].t)c[i].f=k}layout()},
   shift(k,dx,dy){const c=lay().cols,at=spot(k);if(!at)return;const[i,j]=at,here=c[i].p;
     if(dy){if(!here[j+dy])return;[here[j],here[j+dy]]=[here[j+dy],here[j]]}
     else{const to=c[i+dx];if(here.length===1){if(!to)return;[c[i],c[i+dx]]=[to,c[i]]}else{here.splice(j,1);if(to)to.p.push({k,h:mean(to.p,'h')});else c.splice(dx<0?0:c.length,0,{w:mean(c,'w')*.8,p:[{k,h:1}]})}}layout()},
-  show(k){if(!P[k]||HD.ui.shown(k))return;single=k;if(!inLayout(k)){if(spot(k))pull(k);const c=lay().cols,l=c[c.length-1];l.p.push({k,h:mean(l.p,'h')})}reveal(k);layout();if(narrow.matches)step()},
-  hide(k){if(!inLayout(k))return;if(keys(lay()).length===1)return HD.say('The last panel has to stay.');pull(k);if(single===k)single=null;if(large===k)large=null;layout()},
+  show(k){if(!P[k]||HD.ui.shown(k))return;if(tablet.matches){if(k==='filter')atop={watch:backShuts(filterShut)};else if(onTablet().own.includes(k)){reveal(k);saveUI()}else aside_.set(lay(),k);return layout(false)}single=k;if(!inLayout(k)){if(spot(k))pull(k);const c=lay().cols,l=c[c.length-1];l.p.push({k,h:mean(l.p,'h')})}reveal(k);layout();if(narrow.matches)step()},
+  hide(k){if(tablet.matches){if(k==='filter')filterShut();else if(onTablet().front===k){aside_.set(lay(),false);layout(false)}return}if(!inLayout(k))return;if(keys(lay()).length===1)return HD.say('The last panel has to stay.');pull(k);if(single===k)single=null;if(large===k)large=null;layout()},
   /* only its heading stays. A column in which all are folded becomes a narrow strip */
-  fold(k,yes){const x=columnOf(k);if(!x||narrow.matches)return;if(yes&&!inSight().some(y=>y.in.some(p=>!p.f&&p.k!==k&&!(y.c===x.c&&inTabs(x)))))return HD.say('One panel has to stay open.');for(const p of inTabs(x)?x.ps:x.ps.filter(p=>p.k===k))if(yes)p.f=true;else delete p.f;if(yes&&large===k)large=null;layout()},
-  big(k){if(narrow.matches)return;large=large===k||!P[k]||!inLayout(k)?null:k;if(large)reveal(k);layout()},
-  middle(){const l=lay();if(narrow.matches||sideBySide().length<2)return HD.say('This tab has only one column.');large=null;if(l.m)delete l.m;else l.m=true;layout()},
+  fold(k,yes){const x=columnOf(k);if(!x||narrow.matches||tablet.matches)return;if(yes&&!inSight().some(y=>y.in.some(p=>!p.f&&p.k!==k&&!(y.c===x.c&&inTabs(x)))))return HD.say('One panel has to stay open.');for(const p of inTabs(x)?x.ps:x.ps.filter(p=>p.k===k))if(yes)p.f=true;else delete p.f;if(yes&&large===k)large=null;layout()},
+  big(k){if(narrow.matches||tablet.matches)return;large=large===k||!P[k]||!inLayout(k)?null:k;if(large)reveal(k);layout()},
+  middle(){const l=lay();if(tablet.matches){const{tabs,front}=onTablet();if(!tabs.length)return HD.say('This tab has only one column.');aside_.set(l,front?false:tabs[0]);return layout(false)}if(narrow.matches||sideBySide().length<2)return HD.say('This tab has only one column.');large=null;if(l.m)delete l.m;else l.m=true;layout()},
   tabbed(k,yes){const x=columnOf(k);if(!x)return;if(yes){x.c.t=true;x.c.f=k}else{delete x.c.t;delete x.c.f}for(const p of x.ps)delete p.f;layout()},
   /* all columns at a side, in every tab */
   sides(yes){for(const c of sideCols())if(yes)c.t=true;else{delete c.t;delete c.f}layout()},
@@ -129,15 +136,15 @@ HD.ui={
   reset(i){flushUI();const old=structuredClone(UI),s=standard();if(i==null){HD.store.put(UIKEY,null);readUI(true)}else{const l=s.find(l=>l.name===UI.layouts[i].name);if(!l)return;UI.layouts[i]=l}rebuild();saveUI();HD.say(i==null?'Layouts and columns are back as they were at first.':'The layout is back as it was at first.',()=>{UI=old;rebuild();saveUI()})}};
 function rebuild(){for(const k in P){P[k].root?.remove();delete P[k].root}large=null;if(HD.query.source.kind==='library')HD.query.sort=UI.sort;seen=null;tabs();layout(false)}
 /* the first layout with this panel, if it isn't on screen */
-function need(k){$('msheet').close();if(HD.ui.shown(k))return;if(inLayout(k))return HD.ui.show(k);const i=UI.layouts.findIndex(l=>visible(l)&&keys(l).includes(k));if(i>=0&&UI.layouts[i]!==lay()){HD.ui.use(i);HD.ui.show(k)}else HD.ui.show(k)}
-function panelMenu(k){const hide={t:'Hide',i:'x',f:()=>HD.ui.hide(k)},look=paneSheet.has(k)?[{t:'Look of this panel…',i:'gear',f:()=>paneSheet(k)}]:[];if(phone.matches)return[...P[k].onPhone?.()||[],...look];if(narrow.matches)return[...look,hide];const c=lay().cols,[i]=spot(k),x=columnOf(k),shut=folded.has(k),go=(dx,dy)=>()=>{HD.ui.shift(k,dx,dy);P[k].root?.querySelector('.more').focus()};
+function need(k){$('msheet').close();if(HD.ui.shown(k))return;if(inLayout(k)||tablet.matches&&(k==='filter'||SIDEPANELS.includes(k)))return HD.ui.show(k);const i=UI.layouts.findIndex(l=>visible(l)&&keys(l).includes(k));if(i>=0&&UI.layouts[i]!==lay()){HD.ui.use(i);HD.ui.show(k)}else HD.ui.show(k)}
+function panelMenu(k){const hide={t:'Hide',i:'x',f:()=>HD.ui.hide(k)},look=paneSheet.has(k)?[{t:'Look of this panel…',i:'gear',f:()=>paneSheet(k)}]:[];if(finger.matches)return[...P[k].onPhone?.()||[],...look];if(narrow.matches)return[...look,hide];const c=lay().cols,[i]=spot(k),x=columnOf(k),shut=folded.has(k),go=(dx,dy)=>()=>{HD.ui.shift(k,dx,dy);P[k].root?.querySelector('.more').focus()};
   const join=c[i].p.length>1?[]:[c[i-1],c[i+1]].flatMap(to=>{const last=to?.p.findLast(p=>P[p.k]);return last?[{t:'Put below '+P[last.k].title,i:'panels',f:()=>HD.ui.place(k,last.k,'down')}]:[]});
   return[...look,...large===k?[]:[{t:shut?'Unfold':'Fold',i:shut?'down':'up',f:()=>HD.ui.fold(k,!shut)}],...large===k||keys(lay()).length>1?[{t:large===k?'Back to its size':'Enlarge for now',i:large===k?'shrink':'grow',f:()=>HD.ui.big(k)}]:[],...x.ps.length>1?[{t:inTabs(x)?'Under each other again':'Tabs in one place',i:'queues',f:()=>HD.ui.tabbed(k,!inTabs(x))}]:[],null,
     {t:'Move left',i:'left',f:go(-1,0)},{t:'Move right',i:'right',f:go(1,0)},{t:'Move up',i:'up',f:go(0,-1)},{t:'Move down',i:'down',f:go(0,1)},...join,null,hide]}
 /* drag a panel by its title */
 const sideOf=(e,r)=>{const b=r.getBoundingClientRect(),x=(e.clientX-b.left)/b.width,y=(e.clientY-b.top)/b.height;return x<.2?'left':x>.8?'right':y<.5?'up':'down'};
 function zone(r,w){let d=$('drop');if(!r){d?.remove();return}const b=r.getBoundingClientRect(),side=w==='left'||w==='right';if(!d){d=el('div',null,document.body);d.id='drop'}Object.assign(d.style,{left:b.left+(w==='right'?b.width*.7:0)+'px',top:b.top+(w==='down'?b.height/2:0)+'px',width:b.width*(side?.3:1)+'px',height:b.height*(side?1:.5)+'px'})}
-function dragPane(h,k){h.onpointerdown=e=>{if(e.button||narrow.matches||pane_.lock||large||e.target.closest('button,input,select'))return;const x=e.clientX,y=e.clientY;let on=false,to=null;h.setPointerCapture(e.pointerId);
+function dragPane(h,k){h.onpointerdown=e=>{if(e.button||narrow.matches||tablet.matches||pane_.lock||large||e.target.closest('button,input,select'))return;const x=e.clientX,y=e.clientY;let on=false,to=null;h.setPointerCapture(e.pointerId);
     const move=v=>{if(!on){if(Math.hypot(v.clientX-x,v.clientY-y)<6)return;on=true;document.body.classList.add('moving')}
         const r=document.elementFromPoint(v.clientX,v.clientY)?.closest('.pane');to=r&&r.dataset.k!==k?[r.dataset.k,sideOf(v,r)]:null;zone(to&&r,to?.[1])};
     const end=ok=>{h.onpointermove=h.onpointerup=h.onpointercancel=null;removeEventListener('keydown',esc,true);zone(null);document.body.classList.remove('moving');if(on)h.moved=Date.now();if(ok&&to)HD.ui.place(k,...to)},esc=v=>{if(v.key==='Escape')end(false)};
@@ -155,22 +162,25 @@ const scrolled=f=>{for(const k in P){const r=P[k].root;if(r?.isConnected)for(con
 /* puts the things of one row or column on the page, with gaps between. A gap beside something folded resizes the nearest that are open */
 const between=(par,all,dir,f)=>all.forEach((x,i)=>{if(i){const p=all.slice(0,i).findLast(y=>!y.shut),q=all.slice(i).find(y=>!y.shut);par.append(p&&q?gap(dir,p.o,q.o,f,p.e,q.e):el('div',null,null,'s'+dir+' still'))}par.append(x.e)});
 /* the heading of a panel for where it is now. x is its column when that has tabs */
-function shaped(k,{fold=false,rail=false,x=null,alone=false}={}){const p=made(k),r=p.root,h=p.head,small=narrow.matches;r.classList.toggle('fold',fold);r.style.flexGrow='';(fold?folded:drawn).add(k);
-  r.classList.toggle('bare',k==='filter'&&merges()&&!fold&&!x&&large!==k);
-  h.querySelector('.ptabs')?.remove();p.name.hidden=!!x;p.tools.hidden=fold;p.more.hidden=fold||phone.matches&&!panelMenu(k).length;p.open.hidden=!fold;p.big.hidden=fold||small||alone&&large!==k;
+function shaped(k,{fold=false,rail=false,x=null,alone=false}={}){const p=made(k),r=p.root,h=p.head,small=narrow.matches||tablet.matches;r.classList.toggle('fold',fold);r.style.flexGrow='';(fold?folded:drawn).add(k);
+  r.classList.toggle('bare',k==='filter'&&merges()&&!fold&&!x&&!atop&&large!==k);r.classList.toggle('atop',k==='filter'&&!!atop);
+  h.querySelector('.ptabs')?.remove();p.name.hidden=!!x;p.tools.hidden=fold;p.more.hidden=fold||finger.matches&&!panelMenu(k).length;p.open.hidden=!fold;p.big.hidden=fold||small||alone&&large!==k;
   if(fold)put(p.open,rail||'down','Unfold '+p.title);put(p.big,large===k?'shrink':'grow',large===k?'Back to its size (Esc)':'Enlarge '+p.title+' for now').setAttribute('aria-pressed',large===k);
   h.hint=small||large===k?'':fold?'Click to unfold':pane_.lock?'The panels are locked. “Panels” unlocks them':'Drag to move this panel, double-click to fold it';
-  if(x){const t=el('div',null,null,'ptabs');h.prepend(t);for(const q of x.ps){const b=el('button',P[q.k].title,t);b.dataset.to=q.k;b.setAttribute('aria-pressed',q.k===k);b.onclick=()=>{reveal(q.k);layout();P[q.k].head.querySelector('.ptabs [data-to='+q.k+']')?.focus({preventScroll:true})}}}return r}
+  if(x){const t=el('div',null,null,'ptabs');h.prepend(t);for(const q of x.ps){const b=el('button',P[q.k].title,t);b.dataset.to=q.k;b.setAttribute('aria-pressed',q.k===k);b.onclick=()=>{if(tablet.matches)HD.ui.show(q.k);else{reveal(q.k);layout()}P[q.k].head.querySelector('.ptabs [data-to='+q.k+']')?.focus({preventScroll:true})}}}return r}
 /* what comes onto the page fades in. On another tab (all) that is also what has another place there, but the rest stays as it is */
 let tabWas=null;const places=()=>new Map([...drawn].map(k=>{const b=P[k].root?.getBoundingClientRect();return[k,b&&[b.left,b.top,b.width,b.height].map(Math.round).join()]}));
-function layout(save=true){const was=places(),other=tabWas!==lay();tabWas=lay();const w=$('ws'),one=$('one'),ks=keys(lay()),small=narrow.matches;scrolled(e=>e.y_=e.scrollTop);w.replaceChildren();drawn=new Set();folded=new Set();one.hidden=!small;if(small)large=null;
+function layout(save=true){const was=places(),other=tabWas!==lay();tabWas=lay();const w=$('ws'),one=$('one'),ks=keys(lay()),small=narrow.matches,two=tablet.matches;if(!two&&atop){atop.watch?.destroy();atop=null}scrolled(e=>e.y_=e.scrollTop);w.replaceChildren();drawn=new Set();folded=new Set();one.hidden=!small;if(small)large=null;
   if(small){if(!ks.includes(single))single=ks.includes('songs')?'songs':ks[0];one.replaceChildren(...ks.map(k=>{const b=el('button',P[k].title);b.setAttribute('aria-pressed',k===single);b.onclick=()=>HD.ui.show(k);return b}));const r=shaped(single);wide(r,1);w.append(r)}
+  else if(two){large=null;const{main,tabs,front}=onTablet(),tabbed=inTabs(main),d=el('div',null,w,'col');wide(d,64);(tabbed?[inFront(main)]:main.ps).forEach((p,i)=>{if(i)el('div',null,d,'sy still');const e=shaped(p.k,{x:tabbed?main:null});wide(e,p.h);d.append(e)});
+    if(front){el('div',null,w,'sx still');const s=el('div',null,w,'col side_'),e=shaped(front,{x:{ps:tabs.map(k=>({k}))}});wide(s,36);wide(e,1);s.append(e)}
+    if(atop){el('div',null,w,'behind_').onclick=filterShut;w.append(shaped('filter'))}}
   else if(large&&ks.includes(large)){const r=shaped(large);wide(r,1);w.append(r)}
   else{large=null;const all=inSight(),alone=all.length===1&&all[0].in.length===1&&ks.length===1;between(w,all.map((x,i)=>{const d=el('div',null,null,'col'),rail=x.in.every(p=>p.f)&&(i&&all.slice(0,i).some(y=>y.in.some(p=>!p.f))?'left':'right');d.classList.toggle('rail',!!rail);if(!rail)wide(d,x.c.w);
       between(d,x.in.map(p=>{const e=shaped(p.k,{fold:!!p.f,rail,x:inTabs(x)?x:null,alone});if(!p.f)wide(e,p.h);return{o:p,e,shut:!!p.f}}),'y','h');return{o:x.c,e:d,shut:!!rail}}),'x','w')}
-  const mid=$('sides');mid.disabled=small||sideBySide().length<2;put(mid,'sides',lay().m?'Bring the other columns back':'Only the middle column').setAttribute('aria-pressed',!!lay().m&&!mid.disabled);
+  const mid=$('sides'),aside=two&&onTablet(),alone_=two?!aside.front:!!lay().m;mid.disabled=small||(two?!aside.tabs.length:sideBySide().length<2);put(mid,'sides',alone_?'Bring the other columns back':'Only the middle column').setAttribute('aria-pressed',alone_&&!mid.disabled);
   scrolled(e=>{if(e.y_)e.scrollTop=e.y_});if(save)saveUI();HD.refresh();if(!lessMotion.matches)for(const[k,at]of places())if(!was.has(k)||was.get(k)!==at&&(other||k===large))fadeIn(P[k].root);tell('layout')}
-narrow.onchange=()=>{if(LIB)layout(false)};phone.onchange=()=>{if(LIB)layout(false);dressBar(true)};
+narrow.onchange=()=>{if(LIB)layout(false)};phone.onchange=finger.onchange=()=>{if(LIB)layout(false);dressBar(true)};
 HD.refresh=(...only)=>{for(const k in P)if(P[k].root&&(drawn.has(k)||folded.has(k))&&(!only.length||only.includes(k)))P[k].paint?.()};
 const askName=async(q,v)=>(await HD.ask(q,v))?.trim();
 function layoutMenu(i){const l=UI.layouts[i];return[{t:'Rename…',f:async()=>{const n=await askName('Name of this layout',l.name);if(n)HD.ui.rename(UI.layouts.indexOf(l),n)}},...(standard().some(s=>s.name===l.name)?[{t:'Reset',f:()=>HD.ui.reset(UI.layouts.indexOf(l))}]:[]),{t:'Delete',f:()=>HD.ui.remove(UI.layouts.indexOf(l))}]}
@@ -182,4 +192,4 @@ $('panels').append(ic('panels'),'Panels');$('panels').hint='Show or hide panels'
 /* on a phone: what has no place at the top or at the bottom */
 const ONPHONE={filter:'filter',details:'details',lyrics:'lyrics',eq:'eq',spectrum:'spectrum',meters:'bars',stats:'most'};
 put($('topmore'),'dots','More').onclick=e=>menuUnder(e.currentTarget,[...$('savesearch').hidden?[]:[{t:'Save this search…',i:'mark',f:()=>$('savesearch').click()},null],...Object.keys(ONPHONE).filter(k=>P[k]).map(k=>({t:P[k].title,i:ONPHONE[k],f:()=>need(k)})),null,{t:'Help',i:'help',f:()=>$('bh').click()}]);
-$('sides').onclick=()=>HD.ui.middle();$('panels').onclick=e=>menuUnder(e.currentTarget,[...Object.values(P).map(p=>narrow.matches?{t:p.title,on:HD.ui.shown(p.key),f:()=>need(p.key)}:{t:p.title,on:inLayout(p.key),f:()=>inLayout(p.key)?HD.ui.hide(p.key):HD.ui.show(p.key)}),null,...sideBySide().length>1&&!narrow.matches?[{t:'Only the middle column',on:!!lay().m,key:keyName(HD.KEYS.middle),f:()=>HD.ui.middle()}]:[],{t:'Lock the panels',on:pane_.lock,f:()=>setPanes({lock:!pane_.lock})},{t:'Look of the panels…',on:false,f:()=>HD.settings('panels')},null,{t:'New layout…',f:newLayout},...layoutMenu(UI.cur).map(m=>({...m,t:{'Rename…':'Rename this layout…',Reset:'Reset this layout',Delete:'Delete this layout'}[m.t]}))]);
+$('sides').onclick=()=>HD.ui.middle();$('panels').onclick=e=>menuUnder(e.currentTarget,[...Object.values(P).map(p=>narrow.matches||tablet.matches?{t:p.title,on:HD.ui.shown(p.key),f:()=>need(p.key)}:{t:p.title,on:inLayout(p.key),f:()=>inLayout(p.key)?HD.ui.hide(p.key):HD.ui.show(p.key)}),null,...(tablet.matches?onTablet().tabs.length:sideBySide().length>1&&!narrow.matches)?[{t:'Only the middle column',on:$('sides').getAttribute('aria-pressed')==='true',key:keyName(HD.KEYS.middle),f:()=>HD.ui.middle()}]:[],{t:'Lock the panels',on:pane_.lock,f:()=>setPanes({lock:!pane_.lock})},{t:'Look of the panels…',on:false,f:()=>HD.settings('panels')},null,{t:'New layout…',f:newLayout},...layoutMenu(UI.cur).map(m=>({...m,t:{'Rename…':'Rename this layout…',Reset:'Reset this layout',Delete:'Delete this layout'}[m.t]}))]);
