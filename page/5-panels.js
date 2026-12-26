@@ -38,14 +38,15 @@ addEventListener('keydown',e=>{const m=$('menu');if(!m){if(e.key!=='Escape'||doc
   else if(e.key==='Escape'||e.key==='Tab')closeMenu();else return;e.preventDefault();e.stopPropagation()},true);
 
 /* ---- a list that only holds the rows on screen ---- */
-HD.rows=(box,height,draw)=>{const sc=el('div',null,box,'vs'),inner=el('div',null,sc,'vl'),drawn=new Map();let items=[],h=height();
+/* with "same", which names the thing in a row, rows that get another place glide there, and new ones fade in */
+HD.rows=(box,height,draw,same)=>{const sc=el('div',null,box,'vs'),inner=el('div',null,sc,'vl'),drawn=new Map();let items=[],h=height();
   const paint=()=>{const from=Math.max(0,Math.floor(sc.scrollTop/h)-8),to=Math.min(items.length,Math.ceil((sc.scrollTop+sc.clientHeight)/h)+8);
     for(const[i,e]of drawn)if(i<from||i>=to){e.remove();drawn.delete(i)}
     let next=null;for(let i=to-1;i>=from;i--){let e=drawn.get(i);if(!e){e=draw(items[i],i);e.style.top=i*h+'px';e.style.height=h+'px';drawn.set(i,e)}if(e.parentNode!==inner)inner.insertBefore(e,next);next=e}};
   sc.onscroll=paint;new ResizeObserver(paint).observe(sc);
   return{sc,top:()=>Math.round(sc.scrollTop/h),go(i){sc.scrollTop=i*h;paint()},each(f){for(const[i,e]of drawn)f(e,items[i],i)},row:i=>drawn.get(i),redraw(){this.set(items,true)},
     /* a focused button stays focused, also when its row is drawn again */
-    set(list,stay){const y=stay?sc.scrollTop:0,on=document.activeElement,had=stay&&inner.contains(on)&&[...drawn].find(([,e])=>e.contains(on)),nth=had?[...had[1].querySelectorAll('button')].indexOf(on):-1;items=list;h=height();drawn.clear();inner.replaceChildren();inner.style.height=items.length*h+'px';sc.scrollTop=y;paint();if(nth>=0)drawn.get(had[0])?.querySelectorAll('button')[nth]?.focus({preventScroll:true})},
+    set(list,stay){const y=stay?sc.scrollTop:0,on=document.activeElement,had=stay&&inner.contains(on)&&[...drawn].find(([,e])=>e.contains(on)),nth=had?[...had[1].querySelectorAll('button')].indexOf(on):-1,old=items,were=stay&&same&&!lessMotion.matches&&old.length&&list.length&&same(list[0])!=null&&h===height();items=list;h=height();drawn.clear();inner.replaceChildren();inner.style.height=items.length*h+'px';sc.scrollTop=y;paint();if(were&&[...drawn].some(([i])=>!old[i]||same(old[i])!==same(list[i]))){const at=new Map(old.map((x,i)=>[same(x),i]));for(const[i,e]of drawn){const was=at.get(same(list[i])),by=was==null?null:(was-i)*h;if(by==null||Math.abs(by)>sc.clientHeight*1.2)fadeIn(e,200);else if(by)e.animate([{transform:'translateY('+by+'px)',offset:0}],{duration:200,easing:'ease-out'})}}if(nth>=0)drawn.get(had[0])?.querySelectorAll('button')[nth]?.focus({preventScroll:true})},
     show(i,middle){const y=i*h,H=sc.clientHeight;if(y<sc.scrollTop||y+h>sc.scrollTop+H)sc.scrollTop=middle?y-H/2:y<sc.scrollTop?y:y+h-H;paint()}}};
 
 /* ---- what is remembered about the screen ---- */
@@ -114,7 +115,7 @@ HD.ui={
   sides(yes){for(const c of sideCols())if(yes)c.t=true;else{delete c.t;delete c.f}layout()},
   ready(name){const r=READY().find(r=>r[0]===name);if(!r)return;UI.layouts.push({name:free(name,UI.layouts),cols:r[1]});HD.ui.use(UI.layouts.length-1)},
   toggle(k){if(!HD.ui.shown(k))HD.ui.show(k);else if(narrow.matches){single=null;layout(false)}else HD.ui.hide(k)},
-  use(i){if(!UI.layouts[i])return;UI.cur=i;single=large=null;tabs();layout();flushUI()},
+  use(i){if(!UI.layouts[i])return;UI.cur=i;single=large=null;tabs();layout();flushUI();step()},
   add(name){UI.layouts.push({name,cols:structuredClone(lay().cols)});HD.ui.use(UI.layouts.length-1)},
   rename(i,name){UI.layouts[i].name=name;tabs();saveUI()},
   remove(i){const l=UI.layouts;if(!l[i])return;if(l.filter(visible).length<2)return HD.say('One layout has to stay.');const old=structuredClone(l),was=UI.cur;l.splice(i,1);if(UI.cur>i||UI.cur>=l.length)UI.cur--;tabs();layout();HD.say('Deleted the layout '+old[i].name+'.',()=>{UI.layouts=old;HD.ui.use(was)})},
@@ -156,13 +157,15 @@ function shaped(k,{fold=false,rail=false,x=null,alone=false}={}){const p=made(k)
   if(fold)put(p.open,rail||'down','Unfold '+p.title);put(p.big,large===k?'shrink':'grow',large===k?'Back to its size (Esc)':'Enlarge '+p.title+' for now').setAttribute('aria-pressed',large===k);
   h.hint=small||large===k?'':fold?'Click to unfold':pane_.lock?'The panels are locked. “Panels” unlocks them':'Drag to move this panel, double-click to fold it';
   if(x){const t=el('div',null,null,'ptabs');h.prepend(t);for(const q of x.ps){const b=el('button',P[q.k].title,t);b.dataset.to=q.k;b.setAttribute('aria-pressed',q.k===k);b.onclick=()=>{reveal(q.k);layout();P[q.k].head.querySelector('.ptabs [data-to='+q.k+']')?.focus({preventScroll:true})}}}return r}
-function layout(save=true){const w=$('ws'),one=$('one'),ks=keys(lay()),small=narrow.matches;scrolled(e=>e.y_=e.scrollTop);w.replaceChildren();drawn=new Set();folded=new Set();one.hidden=!small;if(small)large=null;
+/* what comes onto the page fades in. On another tab (all) that is also what has another place there, but the rest stays as it is */
+let tabWas=null;const places=()=>new Map([...drawn].map(k=>{const b=P[k].root?.getBoundingClientRect();return[k,b&&[b.left,b.top,b.width,b.height].map(Math.round).join()]}));
+function layout(save=true){const was=places(),other=tabWas!==lay();tabWas=lay();const w=$('ws'),one=$('one'),ks=keys(lay()),small=narrow.matches;scrolled(e=>e.y_=e.scrollTop);w.replaceChildren();drawn=new Set();folded=new Set();one.hidden=!small;if(small)large=null;
   if(small){if(!ks.includes(single))single=ks.includes('songs')?'songs':ks[0];one.replaceChildren(...ks.map(k=>{const b=el('button',P[k].title);b.setAttribute('aria-pressed',k===single);b.onclick=()=>HD.ui.show(k);return b}));const r=shaped(single);wide(r,1);w.append(r)}
   else if(large&&ks.includes(large)){const r=shaped(large);wide(r,1);w.append(r)}
   else{large=null;const all=inSight(),alone=all.length===1&&all[0].in.length===1&&ks.length===1;between(w,all.map((x,i)=>{const d=el('div',null,null,'col'),rail=x.in.every(p=>p.f)&&(i&&all.slice(0,i).some(y=>y.in.some(p=>!p.f))?'left':'right');d.classList.toggle('rail',!!rail);if(!rail)wide(d,x.c.w);
       between(d,x.in.map(p=>{const e=shaped(p.k,{fold:!!p.f,rail,x:inTabs(x)?x:null,alone});if(!p.f)wide(e,p.h);return{o:p,e,shut:!!p.f}}),'y','h');return{o:x.c,e:d,shut:!!rail}}),'x','w')}
   const mid=$('sides');mid.disabled=small||sideBySide().length<2;put(mid,'sides',lay().m?'Bring the other columns back':'Only the middle column').setAttribute('aria-pressed',!!lay().m&&!mid.disabled);
-  scrolled(e=>{if(e.y_)e.scrollTop=e.y_});if(save)saveUI();HD.refresh();tell('layout')}
+  scrolled(e=>{if(e.y_)e.scrollTop=e.y_});if(save)saveUI();HD.refresh();if(!lessMotion.matches)for(const[k,at]of places())if(!was.has(k)||was.get(k)!==at&&(other||k===large))fadeIn(P[k].root);tell('layout')}
 narrow.onchange=()=>{if(LIB)layout(false)};
 HD.refresh=(...only)=>{for(const k in P)if(P[k].root&&(drawn.has(k)||folded.has(k))&&(!only.length||only.includes(k)))P[k].paint?.()};
 const askName=async(q,v)=>(await HD.ask(q,v))?.trim();

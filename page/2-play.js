@@ -27,6 +27,9 @@ HD.setShuffle=m=>{setMode(m);if(pos>=0)arrange(queue[pos],queue.slice(0,pos+1));
 HD.setRepeat=m=>{repeat=m;const t={'':'Repeat: off',all:'Repeat: all',one:'Repeat: this song'}[m];put($('rep'),'rep',t).setAttribute('aria-pressed',!!m);if(m==='one')el('sup','1',$('rep'));changed()};
 HD.addToQueue=ss=>{const es=ss.map(s=>({s}));base.push(...es);if(shuffle==='songs')for(const e of es)queue.splice(pos+1+Math.floor(Math.random()*(queue.length-pos)),0,e);else queue=queue.concat(es);if(pos<0&&queue.length)load(0,false);else changed()};
 HD.playNext=ss=>{if(pos<0)return HD.addToQueue(ss);const es=ss.map(s=>({s})),i=base.indexOf(queue[pos])+1;base=[...base.slice(0,i),...es,...base.slice(i)];queue=[...queue.slice(0,pos+1),...es,...queue.slice(pos+1)];changed()};
+/* at a place in the queue. Gives a function that takes them out again */
+HD.insert=(ss,i)=>{if(pos<0)return HD.addToQueue(ss);const es=ss.map(s=>({s})),now=queue[pos],before=queue[i-1];queue.splice(i,0,...es);pos=queue.indexOf(now);if(shuffle)base.splice(before?base.indexOf(before)+1:0,0,...es);else base=[...queue];changed();
+  return()=>{const out=new Set(es),on=queue[pos];out.delete(on);queue=queue.filter(e=>!out.has(e));base=base.filter(e=>!out.has(e));pos=queue.indexOf(on);changed()}};
 HD.move=(from,to)=>{const now=queue[pos];queue.splice(to,0,...queue.splice(from,1));pos=queue.indexOf(now);if(!shuffle)base=[...queue];changed()};
 HD.remove=i=>{const[e]=queue.splice(i,1);base.splice(base.indexOf(e),1);if(i===pos)load(Math.min(pos,queue.length-1),sounding()&&pos<queue.length);else{if(i<pos)pos--;changed()}};
 /* leaves the current song. Gives a function that brings the others back */

@@ -64,7 +64,7 @@ const apart=l=>{if(!found)return l;const far=l.filter(r=>r.s.far_===found),sung=
 /* values of one filter, counted with the other filters applied. "all" is how many songs that is together */
 HD.counts=k=>{HD.view;const m=new Map();let all=0;for(const{s}of rows())if(passes(s,k)&&++all)for(const key of keysOf(s,k))m.set(key,(m.get(key)||0)+1);const g=groups(k),rank=key=>g.get(key)?.rank??1e9;
   const out=[...m].map(([key,n])=>({key,name:nameOf(k,key),n}));out.all=all;return out.sort(FILTERS[k].order?(p,q)=>rank(p.key)-rank(q.key):(p,q)=>q.n-p.n||rank(p.key)-rank(q.key))};
-const requery=()=>{seen=null;$('savesearch').hidden=HD.query.source.kind!=='library'||!HD.fold(HD.query.words)&&!filtered();HD.refresh('filter','songs','albums','lists')};
+const requery=()=>{seen=null;$('savesearch').hidden=HD.query.source.kind!=='library'||!HD.fold(HD.query.words)&&!filtered();HD.refresh('filter','songs','albums','lists');step()};
 const typed=t=>{HD.query.words=t;if($('q').value!==t)$('q').value=t};
 function setQuery(source,words,pick,not={}){const same=HD.query.source.kind===source.kind&&HD.query.source.name===source.name;HD.query.source=source;HD.query.pick=pick;HD.query.not=not;typed(words);if(!same||source.kind!=='library'){sel.clear();forget();HD.query.sort=source.kind==='library'?UI.sort:null}seen=null;need('songs');requery()}
 HD.setSource=source=>setQuery(source,'',{});

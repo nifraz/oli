@@ -6,6 +6,8 @@ const inPane=(k,sel)=>{need(k);const r=P[k]?.root;return sel&&visible_(r?.queryS
 const onBar=i=>{if(visible_($(i)))return $(i);HD.settings('bar');return $('barticks')},inSet=(k,i)=>{HD.settings(k);return $(i).closest('.ln,label.c')||$(i)},theBox=()=>$('q'),theSongs=()=>inPane('songs'),theLine=()=>$('line');
 const HELP=[
 ['Find',[['Search','Type a title, an album or a person. Actors and directors work too, when the film details are there. Spelling matters little: “kadhal” finds “Kaadhalan”. Songs that only sound the same come last.',theBox],
+  ['Back to where you were','<Alt+←> or the back button of the mouse goes to the search, the filter, the album or the tab before, and <Alt+→> forward again.',null,'history undo'],
+  ['What you looked for last','Click the empty search box for your last searches and albums.',theBox,'recent history'],
   ['By a line you remember','Type some words of the lyrics in the search box or in <Ctrl+K>, in Tamil or in English letters.',theBox,'lyrics sung'],
   ['Find or do anything','<Ctrl+K> finds songs, albums and people, and does nearly everything Oli can do. “+ 2 versions” there opens the other versions of a song, also with <→>. Details lists them too.',()=>visible_($('ck'))||$('q'),'commands versions'],
   ['Only some songs','Click names in Filter. Ctrl+click picks several. Right-click a name for all songs by that person, or to leave them out.',()=>inPane('filter'),'composer singer actor year genre'],
@@ -14,6 +16,7 @@ const HELP=[
   ['Where is this song?','{spot} shows the song that plays in its list.',()=>inPane('songs','.spot')]]],
 ['Play',[['Play a list','Double-click a song. The rest of that list lines up after it.',theSongs],
   ['Play next, and more','Point at a song: the button on its cover plays it, and the two over its time are “Play next” and “More”. A right-click has playlists, the queue, a mix of similar songs, its folder and more. It works on the player bar too.',theSongs,'menu right-click folder'],
+  ['Drag songs','Drag songs or an album to a place in Playing, or to a playlist in “Playlists”. A short line shows where they will go.',theSongs,'drop mouse'],
   ['Go back or forward','Click in the progress bar, or turn the mouse wheel over it for 5 seconds. {back} and {forward} go 10. The wheel moves every other slider too. Point at the bar for the time there, and for the line that is sung if the lyrics have times.',theLine,'rewind seek wheel'],
   ['Mark a moment','{mark} marks it, and you can write a note. Click the mark on the progress bar to go there.',theLine,'bookmark note'],
   ['Music without an end','“Endless” in Playing adds similar songs when the queue runs low.',()=>inPane('queue','.endless'),'endless'],
@@ -29,6 +32,7 @@ const HELP=[
   ['Playlists that fill themselves','“+ Rules” in Playlists makes one, such as songs by one composer you haven’t played for 90 days.',()=>inPane('lists','.rules'),'smart rules'],
   ['Songs you skip','They come up less in mixes, with DJs and in shuffle. “Often skipped” in Playlists lists them.',()=>inPane('lists')]]],
 ['Know more',[['A card about it','Rest on a cover for a card about the song or the album.',theSongs,'hover'],
+  ['A cover in large','Click the cover in the player bar or in Details. Another click makes it small again.',()=>$('now').querySelector('.cov'),'picture zoom'],
   ['Names that are cut off','Point at one to read all of it. Rest on a button or a heading, and it says what a click does.',()=>inPane('songs','.hd'),'hover'],
   ['A composer or singer','“About …” over the song list, or with a right-click on a name, opens a page about them: years, partners, and albums you have not played.',()=>inPane('filter'),'person artist'],
   ['The story of a film','“Story” in Details opens the Wikipedia text about the film, if the film details have it.',()=>inPane('details','.story_'),'wikipedia'],
@@ -61,7 +65,7 @@ const HELP=[
   ['Songs that can’t play','Chrome and Edge can’t play .m4a (ALAC) songs. They are marked and skipped.',null,'alac m4a']]]];
 /* the keys by what they are for. Those that can't be changed are [what, keys] */
 const KEYGROUPS=[['Play',['play','next','prev','back','forward','louder','quieter','favourite','mark']],['In a list of songs',[['Move through the songs','↑ ↓'],['Play','Enter'],['Go to a letter, and its next part','Shift+A–Z'],['Rate, 0 clears','0–5'],['Select all','Ctrl+A'],['Remove from playlist or queue','Delete'],['Move the song there','Alt+↑ ↓']]],
-  ['Show or hide',['queue','details','lyrics','eq','spectrum','middle','sing','mini','full']],['Find',['search',['Find or do anything','Ctrl+K'],'spot','help']],['The live picture',['picture','freeze','hold']]];
+  ['Show or hide',['queue','details','lyrics','eq','spectrum','middle','sing','mini','full']],['Find',['search',['Find or do anything','Ctrl+K'],['Back to where you were','Alt+← →'],'spot','help']],['The live picture',['picture','freeze','hold']]];
 const keyText=(p,t)=>{for(const x of t.split(/(\{\w+\}|<[^>]+>)/))if(/^[{<]/.test(x)){const k=x[0]==='<'?x.slice(1,-1):HD.KEYS[x.slice(1,-1)];el('kbd',x[0]==='<'?k:k?keyName(k):'(no key)',p)}else p.append(x)};
 
 const helpBox=$('help'),helpFind=helpBox.querySelector('nav input'),helpNav=helpBox.querySelector('nav .to'),helpPage=helpBox.querySelector('.page'),helpHead=helpBox.querySelector('h2');
@@ -105,11 +109,15 @@ const states=()=>{const when=t=>new Date(t).toLocaleString([],{dateStyle:'medium
     ['Sound tools',snd.on,snd.on?'On':window.showDirectoryPicker?'Off: no equaliser and no new waveforms':'This browser does not have them',window.showDirectoryPicker?'Turn on':'',async()=>{await snd.ask();if(helpBox.open&&helpAt==='about')paintHelp(true)}],
     ['Your data',!!auto.handle&&auto.able&&!auto.odd&&!auto.trouble,!auto.handle?'Only in this browser':!auto.able?'The copy waits for your permission':auto.odd||auto.trouble?'The copy was not written':'Copied by itself'+(copied?', last on '+when(copied*1000):''),auto.handle?'Look':'Keep a copy',data]]};
 const details_=()=>['Oli, version 2',...LIB?[many(HD.songs.length,'song')+', '+many(HD.albums.length,'album')]:[],...states().map(([t,,how])=>t+': '+how),'Window: '+innerWidth+' x '+innerHeight+' at '+Math.round(devicePixelRatio*100)+'%','Browser: '+navigator.userAgent].join('\n');
+/* the sun turns and grows for a moment, and the waves go out from it, one after the other */
+const shine=sign=>{const g=sign.querySelector('.sun');if(lessMotion.matches)return;for(const a of g.getAnimations({subtree:true}))if(!(a instanceof CSSTransition))a.cancel();g.querySelector('path').animate([{transform:'rotate(0) scale(1)'},{transform:'rotate(180deg) scale(1.18)',offset:.5},{transform:'rotate(360deg) scale(1)'}],{duration:1100,easing:'ease-in-out'});g.querySelector('circle').animate([{transform:'scale(1)'},{transform:'scale(1.3)',offset:.5},{transform:'scale(1)'}],{duration:1100,easing:'ease-in-out'})};
+const sound_=sign=>{if(lessMotion.matches)return;sign.querySelectorAll('.waves path').forEach((p,i)=>{for(const a of p.getAnimations())a.cancel();p.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(1.15)',offset:.3},{opacity:0,transform:'scale(.6)',offset:.31},{opacity:1,transform:'scale(1)'}],{duration:640,delay:i*130,iterations:2,easing:'ease-out'})})};
 function paintAbout(){const hero=el('div',null,helpPage,'hero'),covers=HD.albums.filter(a=>a.v&&a.v<=192).sort((p,q)=>p.v*37%193-q.v*37%193);
   /* always the same covers, from the first sheets, so that nothing moves and little is loaded */
   if(covers.length>=12){hero.classList.add('walled');const w=el('div',null,hero,'wall');for(let i=0;i<84;i++)HD.cover(covers[i%covers.length],54,w)}
-  const sign=el('span',null,hero,'badge');sign.append($('app').querySelector('svg').cloneNode(true));el('h2','Oli',hero);el('p','A player for the music you own',hero);
-  const two=el('div',null,hero,'two');for(const[t,said,means,half]of[['ஒலி','oli','sound','waves'],['ஒளி','oḷi','light','sun']]){const b=el('button',null,two),light=on=>{for(const g of sign.querySelectorAll('g'))g.classList.toggle('dim',on&&!g.classList.contains(half))};el('b',t,b).lang='ta';el('i',said,b);el('span',means,b);b.onpointerenter=b.onfocus=()=>light(true);b.onpointerleave=b.onblur=()=>light(false)}
+  const sign=el('button',null,hero,'badge');sign.append($('app').querySelector('svg').cloneNode(true));sign.setAttribute('aria-label','Oli: sound and light');sign.onclick=()=>{shine(sign);sound_(sign)};
+  /* the two waves are one line of the picture, and here each moves by itself */const both=sign.querySelector('.waves path');for(const d of both.getAttribute('d').split(/(?=M)/)){const p=both.cloneNode();p.setAttribute('d',d);both.parentNode.append(p)}both.remove();el('h2','Oli',hero);el('p','A player for the music you own',hero);
+  const two=el('div',null,hero,'two');for(const[t,said,means,half]of[['ஒலி','oli','sound','waves'],['ஒளி','oḷi','light','sun']]){const b=el('button',null,two),light=on=>{for(const g of sign.querySelectorAll('g'))g.classList.toggle('dim',on&&!g.classList.contains(half))};el('b',t,b).lang='ta';el('i',said,b);el('span',means,b);b.onpointerenter=b.onfocus=()=>light(true);b.onpointerleave=b.onblur=()=>light(false);b.onclick=()=>half==='sun'?shine(sign):sound_(sign)}
   const go=f=>()=>{helpBox.close();f()},f=el('div',null,helpPage,'figures'),ys=HD.albums.map(a=>+(a.y||'').slice(0,4)).filter(y=>y>1000);
   for(const[n,t,act]of[[HD.songs.length,'Songs',()=>{HD.setSource({kind:'library'});need('songs')}],[HD.albums.length,'Albums',()=>need('albums')],[Math.round(sum(HD.songs)/3600),'Hours'],[ys.length?[...new Set([Math.min(...ys),Math.max(...ys)])].join('–'):'–','Years',()=>need('filter')]]){const b=el(act&&LIB?'button':'div',null,f);el('b',LIB?typeof n==='number'?n.toLocaleString('en'):n:'–',b);el('span',t,b);if(act&&LIB)b.onclick=go(act)}
   const dl=el('dl',null,helpPage,'points');for(const[t,ok,how,act,f]of states()){el('dt',t,dl);const d=el('dd',null,dl);el('i',null,d,'lamp'+(ok?'':' no'));el('span',how,d);if(!ok&&act)el('button',act,d,'btn').onclick=f}

@@ -110,7 +110,7 @@ class Page:
         # Edge now and then loses what was saved in the last moment before a page goes, also in an empty page (2 of 46 times)
         self.js("window.__old = 1; new Promise(r => setTimeout(r, 100))")
         self.send("Page.navigate", url=Path(html).as_uri())
-        self.wait("!window.__old && document.readyState === 'complete'")
+        self.wait("!window.__old && document.readyState === 'complete' && !document.querySelector('#boot')")  # the start view fades out first
 
     def reload(self):
         self.goto(self.html)
@@ -193,6 +193,7 @@ class Page:
         self._mouse("mouseReleased", x + dx, y + dy, button="left", clickCount=1)
 
     def drag(self, source, i, target, k, x=.5, y=.5):
+        self.wait("!document.getAnimations().some(a => a.constructor === Animation && a.effect.target?.closest('.vl'))")  # rows that glide are not where they will be
         a, b = self.at(source, i), self.at(target, k, x, y)
         self.drag_by(*a, b[0] - a[0], b[1] - a[1])
 

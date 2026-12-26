@@ -259,10 +259,11 @@ def test_deck_keys(page):
     assert css(page, "#prev", "background-image") == "none"  # a play button of another shape was asked for
 
 
-def test_stripes_on_details_only(page):
+def test_one_thin_line_on_every_panel(page):
+    """The same on all, so that headings side by side are at one height."""
     page.js("HD.skin('cassette')")
-    band = page.js("Object.fromEntries([...document.querySelectorAll('.pane')].map(p => [p.dataset.k, (getComputedStyle(p.querySelector('header')).backgroundImage.match(/rgb\\(/g) || []).length + ':' + new Set(getComputedStyle(p.querySelector('header')).backgroundImage.match(/rgb\\([^)]*\\)/g)).size]))")
-    assert band["details"].endswith(":3") and all(v.endswith(":1") for k, v in band.items() if k != "details") and len(band) > 2
+    tops = page.js("[...document.querySelectorAll('.pane>header')].map(h => { const s = getComputedStyle(h); return [s.backgroundImage, s.paddingTop, h.offsetHeight].join() })")
+    assert len(tops) > 2 and len(set(tops)) == 1 and "2px" in tops[0]
 
 
 def test_only_names_are_written_by_hand(page):

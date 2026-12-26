@@ -31,7 +31,7 @@ if(f){into.innerHTML=f.light+f.top+f.ws+f.bar;if(f.w!==innerWidth)box.className=
 /* the waves are a picture of their own, since a whole picture can fade also while the page is busy */
 const sign=into.querySelector('#app svg')||into.querySelector('svg');if(sign){const waves=sign.cloneNode(true),both=document.createElement('span');both.className='oli_';sign.replaceWith(both);both.append(sign,waves);sign.querySelector('.waves')?.remove();waves.querySelector('.sun')?.remove()}
 const say=document.createElement('p');say.setAttribute('role','status');say.textContent='Reading your songs…';box.append(into,say);b.append(box);
-let done=false;window.BOOTED=()=>{if(done)return;done=true;r.classList.remove('boot');if(f)return box.remove();box.classList.add('go');setTimeout(()=>box.remove(),250)};addEventListener('load',BOOTED)}
+let done=false;window.BOOTED=()=>{if(done)return;done=true;r.classList.remove('boot');box.classList.add('go');setTimeout(()=>box.remove(),250)};addEventListener('load',BOOTED)}
 </script>
 <div id="set" role="dialog" aria-labelledby="sett" hidden><nav></nav><div class="pg"><header><h2 id="sett"></h2><button class="ic shut"></button></header>
 <section data-s="look"><div id="skins" class="styles" role="group" aria-label="Skin"></div><p id="skinis" class="m" role="status"></p><div id="skinown" hidden></div><button class="btn" id="skinback" hidden>Back to this skin</button>
@@ -60,6 +60,7 @@ let done=false;window.BOOTED=()=>{if(done)return;done=true;r.classList.remove('b
 <section data-s="data"><div class="ln top"><span>Your data<br><span class="m s">Favourites, ratings, playlists, play counts, bookmarks, notes, saved searches and layouts</span></span><div class="row"><button class="btn" id="export">Export</button><button class="btn" id="import">Import</button></div></div>
 <div class="ln top"><span>Automatic copy<br><span class="m s">All of it, in a file of your choice</span></span><div id="auto"></div></div><input type="file" id="file" accept=".json" hidden>
 <div class="ln"><span>Keys</span><button class="btn" id="keysb">Keyboard shortcuts…</button></div></section></div></div>
+<dialog id="bigcover" aria-label="Cover"><button aria-label="Make it small again"><img alt=""></button><p><b></b><span></span></p></dialog>
 <dialog id="dlg"><form method="dialog"><h2></h2><input type="text" maxlength="100"><div class="row"></div></form></dialog>
 <dialog id="pal" aria-label="Find or do anything"><input type="text" placeholder="A song, an album, a person, or what to do" aria-label="Find or do anything" role="combobox" aria-expanded="true" aria-controls="palres" autocomplete="off" spellcheck="false"><div class="res" id="palres" role="listbox"></div></dialog>
 <dialog id="help" class="sheet" aria-labelledby="helpt"><nav><input type="search" placeholder="Search, or a key" aria-label="Search help"><div class="to"></div></nav><div class="pg"><header><h2 id="helpt"></h2><button class="ic shut"></button></header><div class="page"></div></div></dialog>

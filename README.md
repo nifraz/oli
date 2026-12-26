@@ -22,6 +22,8 @@ to install. It only ever reads your music files. The pictures here are from a li
 - **Filters that combine:** composer, singer, lyricist, decade, language, genre, quality, label, rating and folder. Each list can be
   searched, sorted by name or by number of songs, and made taller or shorter. Different spellings of one name, such as "S.P." and
   "S. P.", count as one.
+- **Back to where you were:** Alt+← or the back button of the mouse goes to the search, filter, album or tab before, at the same place in
+  the list. The empty search box offers your last searches and albums.
 - **A strip of letters** beside long lists: click K, point at it for Ka, Ki and Ko, or drag along it. Sorted by year or time, it shows
   decades or minutes. Shift and a letter do the same.
 - **Songs under their albums,** as a table with the columns you choose, or on two lines, with star ratings, favourites and play counts.
@@ -35,6 +37,7 @@ to install. It only ever reads your music files. The pictures here are from a li
   cover with the next three songs. It takes the colour of the cover, and a click on the cover brings you back to Oli.
 - **Playlists, a queue you can reorder, saved searches,** and export to `.m3u8`.
 - **Playlists that fill themselves** from rules, such as one composer, the 1980s, not played for 90 days, 50 songs.
+- **Drag songs or an album** to a place in the queue or to a playlist.
 - **Queues that come back.** Start another list, and the queue you were in is set aside with its song and second.
 - **Shuffle that spreads** composers, singers and titles, and leaves what you heard lately or often skip for later.
 - **Bookmarks and notes** at a moment of a song, shown on the progress bar, or for the whole song.

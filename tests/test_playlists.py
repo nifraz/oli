@@ -511,11 +511,11 @@ def test_resume_keeps_shuffle_and_removed_songs(own_library, open_page):
     assert "Meenamma" in queue(page)
 
 
-def test_dragging_stays_inside_one_list(page):
+def test_songs_of_the_queue_do_not_go_into_the_list_of_songs(page):
+    """They go to a playlist in Playlists, and songs go to Playing (test_ways.py)."""
     page.js(f"HD.play({AASAI}, 0); HD.audio.pause(); HD.addToList('Rain', {ALAI})")
     show(page, "Rain")
     before = queue(page), cells(page)
-    page.drag(ROW, 2, QUEUE, 0)
     page.drag(QUEUE, 2, ROW, 0)
     assert (queue(page), cells(page)) == before
 

@@ -1,6 +1,6 @@
 /* ---- favourites and play counts ---- */
 let fav=new Set(HD.store.get('fav',[]));
-HD.favourite=s=>HD.store.change('fav',f=>f.includes(s.i)?f.filter(i=>i!==s.i):[...f,s.i],[]);
+HD.favourite=s=>{if(HD.store.change('fav',f=>f.includes(s.i)?f.filter(i=>i!==s.i):[...f,s.i],[]).includes(s.i))for(const b of document.querySelectorAll('.hrt'))if(b.song===s)pop(b.firstChild)};
 const heart=(s,par)=>{const b=put(el('button',null,par,'ic hrt'),'heart','Favourite');b.song=s;b.setAttribute('aria-pressed',fav.has(s.i));b.onclick=()=>HD.favourite(s);return b};
 watchers.push(k=>{if(k==='fav'){fav=new Set(HD.store.get('fav',[]));spoil('h');if(HD.query.source.name==='Favourites')reread(true);for(const b of document.querySelectorAll('.hrt'))if(b.song)b.setAttribute('aria-pressed',fav.has(b.song.i))}});
 /* ---- ratings, 1 to 5 ---- */
@@ -11,7 +11,7 @@ HD.rate=(ss,n)=>{const had=ss.map(s=>[s.i,rate[s.i]]);setRates(ss.map(s=>[s.i,n]
 HD.love=(ss,on)=>{const ids=ss.map(s=>s.i).filter(i=>fav.has(i)!==on),set=(ids,on)=>{const all=new Set(ids);HD.store.change('fav',f=>on?[...new Set([...f,...ids])]:f.filter(i=>!all.has(i)),[])};set(ids,on);
   if(ids.length>1)HD.say(on?'Added '+many(ids.length,'song')+' to favourites.':'Removed '+many(ids.length,'song')+' from favourites.',()=>set(ids,!on))};
 /* clicking the star a song already has takes its rating away */
-const stars=(s,par)=>{const e=el('span',null,par,'st');e.paint=()=>{const n=rate[s.i]||0;e.replaceChildren();for(let i=1;i<=5;i++){const b=el('button',i<=n?'★':'☆',e,i<=n?'y':'');b.tabIndex=-1;b.setAttribute('aria-label',i+(i>1?' stars':' star'));b.onclick=()=>HD.rate([s],i===n?0:i)}};e.paint();return e};
+const stars=(s,par)=>{const e=el('span',null,par,'st');e.paint=()=>{const n=rate[s.i]||0;e.replaceChildren();for(let i=1;i<=5;i++){const b=el('button',i<=n?'★':'☆',e,i<=n?'y':'');b.tabIndex=-1;b.setAttribute('aria-label',i+(i>1?' stars':' star'));b.onclick=()=>{HD.rate([s],i===n?0:i);if(i!==n)[...e.children].slice(0,i).forEach((x,k)=>pop(x,k*35))}}};e.paint();return e};
 watchers.push(k=>{if(k==='rate'){rate=HD.store.get('rate',{});spoil('r');delete groupCache.rate;if(HD.query.pick.rate||HD.query.not.rate)seen=null;HD.refresh('filter',...HD.query.pick.rate?['songs','albums']:[]);for(const e of document.querySelectorAll('.st'))e.paint?.()}});
 /* ---- play counts: [times, last time] ---- */
 let plays=HD.store.get('plays',{});

@@ -110,7 +110,7 @@ def test_only_what_stays_the_same(page):
     page.js("HD.toggle();1")
     page.wait("document.body.classList.contains('sounding')")
     hold(page)
-    assert page.js(f"{COPY}.querySelectorAll('#ws .pb *,.bars').length") == 0
+    assert page.js(f"{COPY}.querySelectorAll('#ws .pb :not(.bones),.bars').length") == 0 and page.js(f"[...{COPY}.querySelectorAll('#ws .pb')].every(e=>!e.textContent)")
     assert page.js("document.body.classList.contains('sounding')") is False
     assert page.js(f"{COPY}.querySelector('.in').inert") is True and page.js("document.elementFromPoint(700,400).closest('#boot')!=null")
     shape = page.js(f"{COPY}.querySelector('#pp').innerHTML")

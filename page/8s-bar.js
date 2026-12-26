@@ -64,8 +64,9 @@ addEventListener('resize',()=>dressBar());
 
 /* ---- the song on it ---- */
 const fileFacts=s=>{const h=k=>bar_.audio.includes(k),q=/^\d/.test(s.q||s.al?.q||'')?s.q||s.al.q:'';return[[h('format')&&s.f?.split('.').pop().toUpperCase(),h('depth')&&quality(q)],[h('rate')&&s.r&&count(s.r)+' kbps',h('size')&&s.z&&(s.z/1024).toFixed(1)+' MB']].map(l=>l.filter(Boolean).join(' · ')).filter(Boolean)};
-function showNow(){const n=$('now'),r=$('marks');n.replaceChildren();r.replaceChildren();document.title=cur?cur.t+' – Oli':'Oli';const{cover,fits}=barAt;if(!cur){const c=el('div',null,n,'cov');c.style.width=c.style.height=cover+'px';c.append(ic('note'));el('span','Pick a song to start.',n,'m');paintState();paintTime();return}
-  const s=cur,al=s.al,has=k=>bar_.lines.includes(k),named=(line,all,kind)=>people(all,kind,line,'in_');HD.cover(al,cover,n);const d=el('div',null,n);el('b',s.t,d,'cut');const parts=[];
+/* the names of the next song fade in, and its cover when it is of another album */
+let nowWas=null;function showNow(){const n=$('now'),r=$('marks'),was=nowWas;nowWas=cur;if(was!==cur)Promise.resolve().then(()=>{for(const e of n.children)if(!e.matches('.cov')||was?.al!==cur?.al)fadeIn(e,200)});n.replaceChildren();r.replaceChildren();document.title=cur?cur.t+' – Oli':'Oli';const{cover,fits}=barAt;if(!cur){const c=el('div',null,n,'cov');c.style.width=c.style.height=cover+'px';c.append(ic('note'));el('span','Pick a song to start.',n,'m');paintState();paintTime();return}
+  const s=cur,al=s.al,has=k=>bar_.lines.includes(k),named=(line,all,kind)=>people(all,kind,line,'in_');const pic=HD.cover(al,cover,n);if(al)opens(pic,al);const d=el('div',null,n);el('b',s.t,d,'cut');const parts=[];
   if(has('singers')&&s.a.length)parts.push(l=>named(l,s.a,'a'));if(al&&has('album'))parts.push(l=>{el('button',al.t,l,'nm').onclick=()=>HD.only('al',al.p);if(al.y)l.append(' · '+al.y.slice(0,4))});
   if(al){const by=[['Music: ',s.c,'c',has('composer')],['Words: ',s.l,'l',has('words')]].filter(x=>x[3]&&x[1].length);if(by.length)parts.push(l=>by.forEach(([word,all,kind],i)=>{l.append((i?' · ':'')+word);named(l,all,kind)}))}
   const file=al?fileFacts(s):[];if(bar_.aud==='under'&&file.length)parts.push(l=>l.append(file.join(' · ')));
