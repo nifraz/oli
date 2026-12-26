@@ -136,6 +136,11 @@ class Page:
     def text(self, selector):
         return self.js(f"[...document.querySelectorAll({json.dumps(selector)})].map(e => e.textContent)")
 
+    def table(self):
+        """The songs as a table, with a cover and the album in each row. At first they stand under their albums."""
+        self.js("HD.store.change('settings', s => ({...s, panels: {sview: 'table'}}), {}); new Promise(r => setTimeout(r, 100))")
+        self.reload()
+
     def tab(self, name):
         """Open a layout by its name."""
         self.js(f"[...document.querySelectorAll('#tabs .tab')].find(b => b.textContent === {json.dumps(name)}).click()")

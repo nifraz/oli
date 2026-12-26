@@ -10,7 +10,7 @@ const settle=(f,r,above,left)=>{const H=f.ownerDocument.defaultView.innerHeight,
    "tip", the name of a button, with the key that does the same, or a short fact: it comes soon
    "hint", what a click does or what else there is to know: it comes when the pointer rests
    and a text with the class "cut" goes on in place where it is cut off, by itself */
-const TIPKEYS={be:'eq',bf:'spectrum',bl:'lyrics',bd:'details',bq:'queue',prev:'prev',next:'next',pp:'play',mini:'mini',full:'full',bh:'help',bm:'mark',bsing:'sing',bback:'back',ahead:'forward'};
+const TIPKEYS={be:'eq',bf:'spectrum',bl:'lyrics',bd:'details',bq:'queue',prev:'prev',next:'next',pp:'play',mini:'mini',full:'full',bh:'help',bm:'mark',bsing:'sing',sides:'middle',bback:'back',ahead:'forward'};
 $('app').hint='About Oli';$('ck').tip='Find or do anything';
 const SOON=320,RESTS=950;let tipBox=null,tipAt=null,hushed=null,tipSoon=[],tipLast=-1e9;
 const isCut=e=>e.classList.contains('cut')&&e.scrollWidth>e.clientWidth;
@@ -40,7 +40,7 @@ const cardTop=(f,a,name,...lines)=>{const cover=HD.cover(a,112,f);
   /* the small cover is there at once, and the sharp one comes over it */
   if(a.v&&a.c&&!a.noCover){const g=el('img',null,cover);g.alt='';g.decoding='async';g.onerror=()=>g.remove();g.src=enc(within(a,a.c))}
   const d=el('div',null,f,'t');el('b',name,d);for(const[t,c]of lines)if(t)el('div',t,d,c)};
-const cardShow=c=>{if(!c.isConnected||$('menu')||document.body.classList.contains('moving'))return;const tile=c.closest('.al');if(tile)return albumCard(c,tile);const s=c.closest('.tr,.qi')?.song;if(!s?.al||s.gone)return;const f=overIt('card',c),a=s.al;
+const cardShow=c=>{if(!c.isConnected||$('menu')||document.body.classList.contains('moving'))return;const tile=c.closest('.al,.ah');if(tile)return tile.album&&albumCard(c,tile);const s=c.closest('.tr,.qi')?.song;if(!s?.al||s.gone)return;const f=overIt('card',c),a=s.al;
   cardTop(f,a,s.t,[list(s.a),'m'],[a.t+(a.y?' · '+a.y.slice(0,4):'')]);const p=plays[s.i],dl=el('dl',null,f);
   for(const[n,v]of[['Music',list(s.c)],['Lyrics',list(s.l)],['Film',s.sure&&s.film?.d.length?'directed by '+list(s.film.d):''],['Sound',[quality(a.q),s.d?fmt(s.d):''].filter(Boolean).join(' · ')],['Played',p?many(p[0],'time')+', last on '+fullDay(p[1]):'Never'],['Rating',rate[s.i]?'★'.repeat(rate[s.i]):''],['Note',(marks[s.i]||[]).find(e=>e[0]===null)?.[1]||'']])if(v){el('dt',n,dl);el('dd',v,dl)}
   const row=c.closest('.tr,.qi').getBoundingClientRect();settle(f,row,false,c.getBoundingClientRect().left)};
@@ -54,7 +54,7 @@ const cardStart=(c,soon)=>{cardLeave();if(c){cardFor=c;cardSoon=setTimeout(()=>c
 /* buttons on the row the pointer is on: play on the cover, "Play next" and "More" over the time */
 let hot=null;function undress(){if(!hot)return;for(const b of hot.querySelectorAll('.pl,.acts'))b.remove();hot.classList.remove('hot');hot=null}
 const small=(par,n,label,f)=>{const b=put(el('button',null,par,'ic'),n,label);b.tabIndex=-1;b.onclick=e=>{e.stopPropagation();f(e)};return b};
-function dress(r){undress();const s=r.song;if(!s||s.gone)return;hot=r;r.classList.add('hot');const inQueue=r.classList.contains('qi'),here=inQueue?r.at===pos:s===cur,play=()=>here?HD.toggle():inQueue?queueList.go(r.at):playRows(r.at),on=here&&sounding(),cover=r.querySelector('.cov');
+function dress(r){undress();const s=r.song;if(!s||s.gone)return;hot=r;r.classList.add('hot');const inQueue=r.classList.contains('qi'),here=inQueue?r.at===pos:s===cur,play=()=>here?HD.toggle():inQueue?queueList.go(r.at):playRows(r.at),on=here&&sounding(),cover=r.querySelector(inQueue?'.cov,.nr':'.cov');
   const playButton=par=>{const b=small(par,on?'pause':'play',on?'Pause':'Play '+s.t,play);b.classList.remove('ic');return b};if(cover){const b=playButton(cover);b.className='pl';b.tip=''}if(inQueue)return;
   const cell=r.querySelector('[data-c=d]')||r.querySelector('[data-c=t]')||r.lastChild,box=el('span',null,cell,'acts');box.dataset.over=cell.dataset.c;if(!cover)playButton(box).className='ic';
   small(box,'after','Play next',()=>playAfter([s]));small(box,'dots','More',e=>{const q=e.currentTarget.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:q.left,clientY:q.bottom+2}))})}
@@ -64,9 +64,9 @@ function dressTile(b){undressTile();const a=b.album,c=b.querySelector('.cov');if
   add('play','Play',()=>{setMode(shuffle==='songs'?'':shuffle);HD.play(a.s,0)});if(c.offsetWidth>=90)add('plus','Add',x=>HD.addMenu(x,a.s))}
 /* the mini player has a page of its own, with no rows and no covers to point at */
 const hovers=doc=>{doc.addEventListener('pointerover',e=>{if(e.pointerType==='touch')return;const t=e.target;if(t.nodeType!==1)return;
-    const c=t.closest('.rnd')?null:t.closest('.tr .cov,.qi .cov,.al .cov');if(c!==cardFor||c&&!c.isConnected){if(c&&!e.buttons)cardStart(c);else cardLeave()}
+    const c=t.closest('.rnd')?null:t.closest('.tr .cov,.qi .cov,.al .cov,.ah .cov');if(c!==cardFor||c&&!c.isConnected){if(c&&!e.buttons)cardStart(c);else cardLeave()}
     if(e.buttons)return tipLeave();if(c)tipLeave();else tipStart(t);
-    const r=t.closest('.tr,.qi');if(r!==hot){if(r)dress(r);else undress()}const b=t.closest('.al');if(b!==hotTile){if(b)dressTile(b);else undressTile()}},{passive:true});
+    const r=t.closest('.tr,.qi');if(r!==hot){if(r)dress(r);else undress()}const b=t.closest('.al,.ah');if(b!==hotTile){if(b)dressTile(b);else undressTile()}},{passive:true});
   doc.documentElement.addEventListener('pointerleave',()=>{tipLeave();cardLeave();undress()});
   /* moving with the Tab key or the arrows shows the same. A dialog that puts the focus on its first button does not */
   let moved=-1e9;for(const t of['pointerdown','wheel','keydown'])doc.defaultView.addEventListener(t,e=>{cardLeave();if(t==='pointerdown')tipHush();else tipLeave();if(t==='keydown'&&/^(Tab|Arrow)/.test(e.key))moved=performance.now()},{capture:true,passive:true});

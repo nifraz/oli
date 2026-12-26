@@ -82,7 +82,7 @@ def test_any_skin_of_your_own_can_be_read(page, theme):
 
 def test_without_a_skin_nothing_is_different(page):
     assert page.js("[document.documentElement.dataset.shape, document.documentElement.dataset.prog]") == ["oli", "wave"]
-    assert [css(page, ROW, "font-family").split(",")[0], css(page, ".pane", "border-top-width"), css(page, ".pane", "box-shadow"), css(page, "#tex", "opacity"), css(page, "#ws", "padding-left")] == ['"Segoe UI"', "0px", "none", "0", "6px"]
+    assert [css(page, ROW, "font-family").split(",")[0], css(page, ".pane", "border-top-width"), css(page, ".pane", "box-shadow"), css(page, "#tex", "opacity"), css(page, "#ws", "padding-left")] == ['"Segoe UI"', "0px", "none", "0", "3px"]
     assert not page.js("['--bg', '--pane', '--fg', '--gap', '--ff'].some(n => document.documentElement.style.getPropertyValue(n))")
 
 

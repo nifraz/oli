@@ -44,7 +44,7 @@ def test_open_and_close(page):
 def test_sections(page):
     page.tap("#bs")
     names = page.text("#set nav button")
-    assert names == ["Look", "Player bar", "Menus", "Library", "Sound", "Your data"]
+    assert names == ["Look", "Panels", "Player bar", "Menus", "Library", "Sound", "Your data"]
     for i, name in enumerate(names):
         page.tap("#set nav button", i)
         assert page.text("#sett") == [name] and page.js("[...document.querySelectorAll('#set section')].filter(s => s.offsetHeight).length") == 1

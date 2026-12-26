@@ -108,13 +108,13 @@ def test_buttons_have_one_size(page):
         heads: seen('.pane>header .ic').map(e => [e.className, box(e).w, box(e).h, box(e).y - box(e.closest('header')).y])})""")
     assert len(got["bar"]) >= 11 and {tuple(x[1:]) for x in got["bar"]} == {(32, 32)}
     assert {x[1] for x in got["top"]} == {32}
-    assert len(got["heads"]) >= 12 and {tuple(x[1:3]) for x in got["heads"]} == {(28, 28)} and max(abs(x[3]) for x in got["heads"]) <= 1
+    assert len(got["heads"]) >= 12 and {tuple(x[1:3]) for x in got["heads"]} == {(27, 25)} and max(abs(x[3]) for x in got["heads"]) <= 1
 
 
 def test_actions_are_icons_with_a_name(page):
     page.js("HD.ui.show('lists'); HD.play(HD.songs, 0)")
     got = look(page, "seen('.pane>header button, #bar button:not(.nm, .time):not(.st button)').map(e => [e.className, !!e.querySelector('svg path, svg circle'), e.textContent.trim(), e.getAttribute('aria-label') || '', e.tip])")
-    assert {"addfilter", "columns", "endless", "clear", "rules", "new", "more"} <= {c for x in got for c in x[0].split()}
+    assert {"grow", "columns", "endless", "clear", "rules", "new", "more"} <= {c for x in got for c in x[0].split()}
     for name, icon, text, label, title in got:
         assert icon and text in ("", "1") and len(label) > 3 and title, name
 

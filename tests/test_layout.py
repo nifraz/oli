@@ -71,7 +71,7 @@ def test_menu_keys(page):
     page.js("document.querySelector('.pane[data-k=details] > header .more').focus()")
     page.click(".pane[data-k=details] > header .more")
     page.key("ArrowDown")
-    assert page.js("document.activeElement.textContent") == "Move right"
+    assert page.js("document.activeElement.textContent") == "Fold"  # after the look of the panel
     page.key("Escape")
     assert page.js("[!!document.querySelector('#menu'), document.activeElement.className.includes('more')]") == [False, True]
 
@@ -349,7 +349,7 @@ def test_look(page):
 def test_reset_brings_back_the_columns(page):
     page.js("HD.sortBy('t'); HD.sortBy('y')")
     page.click("#reset")
-    assert page.js("HD.query.sort") == ["al", 1] and page.text(".hd .by") == ["Album ▴"]
+    assert page.js("HD.query.sort") == ["al", 1] and page.text(".hd .by") == ["# ▴"]
 
 
 @pytest.mark.parametrize("width", [420, 700, 830, 1000, 1400])

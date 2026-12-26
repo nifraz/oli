@@ -7,7 +7,7 @@
 </style>
 <body>
 <div id="light" aria-hidden="true"></div><div id="tex" class="tex" aria-hidden="true"></div>
-<div id="top"><button id="app"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle class="f" cx="10" cy="12" r="3.2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4.7 12H2M6.2 8.2 4.3 6.3M6.2 15.8 4.3 17.7M10 6.7V4M10 17.3V20"/></g><g class="waves"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M14.2 7.8a6 6 0 0 1 0 8.4M17.1 4.9a10 10 0 0 1 0 14.2"/></g></svg>Oli</button><div id="tabs" role="tablist" aria-label="Layouts"></div><input id="q" type="search" placeholder="Search songs, albums, people" aria-label="Search"><button id="ck" aria-label="Find or do anything">Ctrl K</button><button id="savesearch" class="btn" hidden>Save search</button><button class="btn" id="panels"></button><button class="ic" id="bh"></button><button class="ic" id="bs"></button></div>
+<div id="top"><button id="app"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle class="f" cx="10" cy="12" r="3.2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4.7 12H2M6.2 8.2 4.3 6.3M6.2 15.8 4.3 17.7M10 6.7V4M10 17.3V20"/></g><g class="waves"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M14.2 7.8a6 6 0 0 1 0 8.4M17.1 4.9a10 10 0 0 1 0 14.2"/></g></svg>Oli</button><div id="tabs" role="tablist" aria-label="Layouts"></div><input id="q" type="search" placeholder="Search songs, albums, people" aria-label="Search"><button id="ck" aria-label="Find or do anything">Ctrl K</button><button id="savesearch" class="btn" hidden>Save search</button><button class="ic" id="sides"></button><button class="btn" id="panels"></button><button class="ic" id="bh"></button><button class="ic" id="bs"></button></div>
 <div id="one" hidden></div>
 <main id="ws"></main>
 <div id="remind" hidden><span>Your favourites and playlists exist only in this browser. Save a copy?</span><button class="btn" id="remindyes">Export</button><button class="btn" id="remindno">Not now</button></div>
@@ -28,6 +28,7 @@
 <label class="ln"><span>Row height</span><input type="range" id="rowh" min="22" max="46"></label><label class="ln"><span>Text size</span><input type="range" id="fsz" min="11" max="17"></label>
 <div class="ln"><span>Corners</span><div class="ops" id="corners"></div></div>
 <div class="ln"><span>Letters</span><div class="ops" id="letters_"></div></div><div class="ln"><span>Pattern</span><div class="ops" id="patterns"></div></div><div class="ln"><span>Contrast</span><div class="ops" id="contrast"></div></div></section>
+<section data-s="panels"></section>
 <section data-s="bar"></section>
 <section data-s="menus"><div class="ln top"><span>In the menu of a song<br><span class="m s">Play, the queue, stars and heart are always there</span></span><div class="ticks_" id="menuticks"></div></div></section>
 <section data-s="library"><div class="ln"><span>Open Oli on</span><select id="start" aria-label="Open Oli on"><option value="home">Home</option><option value="last">The tab I left</option></select></div>

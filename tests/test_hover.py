@@ -13,6 +13,7 @@ ALAI = "HD.albums.find(a => a.t === 'Alai Payuthey')"
 @pytest.fixture
 def page(library, open_page):
     p = open_page(library)
+    p.table()
     p.js(f"HD.only('al', {AASAI}.p); HD.audio.muted = true")
     return p
 
@@ -112,6 +113,7 @@ def test_card_goes_for_a_menu_and_a_key(page):
 
 def test_card_under_the_lowest_row_stays_in_the_window(library, open_page):
     page = open_page(library, height=420)
+    page.table()
     n = page.js(f"[...document.querySelectorAll('{ROW}')].findLastIndex(r => r.getBoundingClientRect().bottom < innerHeight - 100)")
     over(page, f"{ROW} .cov", n)
     page.wait("!!document.querySelector('#card')")
@@ -243,7 +245,7 @@ def test_what_a_click_does_comes_later(page):
     page.wait("document.querySelector('#tipname')?.textContent === 'Click to sort, drag to move, right-click for more'")
     over(page, ".pane[data-k=songs] header .more")  # a button in the title of a panel does not tell how to move the panel
     page.js("new Promise(r => setTimeout(r, 1200))")
-    assert page.text("#tipname") == ["Songs panel: move or hide"]
+    assert page.text("#tipname") == ["Songs panel: look, move or hide"]
 
 
 def test_a_click_ends_it(page):

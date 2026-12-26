@@ -103,8 +103,10 @@ to install. It only ever reads your music files. The pictures here are from a li
   dark form and draws the song's progress in its own way, from the needle of a dial to the reels of a tape. Panels and buttons stay where they are.
 - **Six styles for the player bar,** from a slim line to a waveform across the window. Choose its height, the names on it, the format and
   bitrate of the file, the shape of the progress, and which buttons it has, in your order.
-- **Panels you arrange yourself.** Drag them, stack them, resize them, and keep several arrangements as tabs. Full screen shows the same
-  view without the browser.
+- **Panels you arrange yourself.** Drag them, stack them, resize them, fold them, put them in one place as tabs, or enlarge one for a
+  while. Keep several arrangements, or start from a ready-made one. Full screen shows the same view without the browser.
+- **Six styles for the panels,** and each panel has choices of its own: songs by album, as a table or on two lines, filters under or
+  beside each other, the cover beside, above or behind the title, and what Details and Home show, in your order.
 - **Right-click** works on songs, albums, names, filters, playlists and the player bar. A name can also be left out: everyone but one
   composer, for example. What the menu of a song holds is yours to choose.
 - **Keyboard and mouse wheel** for nearly everything. The keys are shown on a picture of the keyboard, and each can be changed.

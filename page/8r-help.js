@@ -45,8 +45,10 @@ const HELP=[
   ['Meters','Stereo, loudness and balance of what you hear. They are in “Panels”.',()=>inPane('meters'),'loudness'],
   ['Colours of the waveform','In the progress bar, red is bass, yellow is the middle with the voice, and blue is high. Settings turns the colours off.',theLine,'progress bar'],
   ['Albums that run on','“Join songs without a gap” plays an album as one piece of sound. It needs the sound tools, FLAC files, and crossfade off.',()=>inSet('sound','join'),'gapless join gap']]],
-['Make it yours',[['Panels','Drag a panel by its title to move it, and drag the gaps to resize. “Panels” shows or hides them.',()=>$('panels'),'layout move'],
-  ['Tabs','Each tab is a layout. + saves the present one as new. Right-click a tab to rename, reset or delete it.',()=>$('tabs'),'layout'],
+['Make it yours',[['Panels','Drag a panel by its heading to move it, and drag the gaps to resize. “Panels” shows or hides them, and can lock them.',()=>$('panels'),'layout move lock'],
+  ['How the panels look','Six styles, the space between, and the headings. “…” in a heading has “Look of this panel”: songs by album or as a table, what Details shows, the size of the lyrics and more.',()=>inSet('panels','panestyles'),'style gap glass outline cards by album table two lines row height'],
+  ['Room when you need it','Double-click a heading to fold the panel. {middle} leaves only the middle column. “…” enlarges a panel for a while, until <Esc>, or makes the panels of a column tabs in one place.',()=>$('sides'),'fold enlarge maximise hide columns tabs'],
+  ['Tabs','Each tab is a layout. + has ready-made ones, and saves the present one as new. Right-click a tab to rename, reset or delete it.',()=>$('tabs'),'layout arrangement'],
   ['Columns','Click a column heading to sort, drag it to move it, right-click it for more columns.',()=>inPane('songs','.hd'),'sort heading'],
   ['Colours and sizes','Settings has the colours, the light of the cover, density, corners, letters, a black background, more contrast and what is in the menu of a song.',()=>inSet('look','accents'),'theme settings look'],
   ['Skins','Ten other looks, from a wooden radio to a song book, and one that you mix yourself. Each draws the progress in its own way. Panels and buttons stay where they are. In <Ctrl+K>, type “skin”.',()=>inSet('look','skins'),'theme look style glass radio cassette kolam song book silk amplifier text nineties'],
@@ -59,7 +61,7 @@ const HELP=[
   ['Songs that can’t play','Chrome and Edge can’t play .m4a (ALAC) songs. They are marked and skipped.',null,'alac m4a']]]];
 /* the keys by what they are for. Those that can't be changed are [what, keys] */
 const KEYGROUPS=[['Play',['play','next','prev','back','forward','louder','quieter','favourite','mark']],['In a list of songs',[['Move through the songs','↑ ↓'],['Play','Enter'],['Go to a letter, and its next part','Shift+A–Z'],['Rate, 0 clears','0–5'],['Select all','Ctrl+A'],['Remove from playlist or queue','Delete'],['Move the song there','Alt+↑ ↓']]],
-  ['Show or hide',['queue','details','lyrics','eq','spectrum','sing','mini','full']],['Find',['search',['Find or do anything','Ctrl+K'],'spot','help']],['The live picture',['picture','freeze','hold']]];
+  ['Show or hide',['queue','details','lyrics','eq','spectrum','middle','sing','mini','full']],['Find',['search',['Find or do anything','Ctrl+K'],'spot','help']],['The live picture',['picture','freeze','hold']]];
 const keyText=(p,t)=>{for(const x of t.split(/(\{\w+\}|<[^>]+>)/))if(/^[{<]/.test(x)){const k=x[0]==='<'?x.slice(1,-1):HD.KEYS[x.slice(1,-1)];el('kbd',x[0]==='<'?k:k?keyName(k):'(no key)',p)}else p.append(x)};
 
 const helpBox=$('help'),helpFind=helpBox.querySelector('nav input'),helpNav=helpBox.querySelector('nav .to'),helpPage=helpBox.querySelector('.page'),helpHead=helpBox.querySelector('h2');

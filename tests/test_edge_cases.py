@@ -119,8 +119,8 @@ def test_seek_bar_let_go_where_it_started(page):
     page.wait("HD.audio.readyState >= 1")
     page.js("""(() => { const s = document.querySelector('#seek'); s.value = 300; s.dispatchEvent(new Event('input'));
         s.value = 0; s.dispatchEvent(new Event('input')); s.dispatchEvent(new PointerEvent('pointerup', {bubbles: true})) })()""")
-    page.js("new Promise(r => setTimeout(() => { HD.audio.currentTime = .5; setTimeout(r, 300) }, 50))")
-    assert abs(int(page.js("document.querySelector('#seek').value")) - 500) < 30
+    page.js("new Promise(r => setTimeout(() => { HD.audio.currentTime = .5; r() }, 50))")
+    page.wait("Math.abs(document.querySelector('#seek').value - 500) < 30")
 
 
 def test_adding_the_same_export_again(page):

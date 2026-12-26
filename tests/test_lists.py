@@ -48,6 +48,7 @@ def test_only_set_stars_and_hearts_show(page):
 
 @pytest.mark.parametrize("width", [2200, 1619, 1300])
 def test_short_columns_take_what_they_need(many, width):
+    many.table()
     many.size(width, 900)
     got = look(many, f"Object.fromEntries(seen('{SONGS} .tr')[0].childNodes.values().map(d => [d.dataset.c, box(d).w]))")
     assert 30 <= got["y"] <= 60 and 40 <= got["d"] <= 60 and 55 <= got["r"] <= 85 and 24 <= got["h"] <= 36
@@ -67,6 +68,7 @@ def test_headings_fit_and_stand_over_their_column(page):
 
 
 def test_a_short_column_can_be_made_wider(page):
+    page.table()
     page.size(1619, 928)
     width = lambda n: page.js(f"document.querySelectorAll('{SONGS} .hd > div')[{n}].getBoundingClientRect().width")
     before = [width(n) for n in range(8)]

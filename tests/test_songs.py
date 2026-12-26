@@ -162,6 +162,7 @@ def heads(page):
 
 
 def test_columns(page):
+    page.table()
     assert heads(page) == ["Album", "Title", "Singers", "Composer", "Year", "Time", "Rating", "Favourite"]
     page.click(".pane[data-k=songs] .columns")
     choose(page, "Genre")
@@ -184,6 +185,7 @@ def test_columns(page):
 
 
 def test_last_column_stays(page):
+    page.table()
     for name in ["Album", "Title", "Singers", "Composer", "Year", "Time", "Rating", "Favourite"]:
         page.click(".pane[data-k=songs] .columns")
         choose(page, "✓" + name)
@@ -206,6 +208,7 @@ def test_numbers_of_discs(page):
 
 
 def test_rating(page):
+    page.table()
     page.tap(ROW, 2)
     page.press("4")
     song = page.js("HD.songs.find(s => s.t === 'Pulveli').i")
@@ -418,6 +421,7 @@ def test_clicking_a_half_hidden_row_does_not_scroll(tmp_path, open_page):
     """Otherwise the second click of a double-click lands on another song."""
     songs = [{"i": str(n), "f": f"{n}.flac", "t": f"S{n:03}", "n": n} for n in range(300)]
     page = open_page(made_up(tmp_path / "x", [{"p": "A", "t": "A", "s": songs}]))
+    page.table()
     box = "document.querySelector('.pane[data-k=songs] .vs')"
     page.js(f"{box}.scrollTop = 100; new Promise(requestAnimationFrame)")
     x, y = page.js(f"(() => {{ const r = {box}.getBoundingClientRect(); return [r.left + 60, r.top + 3] }})()")
