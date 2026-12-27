@@ -184,6 +184,9 @@ To stream your library to a phone, unlock zero-prompt Web Audio sound tools acro
 On Linux and macOS, `./lan-server.sh "/path/to/music"` does all of it: it builds the page, looks for new songs and starts the server. The other
 devices open the address that it prints.
 
+While it runs, the server says which devices connect, the songs that they load, and what goes wrong. A browser loads the next song a little before
+this one ends. `--verbose` prints every request too.
+
 Each device has its own quality, in *Settings > Library*: the original file, or Opus or AAC at 320, 160 or 128 kbps and a few more. This needs
 `ffmpeg` on the server. What was made is kept, up to `--cache-mb`, so the next time it starts at once. A lossy song that is no bigger than the
 quality you chose comes as it is.
@@ -214,7 +217,7 @@ The songs share the screen with one panel: the queue, the details or the lyrics.
 
 Browsers keep some things for secure addresses. When you open Oli from another device at a plain `http://` address, the live view, the meters, joining songs without a gap, downloads and installing Oli are not there, and the rest works. For those, put `serve.py` behind something that gives it an `https://` address, such as Tailscale Serve or Caddy. `http://127.0.0.1` on the same computer counts as secure.
 
-Optional flags: `--token SECRET` (requires `Authorization: Bearer` or `?token=...`), `--cors-origin https://your-host`, `--cache-mb 2048`, and `--build`. A `Dockerfile` is also included for container deployments.
+Optional flags: `--token SECRET` (requires `Authorization: Bearer` or `?token=...`), `--cors-origin https://your-host`, `--cache-mb 2048`, `--build`, and `--verbose`. A `Dockerfile` is also included for container deployments.
 
 The server gives out songs, covers and the player's own data, and no other files of your music folder. Without a token it answers only its own page, the published Oli and pages of the same computer, and only at an IP address, a name without dots or a local name such as `my-pc.local` or a Tailscale name. If you give it a name of your own, such as `music.example.com`, start it with `--token`, or with `--cors-origin` and that address.
 

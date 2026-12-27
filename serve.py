@@ -30,6 +30,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import build_player
+import info
 from scan import AUDIO
 
 HERE = Path(__file__).resolve().parent
@@ -60,6 +61,84 @@ mimetypes.add_type("audio/ogg", ".oga")
 mimetypes.add_type("audio/ogg", ".opus")
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+
+def _windows_colours():
+    """The older window of Windows shows colours only when it is asked to."""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+    screen, mode = ctypes.windll.kernel32, ctypes.c_ulong()
+    out = ctypes.c_void_p(screen.GetStdHandle(-11))
+    return bool(screen.GetConsoleMode(out, ctypes.byref(mode)) and screen.SetConsoleMode(out, mode.value | 4))
+
+
+def has_colours(out):
+    return bool(out and out.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb" and _windows_colours())
+
+
+def many(n, thing):
+    return f"{n:,} {thing}{'' if n == 1 else 's'}"
+
+
+class Terminal:
+    """What the server says while it runs: who connects, the songs they load, scans, and what goes wrong."""
+    AGAIN = 900  # seconds. A browser asks for a song in many pieces, and for the next one before this one ends
+
+    def __init__(self, music_root):
+        self.library = music_root / "_Player" / "library.js"
+        self.lock, self.seen, self.names, self.read = threading.Lock(), {}, {}, None
+        self.colours = has_colours(sys.stdout)
+
+    def paint(self, text, code):
+        return f"\x1b[{code}m{text}\x1b[0m" if self.colours else text
+
+    def say(self, text, who="", code=""):
+        if os.environ.get("OLI_SERVE_QUIET"):
+            return
+        text = "".join(c if c.isprintable() else "?" for c in " ".join(text.split()))  # it may come from anyone who asks
+        with self.lock:
+            print(f"  {self.paint(time.strftime('%H:%M'), 2)}  {self.paint(f'{who:<15}', 36) + '  ' if who else ''}{self.paint(text, code) if code else text}", flush=True)
+
+    def once(self, text, who, code=""):
+        """Not again while the same goes on."""
+        now = time.monotonic()
+        with self.lock:
+            new = now - self.seen.get((who, text), -self.AGAIN) >= self.AGAIN
+            if len(self.seen) > 1000:
+                self.seen = {k: at for k, at in self.seen.items() if now - at < self.AGAIN}
+            self.seen[who, text] = now
+        if new:
+            self.say(text, who, code)
+
+    def songs(self):
+        """{path: "title, album (year)"} of the library as it is now."""
+        try:
+            read = self.library.stat().st_mtime_ns
+        except OSError:
+            return self.names
+        with self.lock:
+            if read != self.read:
+                names = {}
+                for album in info.last(self.library).get("albums", ()):
+                    folder, title, year = (album.get(k, "") for k in "pty")
+                    name = title + (f" ({year})" if year and str(year) not in title else "")
+                    for song in album.get("s", ()):
+                        file = song.get("f", "")
+                        names[f"{folder}/{file}" if folder else file] = ", ".join(x for x in (song.get("t") or Path(file).stem, name) if x)
+                self.names, self.read = names, read
+            return self.names
+
+    def answered(self, who, method, path, status, why):
+        """After each answer. Most of them are routine, such as covers."""
+        path = unquote(urlparse(path).path).lstrip("/")
+        if status >= 400:
+            self.once(f"{why or HTTPStatus(status).phrase}: /{path}", who, 31)
+        elif path == "api/meta":  # the first thing that Oli asks
+            self.once("connected", who, 32)
+        elif method == "GET" and Path(path).suffix.lower() in AUDIO_EXTS:
+            path = path.removeprefix("stream/")
+            self.once(self.songs().get(path) or Path(path).stem, who)
 
 
 class TranscodeCache:
@@ -235,8 +314,9 @@ def is_local_name(host):
 
 
 def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="", cors_origin="",
-                cache_dir=None, cache_mb=2048, ffmpeg_bin=None):
+                cache_dir=None, cache_mb=2048, ffmpeg_bin=None, verbose=False):
     music_root = Path(music_root).resolve()
+    terminal = Terminal(music_root)
     web_root = Path(web_dir).resolve() if web_dir and Path(web_dir).is_dir() else None
     ffmpeg = ffmpeg_bin or shutil.which("ffmpeg")
     if cache_dir is None:
@@ -251,12 +331,15 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
         if not scan_lock.acquire(blocking=False):
             return False
         scan_state.update(running=True, error="")
+        terminal.say("Looking for new songs")
         def worker():
             try:
                 res = build_player.build(music_root, progress=lambda *_: None)
                 scan_state.update(running=False, last={"at": int(time.time()), "songs": res["songs"], "albums": res["albums"]}, error="")
+                terminal.say(f"The library is up to date: {many(res['songs'], 'song')}, {many(res['albums'], 'album')}", code=32)
             except Exception as e:
                 scan_state.update(running=False, error=str(e))
+                terminal.say(f"The library stays as it was: {e}", code=31)
             finally:
                 scan_lock.release()
         threading.Thread(target=worker, daemon=True).start()
@@ -297,6 +380,11 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
+        def handle(self):
+            """Everything that is asked over one connection. Browsers drop them at a reload or a jump in a song, also between two requests."""
+            with contextlib.suppress(ConnectionError):
+                super().handle()
+
         def _own_name(self):
             """Was the server asked by a name that only this network gives? A website can point its own name at this computer, and
             the browser would then let it read the answers. A token, or --cors-origin, says that other names are fine."""
@@ -306,10 +394,17 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
         def _refuse_name(self):
             self._send_error(HTTPStatus.FORBIDDEN, "Oli does not know this address. Start serve.py with --token or --cors-origin to use it")
 
+        why = ""  # of an answer that is an error
+
         def log_message(self, fmt, *args):
-            if os.environ.get("OLI_SERVE_QUIET"):
-                return
-            super().log_message(fmt, *args)
+            if verbose and not os.environ.get("OLI_SERVE_QUIET"):
+                super().log_message("%s", re.sub(r"([?&]token=)[^&\s\"]*", r"\1...", fmt % args))
+
+        def log_request(self, code="-", size="-"):
+            super().log_request(code, size)
+            why, self.why = self.why, ""
+            # without a path it was no request that could be read, such as https to this plain server
+            terminal.answered(self.client_address[0], self.command, getattr(self, "path", ""), int(code), why)
 
         def _welcome(self, origin):
             """May a page from this address use the server? With a token any may, since it has to know the token. Without one it is
@@ -357,6 +452,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 self.wfile.write(body)
 
         def _send_error(self, status, msg):
+            self.why = msg
             self._send_json(status, {"error": msg})
 
         def _packed(self, path, st):
@@ -520,6 +616,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                     for chunk in job.chunks():
                         self.wfile.write(f"{len(chunk):x}\r\n".encode("ascii") + chunk + b"\r\n")
                     if job.error:  # without the end mark the browser knows that a part is missing
+                        terminal.once(f"Stopped in the middle of {src.name}: {job.error}", self.client_address[0], 31)
                         self.close_connection = True
                     else:
                         self.wfile.write(b"0\r\n\r\n")
@@ -592,6 +689,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
 
     server = ThreadingHTTPServer((host, port), Handler)
     server.daemon_threads = True
+    server.terminal = terminal
     return server
 
 
@@ -603,6 +701,22 @@ def lan_ip():
             return s.getsockname()[0]
     except OSError:
         return "127.0.0.1"
+
+
+def greet(server, folder, host, web_dir, token):
+    """The first lines: what is served, and the addresses to open."""
+    paint, port, everywhere = server.terminal.paint, server.server_address[1], host in ("0.0.0.0", "::")
+    songs = server.terminal.songs()
+    albums = len({path.rpartition("/")[0] for path in songs})
+    print(f"\n  {paint(f'Oli {build_player.VERSION}', 1)}\n")
+    print(f"  Music     {folder}  ({many(len(songs), 'song')}, {many(albums, 'album')})")
+    print(f"  Here      {paint(f'http://127.0.0.1:{port}/' if everywhere else f'http://{host}:{port}/', 36)}")
+    if everywhere:
+        print(f"  Network   {paint(f'http://{lan_ip()}:{port}/', 36)}")
+    print(f"  Smaller streams {'on' if shutil.which('ffmpeg') else 'off (ffmpeg not found)'}, {'access token needed' if token else 'no access token'}")
+    if not web_dir:
+        print("  These addresses have no page yet. Make it with: python3 build_web.py --out dist")
+    print("  Ctrl+C to stop\n", flush=True)
 
 
 def main():
@@ -621,7 +735,10 @@ def main():
     parser.add_argument("--cache-dir", type=Path, default=None, help="transcode cache directory")
     parser.add_argument("--cache-mb", type=int, default=2048, help="max transcode cache size in MB (default: 2048)")
     parser.add_argument("--build", action="store_true", help="run build_player.py before starting")
+    parser.add_argument("--verbose", action="store_true", help="also print every request")
     args = parser.parse_args()
+    if sys.stdout:
+        sys.stdout.reconfigure(errors="replace")  # the name of a song may hold any character
 
     if not args.folder or not args.folder.is_dir():
         parser.error("specify your music folder, e.g.: python3 serve.py /path/to/music")
@@ -632,19 +749,8 @@ def main():
     web_dir = args.web_dir if args.web_dir and args.web_dir.is_dir() else None
     server = make_server(args.folder, host=args.host, port=args.port, web_dir=web_dir,
                          token=args.token, cors_origin=args.cors_origin,
-                         cache_dir=args.cache_dir, cache_mb=args.cache_mb)
-    print(f"Serving {args.folder.resolve()}")
-    if args.host in ("0.0.0.0", "::"):
-        ip = lan_ip()
-        print(f"Local:  http://127.0.0.1:{args.port}/")
-        print(f"LAN:    http://{ip}:{args.port}/")
-    else:
-        print(f"URL:    http://{args.host}:{args.port}/")
-    if not web_dir:
-        print("Note:   No dist/ web bundle found. Run `python3 build_web.py --out dist` to serve the web app directly.")
-    print("Transcoding:", "enabled (ffmpeg found)" if shutil.which("ffmpeg") else "disabled (ffmpeg not found)")
-    if args.token:
-        print("Access token required (Bearer header or ?token=...).")
+                         cache_dir=args.cache_dir, cache_mb=args.cache_mb, verbose=args.verbose)
+    greet(server, args.folder.resolve(), args.host, web_dir, args.token)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

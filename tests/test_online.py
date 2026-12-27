@@ -1,10 +1,12 @@
 """Tests for Oli's online capabilities: 18-band EQ presets, static PWA build, and serve.py companion proxy."""
 import gzip
 import http.client
+import io
 import json
 import os
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -555,3 +557,137 @@ def test_one_address_let_in_is_not_every_name(open_server):
     port, scans = open_server(cors_origin="https://my.example")
     assert _ask(port, "GET", "/_Player/library.js", host="evil.example")[0] == 403
     assert _ask(port, "POST", "/api/scan", "http://evil.example", "evil.example")[0] == 403 and scans == []
+
+
+@pytest.mark.parametrize("path", ["/_Player/library.js", "/long.flac"])
+def test_a_browser_that_hangs_up_is_no_error(open_server, tmp_path, monkeypatch, path):
+    """Browsers drop connections all the time: at a reload, at a jump in a song. Between two requests, or in the middle of an answer."""
+    port, _ = open_server()
+    (tmp_path / "m/long.flac").write_bytes(bytes(30_000_000))  # more than fits in the buffers of the connection
+    errors, ended = [], threading.Event()
+    close = serve.ThreadingHTTPServer.shutdown_request
+    monkeypatch.setattr(serve.ThreadingHTTPServer, "handle_error", lambda *_: errors.append(sys.exc_info()[1]))
+    monkeypatch.setattr(serve.ThreadingHTTPServer, "shutdown_request", lambda self, request: (close(self, request), ended.set()))
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+        s.sendall(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".encode())
+        assert s.recv(65536).startswith(b"HTTP/1.1 200")
+        time.sleep(0.2)  # the server now waits for the next request, or for room to send more
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0))  # reset, not a goodbye
+    assert ended.wait(10) and errors == []
+    assert _ask(port, "GET", "/_Player/library.js")[0] == 200
+
+
+@pytest.fixture
+def terminal(tmp_path):
+    """terminal(*options, **environment) runs serve.py as people do. Gives its port, and a function that stops it and gives what it printed."""
+    songs = [{"p": "Tamil/Alai (2003)", "t": "Alai", "y": "2003", "s": [{"f": "01 - One.flac", "t": "One"}, {"f": "02 - Two.flac", "t": "இரண்டு"}]},
+             {"p": "Loose", "s": [{"f": "x\x1b[2J.flac"}]}]
+    (tmp_path / "m/_Player/covers").mkdir(parents=True)
+    (tmp_path / "m/_Player/library.js").write_text(info.handed("LIBRARY", {"v": 1, "albums": songs}), "utf-8")
+    (tmp_path / "m/_Player/covers/0.webp").write_bytes(b"x")
+    for album in songs[:1]:
+        (tmp_path / "m" / album["p"]).mkdir(parents=True)
+        for song in album["s"]:
+            (tmp_path / "m" / album["p"] / song["f"]).write_bytes(bytes(1000))
+    running = []
+
+    def start(*options, **environment):
+        env = {k: v for k, v in os.environ.items() if k not in ("OLI_SERVE_QUIET", "OLI_TOKEN")}
+        out = (tmp_path / "printed").open("w+b")
+        run = subprocess.Popen([sys.executable, serve.__file__, str(tmp_path / "m"), "--port", "0", "--cache-dir", str(tmp_path / "c"),
+                                "--web-dir", str(tmp_path / "none"), *options],
+                               stdout=out, stderr=subprocess.STDOUT, env={**env, "PYTHONIOENCODING": "utf-8", **environment})
+        running.append((run, out))
+
+        def printed():
+            return (tmp_path / "printed").read_bytes().decode(environment.get("PYTHONIOENCODING", "utf-8"))
+        _until(lambda: "Ctrl+C" in printed())
+        port = int(printed().split("http://127.0.0.1:")[1].split("/")[0])
+
+        def stop():
+            time.sleep(0.2)
+            run.kill()
+            run.wait()
+            return printed()
+        return port, stop
+    yield start
+    for run, out in running:
+        run.kill()
+        run.wait()
+        out.close()
+
+
+ONE, TWO = "/Tamil/Alai%20(2003)/01%20-%20One.flac", "/Tamil/Alai%20(2003)/02%20-%20Two.flac"
+
+
+def _events(printed):
+    """What the server said after its first lines, without the times."""
+    return [line.split(None, 1)[1] for line in printed.split("Ctrl+C to stop")[1].splitlines() if line.strip()]
+
+
+def test_the_terminal_says_what_happens(terminal, tmp_path):
+    port, stop = terminal()
+    for path in ("/api/meta", "/_Player/library.js", "/_Player/covers/0.webp", ONE, TWO, ONE, ONE, "/stream" + TWO + "?format=orig", "/api/meta", "/gone.flac", "/gone.flac"):
+        _ask(port, "GET", path)
+    _ask(port, "HEAD", "/_Player/library.js")
+    printed = stop()
+    assert "Oli " + build_player.VERSION in printed and f"{tmp_path / 'm'}  (3 songs, 2 albums)" in printed
+    assert [" ".join(e.split()) for e in _events(printed)] == [
+        "127.0.0.1 connected", "127.0.0.1 One, Alai (2003)", "127.0.0.1 இரண்டு, Alai (2003)", "127.0.0.1 Not found: /gone.flac"]
+    assert "\x1b" not in printed and "HTTP/1.1" not in printed
+
+
+def test_a_terminal_without_the_letters_of_a_song(terminal):
+    port, stop = terminal(PYTHONIOENCODING="cp1252")
+    assert _ask(port, "GET", TWO)[0] == 200
+    assert "??????, Alai (2003)" in stop()
+
+
+def test_nobody_else_writes_to_the_terminal(terminal):
+    """A path can hold signs that would clear the screen, and a token would be read by whoever sees the log."""
+    port, stop = terminal("--token", "abc", "--verbose")
+    _ask(port, "GET", "/%1b[2Jgone?token=abc")
+    _ask(port, "GET", "/api/meta?token=wrong")
+    printed = stop()
+    assert "\x1b" not in printed and "token=abc" not in printed and "token=wrong" not in printed
+    assert "Not found: /?[2Jgone" in printed and "Invalid or missing token: /api/meta" in printed
+    assert '"GET /api/meta?token=... HTTP/1.1" 401' in printed
+
+
+def test_the_terminal_says_why_a_name_is_refused(terminal):
+    port, stop = terminal()
+    _ask(port, "GET", "/api/meta", host="music.example")
+    assert "--token or --cors-origin" in _events(stop())[0]
+
+
+def test_the_terminal_tells_of_a_scan(open_server, monkeypatch, capsys):
+    monkeypatch.delenv("OLI_SERVE_QUIET")
+    port, _ = open_server()
+
+    def scan():
+        _until(lambda: _ask(port, "POST", "/api/scan")[0] == 202)
+    scan()
+    said = []
+    _until(lambda: said.append(capsys.readouterr().out) or "0 songs, 0 albums" in "".join(said))
+
+    def broken(*_, **__):
+        raise OSError("disk gone")
+    monkeypatch.setattr(build_player, "build", broken)
+    scan()
+    _until(lambda: said.append(capsys.readouterr().out) or "disk gone" in "".join(said))
+
+
+def test_how_many():
+    assert [serve.many(n, "album") for n in (0, 1, 1234)] == ["0 albums", "1 album", "1,234 albums"]
+
+
+def test_colours_only_in_a_terminal(monkeypatch):
+    class Screen(io.StringIO):
+        def isatty(self):
+            return True
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setattr(serve, "_windows_colours", lambda: True)
+    assert serve.has_colours(Screen()) and not serve.has_colours(io.StringIO())
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert not serve.has_colours(Screen())
