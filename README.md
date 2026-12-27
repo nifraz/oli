@@ -46,7 +46,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 ## Discover
 
-![Home, with the films released on this day and albums that were never played](screens/home.webp)
+![Home, with the albums played last, the films released on this day and albums that were never played](screens/home.webp)
 
 - **Home** brings back what you forgot: films released on this day, albums you like and haven't played for a long time, and
   albums you never played.
@@ -167,9 +167,27 @@ To stream your library to a phone, unlock zero-prompt Web Audio sound tools acro
 
     python3 serve.py "/path/to/music" --host 0.0.0.0 --port 8080 --web-dir dist
 
-On a phone Oli shows one panel at a time: Home, Library, Albums, Queue and Playlists are at the bottom of the screen, or at the left when the phone is held sideways. Tap the song in the player, or pull it up, for its cover, waveform, file format and bitrate, rating, shuffle, repeat and the sleep timer. Hold a button there to read its name. Push the cover or the player to the side for another song, and pull the cover down to close it. In the queue, drag a song by the lines at its end. The screen stays on while you read the lyrics of the song that plays. The menu beside the search box opens Filter, Details, Lyrics and the sound tools.
+### On a phone
 
-On a tablet the songs share the screen with one panel: the queue, the details or the lyrics. Filter opens over the songs.
+<p align="center"><img src="screens/phone.webp" width="920" alt="Oli on a phone: Home, the songs, Now playing with the waveform and the buttons that play at the bottom, and the spectrum"></p>
+
+- **One panel at a time:** Home, Library, Albums, Queue and Playlists are at the bottom of the screen, or at the left when the phone is held
+  sideways. The menu beside the search box opens Filter, Details, Lyrics and the sound tools.
+- **Now playing:** tap the song in the player, or pull it up. From the bottom up it has the buttons that play, the waveform with the format and
+  the bitrate of the file, and signs for the lyrics, the equaliser, the spectrum, the details, the sleep timer and the download. The rating is
+  under the name of the song. Hold a button to read its name.
+- **With a finger:** push the cover or the player to the side for another song, and pull the cover down to close it. In the queue, drag a song
+  by the lines at its end.
+- **Lyrics:** the screen stays on while you read those of the song that plays.
+- **Away from home:** download an album in Now playing, or any songs in their menu. A ring shows how far it is, and a check that it is there.
+
+### On a tablet
+
+<p align="center"><img src="screens/tablet.webp" width="820" alt="Oli on a tablet: the songs in rows of two lines, and the queue beside them"></p>
+
+The songs share the screen with one panel: the queue, the details or the lyrics. Filter opens over the songs.
+
+### Addresses and safety
 
 Browsers keep some things for secure addresses. When you open Oli from another device at a plain `http://` address, the live view, the meters, joining songs without a gap, downloads and installing Oli are not there, and the rest works. For those, put `serve.py` behind something that gives it an `https://` address, such as Tailscale Serve or Caddy. `http://127.0.0.1` on the same computer counts as secure.
 
