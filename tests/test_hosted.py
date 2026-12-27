@@ -250,6 +250,34 @@ def test_the_sheet_on_a_phone(phone):
     assert page.js("document.querySelector('.mctl [aria-label^=Shuffle]').getAttribute('aria-pressed')") == "true"
 
 
+def test_the_sign_of_the_equaliser_tells_that_it_is_on(phone):
+    page, sign = phone, "document.querySelector('.macts [aria-label^=Equaliser]')"
+    for on in (True, False):
+        page.js(f"document.querySelector('#msheet').close(); HD.setEq({{on: {str(on).lower()}}}); document.querySelector('#now b').click()")
+        page.wait("document.querySelector('#msheet').open")
+        assert page.js(f"[{sign}.classList.contains('dot'), {sign}.getAttribute('aria-label').startsWith('Equaliser: on')]") == [on, on]
+
+
+def test_the_download_is_seen_in_now_playing(phone):
+    """Its progress used to be behind the window only."""
+    page, sign = phone, "document.querySelector('.macts button:last-child')"
+    page.js("""window.held = []; { const real = fetch; let n = 0; window.fetch = (u, ...a) => /fmt=|\\.(flac|m4a)/i.test(u) && n++ >= 2 ? new Promise(r => held.push(r)).then(() => real(u, ...a)) : real(u, ...a) }
+        window.freed = () => { for (const r of held.splice(0)) r() }; HD.store.change('settings', s => ({...s, offlineFmt: 'orig'}), {}); document.querySelector('#now b').click()""")
+    page.wait("document.querySelector('#msheet').open")
+    n = page.js("HD.state.queue[HD.state.pos].al.s.length")
+    assert page.js(f"{sign}.getAttribute('aria-label')") == "Download album"
+    page.js(f"{sign}.click()")
+    page.wait(f"{sign}.getAttribute('aria-label') === 'Downloading: 2 of {n}'")
+    assert page.js(f"[{sign}.classList.contains('going'), +{sign}.style.getPropertyValue('--done')]") == [True, 200 / n]
+    page.js(f"{sign}.click()")
+    page.choose("Cancel the download")
+    page.js("freed()")
+    page.wait(f"{sign}.getAttribute('aria-label') === 'Download album' && !{sign}.classList.contains('going')")
+    page.js(f"{sign}.click(); window.pump = setInterval(freed, 50)")
+    page.wait(f"{sign}.getAttribute('aria-label') === 'Downloaded'", 30)
+    assert page.js(f"[{sign}.getAttribute('aria-pressed'), {sign}.classList.contains('going')]") == ["true", False] and page.errors == []
+
+
 def test_the_cover_opens_one_thing(phone):
     page = phone
     page.js("document.querySelector('#now .cov').click()")

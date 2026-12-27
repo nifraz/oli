@@ -351,10 +351,85 @@ def test_now_playing_has_the_menu_of_the_song(sheet):
     assert not sheet.js("document.querySelector('#msheet').open") and sheet.js(PANE) == "songs"
 
 
+SIGNS = "[...document.querySelectorAll('.macts button')].map(b => b.getAttribute('aria-label'))"
+MACT = "document.querySelector('.macts [aria-label^=\"%s\"]')"
+
+
+def again(page):
+    """Now playing is closed and opened, so that it is drawn anew."""
+    page.js("document.querySelector('#msheet').close(); 1")
+    page.finger("#now")
+
+
+@pytest.mark.parametrize("size", UPRIGHT + SIDEWAYS)
+def test_the_buttons_of_now_playing_are_signs_in_one_row(sheet, size):
+    """They were words, on two rows, and on the smallest phone and sideways some could not be seen."""
+    sheet.js("HD.offline.can = () => true; 1")  # as with a server, so that the download is there too
+    sheet.phone(*size)
+    again(sheet)
+    sheet.js(STEADY)
+    assert sheet.js(SIGNS) == ["Lyrics", "Equaliser", "Spectrum", "Details", "Sleep timer", "Download album"]
+    assert sheet.js("[...document.querySelectorAll('.macts button')].every(b => b.querySelector('svg') && !b.textContent)")
+    boxes = sheet.js("[...document.querySelectorAll('.macts button')].map(b => (r => [r.left, r.top, r.right, r.bottom])(b.getBoundingClientRect()))")
+    assert len({b[1] for b in boxes}) == 1 and all(r - x >= 40 and b - t >= 40 for x, t, r, b in boxes)
+    assert all(a[2] <= b[0] for a, b in zip(boxes, boxes[1:])) and boxes[0][0] >= 0 and boxes[-1][2] <= size[0] and boxes[0][3] <= size[1]
+
+
+@pytest.mark.parametrize("size", UPRIGHT + SIDEWAYS)
+def test_play_is_at_the_bottom_of_now_playing(sheet, size):
+    """The thumb is there. Above it is the progress, and above that the signs."""
+    sheet.phone(*size)
+    sheet.js(STEADY)
+    boxes = sheet.js("['.mmeta', '.mrate', '.macts', '.mprog', '.mctl'].map(s => (r => [r.top, r.bottom])(document.querySelector(s).getBoundingClientRect()))")
+    assert all(a[1] <= b[0] + 1 for a, b in zip(boxes, boxes[1:])) and boxes[-1][1] <= size[1]
+    assert sheet.js("[...document.querySelector('.mpage').children].map(e => e.className.split(' ').pop()).join()") == "mtop,mmeta,mrate,macts,mprog,mctl"  # also for the Tab key
+
+
+@pytest.mark.parametrize("size", UPRIGHT + SIDEWAYS)
+def test_the_buttons_that_play_are_large(sheet, size):
+    """They were 40 pixels wide and stood close together in the middle."""
+    sheet.phone(*size)
+    sheet.js(STEADY)
+    boxes = sheet.js("[...document.querySelectorAll('.mctl button')].map(b => (r => [r.left, r.right, r.width, r.height])(b.getBoundingClientRect()))")
+    assert len(boxes) == 5 and all(w >= 48 and h >= 48 for _, _, w, h in boxes) and boxes[2][2] > boxes[1][2] - 5
+    assert all(a[1] <= b[0] for a, b in zip(boxes, boxes[1:]))
+    left, right = sheet.js("(r => [r.left, r.right])(document.querySelector('.mprog').getBoundingClientRect())")
+    assert boxes[-1][1] - boxes[0][0] >= min(right - left, 380) - 1
+    assert boxes[0][0] - left == pytest.approx(right - boxes[-1][1], abs=2)  # in the middle, under the progress
+
+
+def test_a_finger_held_on_a_sign_says_its_name(sheet):
+    sheet.swipe(".macts button", 0, 0, index=2, hold=True)
+    sheet.wait("document.querySelector('#tipname')?.textContent === 'Spectrum'", 3)
+    assert sheet.js("document.querySelector('#tipname').getBoundingClientRect().bottom <= document.querySelectorAll('.macts button')[2].getBoundingClientRect().top")  # not under the finger
+    sheet.lift()
+    assert sheet.js("document.querySelector('#msheet').open") and sheet.js(PANE) == "songs"  # it only said its name
+    sheet.wait("!document.querySelector('#tipname')", 4)
+    sheet.finger(".macts button", 2)
+    assert not sheet.js("document.querySelector('#msheet').open") and sheet.js(PANE) == "spectrum"
+
+
 def test_the_sleep_timer_is_in_now_playing(sheet):
-    sheet.js("[...document.querySelectorAll('.macts button')].find(b => b.textContent.startsWith('Sleep')).click(); 1")
+    timer = MACT % "Sleep timer"
+    assert sheet.js(f"[{timer}.getAttribute('aria-pressed'), {timer}.textContent]") == ["false", ""]
+    sheet.js(f"{timer}.click(); 1")
     sheet.choose("30 minutes")
     assert "30 minutes" in sheet.js("document.querySelector('#msg').textContent")
+    assert sheet.js(f"[{timer}.getAttribute('aria-pressed'), {timer}.textContent, {timer}.getAttribute('aria-label')]") == ["true", "30", "Sleep timer: 30 min left"]
+    # the minutes go on while the window is open
+    sheet.js("{ const now = Date.now; Date.now = () => now() + 600000; for (const a of HD.players) a.dispatchEvent(new Event('timeupdate')) } 1")
+    assert sheet.js(f"[{timer}.textContent, {timer}.getAttribute('aria-label')]") == ["20", "Sleep timer: 20 min left"]
+    sheet.js("HD.sleep('end'); 1")
+    again(sheet)
+    assert sheet.js(f"[{timer}.getAttribute('aria-pressed'), {timer}.textContent, {timer}.getAttribute('aria-label')]") == ["true", "", "Sleep timer: after this song"]
+
+
+def test_a_downloaded_album_has_a_check(sheet):
+    sheet.js("window.asked = []; HD.offline.can = () => true; HD.offline.download = async (songs, name) => { asked.push(name); HD.offline.has = () => true }; 1")
+    again(sheet)
+    sheet.finger(".macts button", 5)
+    sheet.wait(f"!!{MACT % 'Downloaded'}")
+    assert sheet.js("asked") == ["Aayiram Nilave Vaa 0"] and sheet.js(f"{MACT % 'Downloaded'}.getAttribute('aria-pressed')") == "true"
 
 
 @pytest.mark.parametrize("size", UPRIGHT + SIDEWAYS)
@@ -362,8 +437,7 @@ def test_now_playing_fits(sheet, size):
     sheet.phone(*size)
     sheet.js(STEADY)
     assert sheet.js("document.querySelector('.mctl').getBoundingClientRect().bottom <= document.querySelector('#msheet').getBoundingClientRect().bottom")
-    if size != (320, 568):  # there the last buttons need scrolling
-        assert sheet.js("document.querySelector('.macts').getBoundingClientRect().top + 30 <= document.querySelector('#msheet').getBoundingClientRect().bottom")
+    assert sheet.js("document.querySelector('.macts').getBoundingClientRect().bottom <= document.querySelector('#msheet').getBoundingClientRect().bottom")
     assert sheet.js("""(() => { const d = document.querySelector('#msheet'), b = d.getBoundingClientRect(); return d.scrollWidth <= d.clientWidth + 1 && b.left >= -1 && b.right <= innerWidth + 1 && b.top >= -1 && b.bottom <= innerHeight + 1 })()""")
 
 
@@ -486,9 +560,88 @@ def test_a_swipe_over_the_player_changes_the_song(phone):
     assert phone.js(OPEN)
 
 
+@pytest.mark.parametrize("size", [(360, 732), (732, 360)])
+def test_the_player_is_pulled_up_to_open_now_playing(phone, size):
+    phone.phone(*size)
+    play(phone, 5)
+    phone.swipe("#now", 0, -30)
+    assert not phone.js(OPEN)
+    phone.swipe("#now", 0, -160)
+    assert phone.js(OPEN) and phone.js(AT) == 5 and phone.js("document.querySelector('#msheet').getBoundingClientRect().top") == 0
+    phone.swipe(COVER, 0, 260)
+    assert not phone.js(OPEN)
+    phone.swipe("#now", 0, 100)  # down is not up
+    assert not phone.js(OPEN) and phone.errors == []
+
+
 def test_a_swipe_with_nothing_playing(phone):
     phone.swipe("#now", -120, 0)
     assert phone.errors == [] and phone.js("HD.state.queue.length") == 0
+
+
+# ---- the screen stays on while the words are read
+LOCK = """window.locks = []; Object.defineProperty(navigator, 'wakeLock', {configurable: true, value: {request: async () => { const l = {released: false, release() { this.released = true }}; locks.push(l); return l }}});
+    window.awake = () => locks.filter(l => !l.released).length; for (const s of HD.songs) s.ly = 1;
+    window.LYRICS = Object.fromEntries(HD.songs.map(s => [s.i, 'One\\nTwo']));
+    window.sounds = yes => { for (const a of HD.players) { Object.defineProperty(a, 'paused', {value: !yes, configurable: true}); a.onplay?.() } }; 1"""
+
+
+def test_the_screen_stays_on_with_the_lyrics(phone):
+    phone.js(LOCK)
+    play(phone)
+    phone.js("sounds(true); 1")
+    phone.js(STEADY)
+    assert phone.js("awake()") == 0  # the songs are in sight
+    phone.js("HD.ui.show('lyrics'); 1")
+    phone.wait("awake() === 1", 3)
+    phone.finger("#now")  # Now playing lies over them
+    phone.wait("awake() === 0", 3)
+    phone.js("document.querySelector('#msheet').close(); 1")
+    phone.wait("awake() === 1", 3)
+    phone.js("sounds(false); 1")
+    phone.wait("awake() === 0", 3)
+    phone.js("sounds(true); 1")
+    phone.wait("awake() === 1", 3)
+    phone.js("locks.at(-1).released = true; document.dispatchEvent(new Event('visibilitychange')); 1")  # the browser takes it back when Oli is not in front
+    phone.wait("awake() === 1", 3)
+    go(phone, "songs")
+    phone.wait("awake() === 0", 3)
+    phone.js("HD.sing(); 1")
+    phone.wait("awake() === 1", 3)
+    phone.js("document.querySelector('#sing').close(); 1")
+    phone.wait("awake() === 0", 3)
+    assert phone.errors == []
+
+
+def test_the_screen_may_go_off_without_lyrics_and_on_a_pc(phone):
+    phone.js(LOCK)
+    phone.js("for (const s of HD.songs) delete s.ly; 1")
+    play(phone)
+    phone.js("sounds(true); HD.ui.show('lyrics'); 1")
+    phone.js(STEADY)
+    assert phone.js("locks.length") == 0
+    phone.js("for (const s of HD.songs) s.ly = 1; 1")
+    phone.send("Emulation.setTouchEmulationEnabled", enabled=False)
+    phone.size(1400, 850)
+    phone.js("HD.ui.show('lyrics'); sounds(true); 1")
+    phone.js(STEADY)
+    assert phone.js("locks.length") == 0
+
+
+# ---- the width of the screen
+def test_no_room_is_lost_to_scrollbars(phone):
+    for k in ("songs", "albums", "queue", "lists"):
+        play(phone)
+        go(phone, k)
+        assert phone.js("[...document.querySelectorAll('.pane *')].filter(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.offsetWidth && e.offsetWidth - e.clientWidth > 2).map(e => e.className || e.id)") == [], k
+        assert phone.js("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_each_place_at_the_bottom_has_its_own_sign(phone):
+    signs = phone.js("[...document.querySelectorAll('#mnav button')].map(b => [...b.querySelectorAll('path')].map(p => p.getAttribute('d')).join())")
+    assert len(set(signs)) == 5
+    menu = phone.js("(() => { document.querySelector('.tr .rowm').click(); return [...document.querySelectorAll('#menu svg')].map(s => [...s.querySelectorAll('path')].map(p => p.getAttribute('d')).join()) })()")
+    assert signs[4] not in menu  # Playlists had the sign of "Add to a playlist"
 
 
 # ---- lists for a finger

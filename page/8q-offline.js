@@ -44,8 +44,8 @@ const offline=HD.offline={
     if(PLAIN_HTTP)return HD.say('Downloads need a secure address (https). From this one, Oli can’t open without its server.');
     if(dlJob)return HD.say('A download is already running.');
     const fmt=setting('offlineFmt','opus-160');
-    const job=dlJob={cancel:false,done:0,total:todo.length};
-    const update=()=>HD.notice('dl','Downloading '+(label||many(job.total,'song'))+': '+job.done+' of '+job.total+'…',['Cancel',()=>{job.cancel=true}]);
+    const job=dlJob={cancel:false,done:0,total:todo.length,ids:new Set(todo.map(s=>s.i))};
+    const update=()=>{HD.notice('dl','Downloading '+(label||many(job.total,'song'))+': '+job.done+' of '+job.total+'…',['Cancel',()=>{job.cancel=true;paintMdown()}]);paintMdown()};
     update();
     if(LIB)await this.saveSnapshot(LIB,window.INFO||{});
     let saved=0,failed=0;const albumsDone=new Set();
@@ -66,7 +66,7 @@ const offline=HD.offline={
     if(window.LYRICS){const sub={};for(const id of offIndex.keys())if(window.LYRICS[id])sub[id]=window.LYRICS[id];
       await offDb('meta','readwrite',t=>t.objectStore('meta').put(sub,'lyrics')).catch(()=>{})}
     await this._saveIndex();
-    dlJob=null;HD.notice('dl','');
+    dlJob=null;HD.notice('dl','');paintMdown();
     this.paint?.();HD.refresh('lists','songs','albums','details');
     HD.say(job.cancel?'Download cancelled. Kept '+many(saved,'song')+'.':'Downloaded '+many(saved,'song')+' for offline playback'+(failed?' ('+failed+' failed)':'')+'.')},
   async remove(songs){
