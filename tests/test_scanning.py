@@ -93,7 +93,7 @@ def test_back_to_the_library_ends_the_scan(slow):
     page.wait("HD.songs?.length === 2")
     page.js("HD.play(HD.songs, 0); document.querySelector('#srcpick').click(); 1")
     slow(5, name="Other")
-    page.wait(f"{COUNT} === '5 of 20 songs'")
+    page.wait(f"give <= 0 && {CARD}.checkVisibility() && / of 20 songs$/.test({COUNT})")  # not always 5: the song that plays takes files too
     button(page, "Back to library")
     page.js("give = Infinity; new Promise(r => setTimeout(r, 500))")
     assert page.js("[HD.songs.length, HD.source.label, !!document.querySelector('.pane')]") == [2, "Music", True] and page.errors == []
