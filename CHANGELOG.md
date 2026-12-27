@@ -20,6 +20,10 @@ Oli can do more, and the last when something was put right.
 - **What a browser can't play** comes from `serve.py` in a kind that it can, also Ogg in an older Safari.
 - **The equaliser starts with 18 bands** and the presets of [EQ-Presets](https://github.com/xSwagboy69x/EQ-Presets), by genre and by tone.
   The few that Oli had before are under *More*. An equaliser that you have set stays as it is.
+- **Opening a music folder** shows how far it is, for the songs and then for the covers, with the time that is left and a *Stop* button. Songs are
+  kept while it reads, so a scan that was stopped, or a tab that was closed, goes on from there the next time. Going back to the library ends the
+  scan, so another library no longer takes its place, and stops the music, some time later. A second scan can't start beside the first.
+- **Recent** on that screen has the last folders and servers that you opened, to go back to one with a click or to take it off the list.
 - `lan-server.sh` looks for new songs each time it starts.
 
 ## 3.0.1

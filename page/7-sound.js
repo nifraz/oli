@@ -27,7 +27,7 @@ addEventListener('dragover',e=>{if([...e.dataTransfer?.types||[]].includes('File
 addEventListener('drop',async e=>{const is=[...e.dataTransfer?.items||[]].filter(i=>i.kind==='file');if(!is.length)return;e.preventDefault();
   /* all are asked for at once: after the first wait the browser has forgotten them */
   const all=await Promise.all(is.map(i=>{const f=i.getAsFile();return i.getAsFileSystemHandle?i.getAsFileSystemHandle().then(h=>h||f,()=>f):f})),h=all.find(h=>h?.kind==='directory');
-  if(h){if((!LIB||HD.source.passing)&&!IS_FILE)HD.connectFolder(h).catch(err=>HD.say(err.message));else snd.connect(h);return}
+  if(h){if((!LIB||HD.source.passing)&&!IS_FILE)openFolder(h);else snd.connect(h);return}
   HD.openFiles((await Promise.all(all.map(f=>f?.kind==='file'?f.getFile():f))).filter(Boolean)).catch(err=>HD.say('The browser could not read that file. '+err.message))});
 const toolsButton=()=>{$('tools').textContent=snd.on?'On':'Turn on';$('tools').disabled=snd.on};HD.on('tools',toolsButton);$('tools').onclick=snd.ask;toolsButton();
 if(IS_FILE)folderStore().then(async h=>{if(!h||snd.handle)return;snd.handle=h;if(await h.queryPermission({mode:'read'})==='granted')snd.connect(h)}).catch(()=>{});

@@ -121,10 +121,20 @@ function offlineSource(snap){
     dispose(){for(const v of blobs.values())if(typeof v==='string'&&v.startsWith('blob:'))URL.revokeObjectURL(v);blobs.clear()}}}
 
 HD.source=fileSource();
-HD.setSourceBackend=next=>{HD.source?.dispose?.();HD.source=next;HD.onSourceChange?.(next)};
+/* the library that opens now is the one that was asked for last, so no scan may come after it */
+HD.setSourceBackend=next=>{HD.stopScan();HD.source?.dispose?.();HD.source=next;HD.onSourceChange?.(next)};
 
 /* ---- connecting to a library in online / static web mode ---- */
 const sourceCfg=()=>HD.store.get('source',null),saveSourceCfg=c=>HD.store.put('source',c);
+
+/* the folders and servers that were opened, the last one first. Folders are kept as handles, which only this browser can use. Files from the file window can't be opened again, so they are not here */
+const SOURCES=6,recentAll=()=>handleStore('sources').then(l=>l||[]).catch(()=>[]);
+const sameSource=async(a,b)=>a.kind===b.kind&&(a.kind==='http'?a.base===b.base:a.name===b.name&&await a.handle.isSameEntry(b.handle).catch(()=>false));
+const withoutSource=async(all,one)=>{const out=[];for(const r of all)if(!await sameSource(r,one))out.push(r);return out};
+/* one change after the other, so that none is lost */
+let recentTurn=Promise.resolve();const changeRecent=f=>recentTurn=recentTurn.then(async()=>handleStore('sources',await f(await recentAll()))).catch(()=>{});
+const rememberSource=one=>changeRecent(async all=>[{...one,songs:HD.songs.length,at:Date.now()},...await withoutSource(all,one)].slice(0,SOURCES));
+const forgetSource=one=>changeRecent(all=>withoutSource(all,one));
 
 async function probeServer(base,token){
   const root=cleanBase(base);let meta={};
@@ -141,35 +151,35 @@ HD.connectServer=async(base,token='',quiet=false)=>{
   HD.setSourceBackend(src);
   saveSourceCfg({kind:'http',base:root,token});
   HD.mountLibrary(library,infoObj);
-  HD.offline?.saveSnapshot?.(library,infoObj);
+  HD.offline?.saveSnapshot?.(library,infoObj);if(root)rememberSource({kind:'http',base:root,token});
   if(!quiet)HD.say('Connected to '+(root||'this server')+(meta.transcode?' (transcoding ready)':'')+'.');
   return src};
 
 const opened=(name,scanned)=>{const out=scanned?.others;return'Opened '+name+' ('+many(HD.songs.length,'song')+').'+(out?.size?' '+saidOthers(out)+(howMany(out)>1?' were':' was')+' left out: Oli plays '+PLAYS+'.':'')};
-HD.connectFolder=async(handle,onProgress,quiet)=>{
+HD.connectFolder=async(handle,quiet)=>{
   if(!handle){if(!window.showDirectoryPicker)throw Error('Your browser does not support folder picking. Use a server instead.');
     handle=await showDirectoryPicker({id:'music',mode:'read'})}
   let library=null,infoObj={},scanned=null;
   try{const p=await handle.getDirectoryHandle('_Player');
     const lf=await(await p.getFileHandle('library.js')).getFile();library=parseAssign(await lf.text());
     try{const inf=await(await p.getFileHandle('info.js')).getFile();infoObj=parseAssign(await inf.text())||{}}catch(e){}}
-  catch(e){scanned=await HD.scanFolder(handle,onProgress);library=scanned.library;infoObj={}}
+  catch(e){scanned=await HD.scanFolder(handle);library=scanned.library;infoObj={}}
   const src=folderSource(handle,scanned);
   HD.setSourceBackend(src);
   saveSourceCfg({kind:'folder',name:handle.name});
-  HD.mountLibrary(library,infoObj);
+  HD.mountLibrary(library,infoObj);rememberSource({kind:'folder',name:handle.name,handle});
   if(typeof snd!=='undefined')await snd.connect(handle,true);
   if(!quiet)HD.say(opened(handle.name,scanned));
   return src};
 
-HD.connectFiles=async(fileList,onProgress)=>{
+HD.connectFiles=async fileList=>{
   const files=[...fileList];if(!files.length)return;
   const first=files[0].webkitRelativePath||files[0].name,top=first.includes('/')?first.split('/')[0]:'';
   const map=new Map();for(const f of files){const p=(f.webkitRelativePath||f.name);const rel=top&&p.startsWith(top+'/')?p.slice(top.length+1):p;map.set(rel,f)}
   let library=null,infoObj={},scanned=null;
   const libFile=map.get('_Player/library.js');
   if(libFile){library=parseAssign(await libFile.text());const inf=map.get('_Player/info.js');if(inf)try{infoObj=parseAssign(await inf.text())||{}}catch(e){}}
-  else{scanned=await HD.scanFileMap(map,onProgress,top||'this folder');library=scanned.library;infoObj={}}
+  else{scanned=await HD.scanFileMap(map,top||'this folder');library=scanned.library;infoObj={}}
   const src=filesSource(map,top||'Selected folder',scanned);
   HD.setSourceBackend(src);
   HD.mountLibrary(library,infoObj);

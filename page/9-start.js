@@ -114,7 +114,7 @@ $('quality').onchange=()=>{setSetting('quality',$('quality').value);HD.say('Stre
 $('offfmt').onchange=()=>setSetting('offlineFmt',$('offfmt').value);
 $('srcpick').onclick=()=>{$('set').hidden=true;showConnect(true)};
 $('srcscan').onclick=async()=>{try{$('srcscan').disabled=true;const r=await HD.source.rescan();HD.say(r.started?'Library rescan started on server. Reload in a moment.':'A rescan is already running.')}catch(e){HD.say('Could not start rescan: '+e.message)}finally{$('srcscan').disabled=false}};
-$('dirfile').onchange=()=>{const fs=$('dirfile').files;$('dirfile').value='';if(fs?.length)HD.connectFiles(fs,msg=>{const st=$('cstatus');if(st)st.textContent=msg}).catch(e=>{const st=$('cstatus');if(st)st.textContent=e.message;else HD.say(e.message)})};
+$('dirfile').onchange=()=>{const fs=$('dirfile').files;$('dirfile').value='';if(fs?.length)tryOpen('Opening the folder…',()=>HD.connectFiles(fs))};
 HD.onSourceChange=paintSource;
 
 /* mobile bottom nav */
@@ -190,8 +190,43 @@ function swiped(on,parts,pulls){let busy=false;on.addEventListener('pointerdown'
 swiped(msheet,()=>[...mpage.querySelectorAll('.mtop,.mmeta,.msmall')],'down');swiped($('now'),()=>[...$('now').children],'up');
 
 /* ---- connect library screen (for hosted static web mode) ---- */
+/* what happens is said on this screen, or in a message when it is not there. Only the last thing that was tried has a say */
+let openTurn=0;
+const connectSay=(t,bad=false)=>{const s=$('cstatus');if(s){s.textContent=t;s.classList.toggle('bad_',bad)}return!!s};
+const tryOpen=async(word,f,name='')=>{const n=++openTurn;connectSay(word);
+  try{await f();return true}catch(e){if(n!==openTurn)return false;const why=e.name==='AbortError'?'':e.name==='NotFoundError'?(name?'“'+name+'”':'The folder')+' is not where it was. Is the drive connected?':e.message;if(!connectSay(why,!!why)&&why)HD.say(why);return false}};
+const openFolder=(h,quiet)=>tryOpen('Opening “'+h.name+'”…',()=>HD.connectFolder(h,quiet),h.name);
+const timeLeft=ms=>ms===null?'':ms<8000?'A few seconds left':ms<55000?'About '+Math.ceil(ms/5000)*5+' s left':'About '+Math.max(1,Math.round(ms/60000))+' min left';
+const SCAN_STEPS={list:['Looking for songs in','song','found'],songs:['Reading the songs in','song'],covers:['Reading the covers in','cover']};
+/* while a scan goes on it has the place of the buttons, so that nobody starts a second one */
+function scanCard(main){const card=el('div',null,main,'cscan'),top=el('div',null,card,'chd'),what=el('b','',top),stop=el('button','Stop',top,'btn'),bar=el('div',null,card,'cbar'),fill_=el('i',null,bar),foot=el('div',null,card,'cfoot m s num'),count=el('span','',foot),left=el('span','',foot);
+  card.hidden=true;what.setAttribute('role','status');bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','Scan');
+  stop.onclick=()=>{openTurn++;HD.stopScan();connectSay('Stopped. The songs that were read are kept, and the next scan goes on from there.')};
+  return j=>{const was=!card.hidden,had=main.contains(document.activeElement);card.hidden=!j;main.classList.toggle('busy_',!!j);
+    if(!j){if(was&&had)main.querySelector('.btn').focus();return}
+    if(!was){connectSay('');if(had)stop.focus()}
+    const[t,one,end]=SCAN_STEPS[j.step],title=t+' “'+j.name+'”',n=many(j.total||j.done,one);if(what.textContent!==title)what.textContent=title;
+    bar.classList.toggle('open_',!j.total);fill_.style.width=j.total?100*j.done/j.total+'%':'';count.textContent=j.total?j.done.toLocaleString('en')+' of '+n:n+' '+end;left.textContent=timeLeft(j.left);
+    if(j.total){bar.setAttribute('aria-valuemax',j.total);bar.setAttribute('aria-valuenow',j.done);bar.setAttribute('aria-valuetext',count.textContent)}else for(const k of['max','now','text'])bar.removeAttribute('aria-value'+k)}}
+/* a folder that is dropped while only opened files play gets the screen too, once it has songs */
+let paintScan=null;HD.onScan=j=>{if(j&&j.step!=='list'&&!$('cstatus')&&HD.source.passing)showConnect(true);paintScan?.(j)};
+const dayAgo=at=>{const day=t=>new Date(t).setHours(0,0,0,0),n=Math.round((day(Date.now())-day(at))/864e5);return n<1?'today':n<2?'yesterday':n<30?n+' days ago':new Date(at).toLocaleDateString('en',{day:'numeric',month:'short',year:'numeric'})};
+/* the browser asks again about a folder of last time, and it only does so after a click */
+const openAgain=h=>tryOpen('Opening “'+h.name+'”…',async()=>{if(await h.requestPermission({mode:'read'})!=='granted')throw Error('The browser may not read “'+h.name+'” now. Press the button again to allow it.');await HD.connectFolder(h)},h.name);
+/* the other folders and servers that were opened. The folder of last time has the large button, so it is not here */
+async function recentList(box,last){await recentTurn;let all=await recentAll();if(last)all=await withoutSource(all,{kind:'folder',name:last.name,handle:last});
+  box.replaceChildren();box.hidden=!all.length;if(!all.length)return;el('h2','Recent',box);const list=el('ul',null,box);
+  for(const r of all){const row=el('li',null,list),name=r.kind==='http'?r.base.replace(/^https?:\/\//,''):r.name,b=el('button',null,row,'ropen'),text=el('span',null,b);b.prepend(ic(r.kind==='http'?'cloud':'folder'));
+    el('b',name,text,'cut');el('span',(r.kind==='http'?'Server, ':'')+many(r.songs,'song')+', opened '+dayAgo(r.at),text,'m s cut');
+    b.onclick=()=>r.kind==='http'?tryOpen('Connecting…',()=>HD.connectServer(r.base,r.token)):openAgain(r.handle);
+    put(el('button',null,row,'ic'),'x','Remove '+name+' from this list').onclick=async()=>{const at=[...list.children].indexOf(row);await forgetSource(r);
+      /* a server that is forgotten doesn't open by itself at the next start either, and its token goes too */
+      const saved=sourceCfg();if(r.kind==='http'&&saved?.kind==='http'&&saved.base===r.base&&!(HD.source.kind==='http'&&LIB))saveSourceCfg(null);
+      await recentList(box,last);(box.querySelectorAll('li>.ic')[Math.min(at,box.querySelectorAll('li').length-1)]||box.parentNode.querySelector('.btn')).focus()}}}
+
 const CONNECT_HIDE=['tabs','q','ck','panels','sides','topmore','bar'];
 function showConnect(canCancel=false){
+  if(scan_&&document.querySelector('.connect'))return;
   const empty=!canCancel||!LIB;
   document.body.classList.toggle('connecting',empty);
   if(empty)for(const i of CONNECT_HIDE)$(i).hidden=true;
@@ -199,22 +234,26 @@ function showConnect(canCancel=false){
   const box=el('div',null,ws,'connect');
   const hd=el('div',null,box,'chd');el('h1','Open your music in Oli',hd);
   if(canCancel&&LIB)el('button','Back to library',hd,'btn').onclick=()=>{document.body.classList.remove('connecting');for(const i of CONNECT_HIDE)$(i).hidden=false;layout(false);dressBar(true)};
-  el('p','Oli plays the music files that you have: '+PLAYS+'. Nothing is uploaded, no account is needed, and your playlists, ratings and plays stay in this browser.',box,'m');
+  el('p','Choose the folder with your music, and Oli plays it from there.',box);
+  el('p',PLAYS+'. Nothing is uploaded, no account is needed, and your playlists, ratings and plays stay in this browser.',box,'m s');
 
   /* one thing to do: choose the folder, or open the one of last time again. All else is below it */
   const main=el('section',null,box,'cmain'),row=el('div',null,main,'row'),pick=el('button','Choose your music folder',row,'btn go');
-  const status=el('p','',main,'cstatus');status.id='cstatus';status.setAttribute('role','status');const say=t=>status.textContent=t;
-  const tries=async(word,f)=>{say(word);try{await f()}catch(e){say(e.name==='AbortError'?'':e.name==='NotFoundError'?'The folder is not where it was. Is the drive connected?':e.message)}};
-  pick.onclick=()=>window.showDirectoryPicker?tries('Opening the folder…',()=>HD.connectFolder(null,say)):$('dirfile').click();
-  if(window.showDirectoryPicker)el('button','Nothing happens? Choose it in another window',main,'nm s other_').onclick=()=>$('dirfile').click();
-  folderStore().then(h=>{if(!h)return;const b=el('button','Open “'+h.name+'” again',null,'btn go');pick.textContent='Choose another folder';pick.classList.remove('go');row.prepend(b);
-    b.onclick=()=>tries('Opening the folder…',async()=>{if(await h.requestPermission({mode:'read'})!=='granted')throw Error('The browser may not read “'+h.name+'” now. Press the button again to allow it.');await HD.connectFolder(h,say)})}).catch(()=>{});
+  paintScan=scanCard(main);
+  const status=el('p','',main,'cstatus');status.id='cstatus';status.setAttribute('role','status');
+  /* whoever leaves this screen goes on with the library that is there, so a scan may not change it later */
+  new MutationObserver((_,o)=>{if(!box.isConnected){o.disconnect();HD.stopScan()}}).observe(ws,{childList:true});
+  pick.onclick=()=>window.showDirectoryPicker?tryOpen('Opening the folder…',()=>HD.connectFolder(null)):$('dirfile').click();
+  if(window.showDirectoryPicker)el('button','Folder window doesn’t open? Try the other one',main,'nm s other_').onclick=()=>$('dirfile').click();
+  const recent=el('div',null,main,'crecent');recent.hidden=true;
+  folderStore().catch(()=>null).then(h=>{recentList(recent,h);if(!h)return;const b=el('button','Open “'+h.name+'” again',null,'btn go');pick.textContent='Choose another folder';pick.classList.remove('go');row.prepend(b);
+    b.onclick=()=>openAgain(h)}).catch(()=>{});
 
   installCard(box);
   /* songs that were downloaded play without any of this */
   if(HD.offline?.count()>0){const c=el('section',null,box,'ccard');el('h2','Offline downloads',c);
     el('p',many(HD.offline.count(),'song')+' on this device ('+fmtBytes(HD.offline.totalBytes())+'). They play without a network or a server.',c,'m s');
-    el('button','Open offline library',el('div',null,c,'row'),'btn').onclick=()=>tries('Opening…',()=>HD.connectOffline())}
+    el('button','Open offline library',el('div',null,c,'row'),'btn').onclick=()=>tryOpen('Opening…',()=>HD.connectOffline())}
 
   const saved=sourceCfg(),srv=el('details',null,box,'ccard');el('summary','Play from a server instead',srv);srv.open=saved?.kind==='http'&&!!saved.base;
   el('p','For music on another computer, and for phones that can’t open a folder. It is serve.py, or any web server that allows other pages (CORS). With serve.py songs can also be made smaller on the way, and be downloaded.',srv,'m s');
@@ -222,7 +261,7 @@ function showConnect(canCancel=false){
   const urlIn=el('input',null,form);urlIn.type='url';urlIn.placeholder='https://music.example.com or http://192.168.1.10:8080';urlIn.value=saved?.base??'';urlIn.setAttribute('aria-label','Server URL');
   const tokIn=el('input',null,form);tokIn.type='password';tokIn.autocomplete='off';tokIn.placeholder='Access token (optional)';tokIn.value=saved?.token??'';tokIn.setAttribute('aria-label','Access token');
   const goBtn=el('button','Connect',el('div',null,form,'row'),'btn');goBtn.type='submit';
-  form.onsubmit=async e=>{e.preventDefault();goBtn.disabled=true;await tries('Connecting…',()=>HD.connectServer(urlIn.value,tokIn.value));goBtn.disabled=false}
+  form.onsubmit=async e=>{e.preventDefault();goBtn.disabled=true;await tryOpen('Connecting…',()=>HD.connectServer(urlIn.value,tokIn.value));goBtn.disabled=false}
 }
 
 HD.mountLibrary=(library,infoObj={})=>{
@@ -271,6 +310,5 @@ else{(async()=>{
   if(!navigator.onLine&&HD.offline?.count()>0){try{return await HD.connectOffline()}catch(e){}}
   showConnect(false);paintSource();
   /* the folder of last time opens by itself when the browser still allows it. An installed Oli has that for good, and a page after "Allow on every visit" */
-  if(saved?.kind==='folder')try{const h=await folderStore();if(h&&await h.queryPermission({mode:'read'})==='granted'){const say=t=>{const s=$('cstatus');if(s)s.textContent=t};say('Opening “'+h.name+'”…');
-    try{return await HD.connectFolder(h,say,true)}catch(e){say(e.name==='NotFoundError'?'“'+h.name+'” is not where it was. Is the drive connected?':e.message)}}}catch(e){}
+  if(saved?.kind==='folder')try{const h=await folderStore();if(h&&await h.queryPermission({mode:'read'})==='granted'&&await openFolder(h,true))return}catch(e){}
   filesGo()})()}

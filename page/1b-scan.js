@@ -111,33 +111,49 @@ async function coverHue(blob){
 
 const commonOf=vals=>{const c=new Map();for(const v of vals){if(!v)continue;const k=Array.isArray(v)?JSON.stringify(v):v;if(Array.isArray(v)&&!v.length)continue;const e=c.get(k)||[0,v];e[0]++;c.set(k,e)}let best=null;for(const e of c.values())if(!best||e[0]>best[0])best=e;return best?best[1]:''};
 
-async function buildScanned(entries,coverFiles,cachePrefix,onProgress){
-  const lyrics={},folders=new Map(),cached=new Map(),dirty=[];
+/* ---- a scan that can be watched and stopped ---- there is one at a time, and a new one ends the one before. HD.onScan hears where it is, and null at its end.
+   step is list, songs or covers. The total is 0 while nobody knows it, and left is in ms, or null until there is something to go by */
+let scan_=null;
+const scanOver=()=>new DOMException('The scan was stopped','AbortError');
+const beginScan=name=>{HD.stopScan();const j=scan_={name,step:'list',done:0,total:0,left:null,over:false,marks:[],soon:0};HD.onScan?.(j);return j};
+const endScan=j=>{clearTimeout(j.soon);if(scan_===j){scan_=null;HD.onScan?.(null)}};
+HD.stopScan=()=>{const j=scan_;if(j){j.over=true;endScan(j)}return!!j};
+/* told ten times a second at most, and the last figure always, also when the drive then stops */
+function scanAt(j,step,done,total){if(!j)return;if(j.over)throw scanOver();const fresh=step!==j.step;if(fresh)j.marks=[];Object.assign(j,{step,done,total});
+  if(fresh||total&&done===total){clearTimeout(j.soon);j.soon=0;scanSaid(j)}else j.soon||=setTimeout(()=>{j.soon=0;scanSaid(j)},100)}
+/* the speed is that of the last seconds, since the songs that are known already go by in no time */
+function scanSaid(j){const now=performance.now(),m=j.marks;m.push([now,j.done]);while(m.length>2&&now-m[1][0]>4000)m.shift();
+  const ms=now-m[0][0],n=j.done-m[0][1];j.left=j.total&&ms>1500&&n>0?(j.total-j.done)*ms/n:null;HD.onScan?.(j)}
+
+const SCAN_KEEP=200; // songs that are saved together, so that a scan that ends early was not for nothing
+async function buildScanned(entries,coverFiles,cachePrefix,job){
+  const lyrics={},folders=new Map(),cached=new Map();let dirty=[];
   let db=null;try{db=await openScanDb()}catch(e){}
   if(db&&entries.length){
     await scanBatch(db,'readonly',o=>{for(const[path]of entries){const key=cachePrefix+':'+path,req=o.get(key);req.onsuccess=()=>{if(req.result)cached.set(key,req.result)}}}).catch(()=>{})}
-  const results=new Array(entries.length);let nextIdx=0,done=0;
-  const worker=async()=>{while(true){const idx=nextIdx++;if(idx>=entries.length)return;
+  const results=new Array(entries.length);let nextIdx=0,done=0,failed=null;
+  const keep=async()=>{const some=dirty;dirty=[];if(db&&some.length)await scanBatch(db,'readwrite',o=>{for(const[k,v]of some)o.put(v,k)}).catch(()=>{})};
+  const work=async()=>{while(!failed&&nextIdx<entries.length){const idx=nextIdx++;
     const[path,getFile]=entries[idx],file=await getFile(),key=cachePrefix+':'+path;
     let rec=cached.get(key);
     if(!rec||rec.size!==file.size||rec.mtime!==file.lastModified||rec.song?.sound==null||rec.song?.t==null||!rec.song.ok&&rec.reader!==SCAN_READER){
-      const song=await readAudioTag(file,path);rec={size:file.size,mtime:file.lastModified,reader:SCAN_READER,song};dirty.push([key,rec])}
+      const song=await readAudioTag(file,path);rec={size:file.size,mtime:file.lastModified,reader:SCAN_READER,song};dirty.push([key,rec]);if(dirty.length>=SCAN_KEEP)await keep()}
     results[idx]={...rec.song,path,size:file.size||rec.song.size||0};
-    if(++done%25===0||done===entries.length)onProgress?.('Scanning '+done+' of '+entries.length+' songs…')}};
-  await Promise.all(Array.from({length:Math.min(SCAN_CONC,Math.max(1,entries.length))},worker));
-  if(db&&dirty.length){await scanBatch(db,'readwrite',o=>{for(const[k,v]of dirty)o.put(v,k)}).catch(()=>{})}
-  db?.close();
+    scanAt(job,'songs',++done,entries.length)}};
+  scanAt(job,'songs',0,entries.length);
+  await Promise.all(Array.from({length:Math.min(SCAN_CONC,entries.length)},()=>work().catch(e=>{failed??=e})));
+  await keep();db?.close();if(failed)throw failed;
   for(const s of results){
     if(s.lyrics)lyrics[s.id]=s.lyrics;
     const dir=s.path.includes('/')?s.path.slice(0,s.path.lastIndexOf('/')):'';
     (folders.get(dir)??(folders.set(dir,[]),folders.get(dir))).push(s)}
-  const albums=[],covers=new Map();
+  const albums=[],covers=new Map(),pictures=[...folders.keys()].filter(f=>coverFiles.has(f)).length;if(pictures)scanAt(job,'covers',0,pictures);
   for(const[folder,recs]of folders){
     recs.sort((a,b)=>a.disc-b.disc||a.track-b.track||compare(a.path,b.path));
     const format=r=>(r.bits?r.bits+'-':'')+r.rate/1000,fmts=new Set(recs.filter(r=>r.ok).map(format));
     const by=commonOf(recs.map(r=>r.albumartist))||commonOf(recs.map(r=>r.composer))||[];
     const cov=coverFiles.get(folder);let hue=0;
-    if(cov){const f=await cov.get();covers.set(folder,f);hue=await coverHue(f)}
+    if(cov){const f=await cov.get();covers.set(folder,f);hue=await coverHue(f);scanAt(job,'covers',covers.size,pictures)}
     const mixed_=fmts.size>1;
     const al={p:folder,t:commonOf(recs.map(r=>r.album))||folder.split('/').pop()||'Loose songs',y:commonOf(recs.map(r=>r.year)),o:commonOf(recs.map(r=>r.label)),by:Array.isArray(by)?by:[],c:cov?.name||'',h:hue||0,q:mixed_?'Mixed':[...fmts][0]||'',m:Math.max(...recs.map(r=>r.added||0)),
       s:recs.map(r=>{const o={i:r.id,f:r.path.split('/').pop(),t:r.t,a:r.artist,c:r.composer,l:r.lyricist,g:r.genre,n:r.track,k:r.disc!==1?r.disc:0,d:r.seconds,rt:r.gain_track,ra:r.gain_album,b:r.bpm,m:r.added,z:Math.round((r.size||0)/1024),r:r.seconds&&r.sound?Math.round(r.sound/125/r.seconds):0,q:mixed_&&r.ok?format(r):'',ly:r.lyrics?1:0,x:r.ok?0:1};for(const k in o)if(!o[k]||(Array.isArray(o[k])&&!o[k].length))delete o[k];return o})};
@@ -145,18 +161,18 @@ async function buildScanned(entries,coverFiles,cachePrefix,onProgress){
     albums.push(al)}
   return{library:{v:1,built:new Date().toISOString().slice(0,19),albums},lyrics,covers,sheets:new Map()}}
 
-HD.scanFolder=async(handle,onProgress)=>{
+HD.scanFolder=async handle=>{const job=beginScan(handle.name);try{
   const entries=[],coverFiles=new Map(),others=new Map();
   const walk=async(dir,rel)=>{for await(const[name,h]of dir.entries()){
-    if(name.startsWith('.'))continue;
+    scanAt(job,'list',entries.length,0);if(name.startsWith('.'))continue;
     if(h.kind==='directory'){if(!rel&&SCAN_SKIP.has(name.toLowerCase()))continue;await walk(h,rel?rel+'/'+name:name)}
     else if(SCAN_AUDIO.test(name))entries.push([rel?rel+'/'+name:name,()=>h.getFile()]);
     else if(SCAN_COVER.test(name)&&!coverFiles.has(rel))coverFiles.set(rel,{name,get:()=>h.getFile()});else otherKind(others,name)}};
-  onProgress?.('Listing folder…');await walk(handle,'');entries.sort((a,b)=>compare(a[0],b[0]));
+  await walk(handle,'');entries.sort((a,b)=>compare(a[0],b[0]));
   if(!entries.length)throw nothingIn(handle.name,others);
-  return{...await buildScanned(entries,coverFiles,'dir:'+handle.name,onProgress),others}};
+  return{...await buildScanned(entries,coverFiles,'dir:'+handle.name,job),others}}finally{endScan(job)}};
 
-HD.scanFileMap=async(map,onProgress,label='this folder')=>{
+HD.scanFileMap=async(map,label='this folder')=>{const job=beginScan(label);try{
   const entries=[],coverFiles=new Map(),others=new Map();
   for(const[rel,f]of map){const parts=rel.split('/'),name=parts.pop(),dir=parts.join('/');
     if(parts[0]&&SCAN_SKIP.has(parts[0].toLowerCase()))continue;
@@ -164,4 +180,4 @@ HD.scanFileMap=async(map,onProgress,label='this folder')=>{
     else if(SCAN_COVER.test(name)&&!coverFiles.has(dir))coverFiles.set(dir,{name,get:async()=>f});else otherKind(others,name)}
   entries.sort((a,b)=>compare(a[0],b[0]));
   if(!entries.length)throw nothingIn(label,others);
-  return{...await buildScanned(entries,coverFiles,'files',onProgress),others}};
+  return{...await buildScanned(entries,coverFiles,'files',job),others}}finally{endScan(job)}};

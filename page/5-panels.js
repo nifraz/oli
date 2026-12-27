@@ -185,7 +185,8 @@ function layout(save=true){const was=places(),other=tabWas!==lay();tabWas=lay();
       between(d,x.in.map(p=>{const e=shaped(p.k,{fold:!!p.f,rail,x:inTabs(x)?x:null,alone});if(!p.f)wide(e,p.h);return{o:p,e,shut:!!p.f}}),'y','h');return{o:x.c,e:d,shut:!!rail}}),'x','w')}
   const mid=$('sides'),aside=two&&onTablet(),alone_=two?!aside.front:!!lay().m;mid.disabled=small||(two?!aside.tabs.length:sideBySide().length<2);put(mid,'sides',alone_?'Bring the other columns back':'Only the middle column').setAttribute('aria-pressed',alone_&&!mid.disabled);
   scrolled(e=>{if(e.y_)e.scrollTop=e.y_});if(save)saveUI();HD.refresh();if(!lessMotion.matches)for(const[k,at]of places())if(!was.has(k)||was.get(k)!==at&&(other||k===large))fadeIn(P[k].root);tell('layout')}
-narrow.onchange=()=>{if(LIB)layout(false)};phone.onchange=finger.onchange=()=>{if(LIB)layout(false);dressBar(true)};
+/* a scan is on a screen of its own, which a phone that is turned must not take away */
+narrow.onchange=()=>{if(LIB&&!scan_)layout(false)};phone.onchange=finger.onchange=()=>{if(LIB&&!scan_)layout(false);dressBar(true)};
 HD.refresh=(...only)=>{for(const k in P)if(P[k].root&&(drawn.has(k)||folded.has(k)||k===lent)&&(!only.length||only.includes(k)))P[k].paint?.()};
 const askName=async(q,v)=>(await HD.ask(q,v))?.trim();
 function layoutMenu(i){const l=UI.layouts[i];return[{t:'Rename…',f:async()=>{const n=await askName('Name of this layout',l.name);if(n)HD.ui.rename(UI.layouts.indexOf(l),n)}},...(standard().some(s=>s.name===l.name)?[{t:'Reset',f:()=>HD.ui.reset(UI.layouts.indexOf(l))}]:[]),{t:'Delete',f:()=>HD.ui.remove(UI.layouts.indexOf(l))}]}
