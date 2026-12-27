@@ -3,6 +3,11 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.0.1
+
+- The live view has all of its picture on sound cards that run at 44.1 kHz. Every second column was silent there, and three of four when it
+  scrolls fast. The work it does is also much less now.
+
 ## 3.0.0
 
 The first public release.

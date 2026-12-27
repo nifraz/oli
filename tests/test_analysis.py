@@ -34,6 +34,12 @@ def sound(page, name):
         window.L = new Float32Array(n); window.R = new Float32Array(n); for (let i = 0; i < n; i++) {{ L[i] = x[2 * i]; R[i] = x[2 * i + 1] }} }})()""")
 
 
+def test_a_place_between_two_samples(page):
+    """A column of the picture seldom ends on a whole sample. It has the same sound as at the nearest one, and not silence."""
+    assert page.js("""(() => { const n = 8192, x = Float32Array.from({length: n}, (_, i) => Math.sin(2 * Math.PI * 1000 * i / 44100)), s = HD.dsp.spectrum(44100, 'fast'), map = HD.dsp.map('linear', 480, 0, 22050);
+        return [8000, 8000.4, 8000.5, 8000.75].map(end => { const a = new Float64Array(480), b = new Float64Array(480); s.compute(x, x, end, 'lr'); s.project(map, a, b, true); return Math.round(Math.max(...a)) }) })()""") == [0, 0, 0, 0]
+
+
 def test_spectra(page):
     cases = json.loads((REF / "spectra.json").read_text())
     for signal in sorted({c["signal"] for c in cases}):

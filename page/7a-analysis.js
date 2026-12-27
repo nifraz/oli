@@ -29,7 +29,7 @@ function ANALYSIS(){
     const value=(r,p,peak)=>{const s=r.b.scale;if(r.k1<0)return s*(sqrt(p[r.k0])*(1-r.t)+sqrt(p[r.k0+1])*r.t);let v=0;if(peak){for(let k=r.k0;k<=r.k1;k++)if(p[k]>v)v=p[k]}else for(let k=r.k0;k<=r.k1;k++)v+=p[k];return s*sqrt(v)};
     return{size:sizes[0],
       /* the sound that ends just before place "end" of both arrays. mode: left and right, middle and sides, or both mixed */
-      compute(L,R,end,m='lr'){const all=m!==mode;mode=m;const call=calls++;for(const b of bands){if(!all&&call%b.every)continue;const{n,w,f:{re,im,at,run},l,r}=b,o=end-n,half=n/2;
+      compute(L,R,end,m='lr'){end=Math.round(end);/* a column is 367.5 samples at 44.1 kHz, and at half a sample there is nothing */const all=m!==mode;mode=m;const call=calls++;for(const b of bands){if(!all&&call%b.every)continue;const{n,w,f:{re,im,at,run},l,r}=b,o=end-n,half=n/2;
           if(m==='lr')for(let i=0;i<n;i++){const k=at[i];re[k]=L[o+i]*w[i];im[k]=R[o+i]*w[i]}
           else if(m==='ms')for(let i=0;i<n;i++){const k=at[i],x=L[o+i],y=R[o+i],h=w[i]/2;re[k]=(x+y)*h;im[k]=(x-y)*h}
           else for(let i=0;i<n;i++){const k=at[i];re[k]=im[k]=(L[o+i]+R[o+i])/2*w[i]}

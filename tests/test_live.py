@@ -310,6 +310,22 @@ def test_freeze(page):
     page.wait("!HD.live.frozen && HD.live.parked == null")
 
 
+@pytest.mark.parametrize("speed", [120, 240])
+@pytest.mark.parametrize("rate", [44100, 48000, 96000])
+def test_every_column_has_the_sound(_tones, open_page, rate, speed):
+    """Also where a column is not a whole number of samples: 44,100 a second are 367.5 for each of 120."""
+    page = open_page(_tones / "Player.html", 1000, 520)
+    page.send("Page.addScriptToEvaluateOnNewDocument", source="{ const Real = AudioContext; window.AudioContext = class extends Real { constructor(o) { super({...o, sampleRate: %d}) } } }" % rate)
+    page.reload()
+    page.tab("Sound")
+    page.connect()
+    page.js(f"HD.live.set({{speed: {speed}}})")
+    play(page, 0, 300)
+    assert page.js("HD.sound.context.sampleRate") == rate
+    quiet = page.js("(n => Array.from({length: 100}, (_, k) => HD.live.level(n - 9 - k, 1000)[0]).filter(v => v < -20).length)(HD.live.stats().columns)")
+    assert quiet == 0 and page.errors == []
+
+
 def test_hold_average(page):
     play(page, 0, 600)  # it is the average of all that is on the screen, also of the silence before the song
     page.key("a")
