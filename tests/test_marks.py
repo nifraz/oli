@@ -13,7 +13,8 @@ SAVED = f"HD.store.get('marks',{{}})['{SONG}']"
 @pytest.fixture
 def page(at_home):
     p = prepare(at_home([album("Alai", songs=5), album("Bairavi", songs=5)]))
-    p.js("film('Alai');1")
+    # the details go to this song with the next picture that the browser draws. Later that would take them from the song a test asks for
+    p.js("film('Alai');new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
     return p
 
 
