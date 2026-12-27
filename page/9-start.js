@@ -5,9 +5,13 @@ const ME=Math.random();let told=false;const tellTabs=()=>{const on=sounding();if
 addEventListener('storage',e=>{if(e.key!=='hdplayer:playing'||!e.newValue||!sounding())return;HD.toggle();HD.say('Paused, because Oli now plays in another tab.')});
 function paintState(){document.body.classList.toggle('sounding',sounding());tellTabs();put($('pp'),sounding()?'pause':'play',sounding()?'Pause':'Play');mark();tell('state')}
 /* until the file is open, a song that goes on where it was left (at) is shown there */
-let mSeek=null,mWave=null,mT0=null,mT1=null,mSleep=null,mDown=null,mDrag=false;
+let mSeek=null,mWave=null,mT0=null,mT1=null,mSleep=null,mDown=null,mNext=null,mEq=null,mDrag=false;
 /* the minutes that are left stand on the button */
 const paintMsleep=()=>{const b=mSleep,text=sleepText();if(!b||b.tip===text)return;put(b,'timer',text).setAttribute('aria-pressed',!!sleepAt);if(sleepAt>0)el('sup',String(Math.max(1,Math.ceil((sleepAt-Date.now())/60000))),b)};
+/* the song that comes next. The button opens the queue */
+function paintMnext(){const b=mNext;if(!b)return;const s=queue[upNext(1)[0]]?.s,t=el('span',null,null,'cut');b.replaceChildren(ic('queue'),t);
+  if(s){el('span','Next: ',t,'m');t.append(s.t);if(s.a.length)el('span',' · '+list(s.a),t,'m')}else el('span','Playing '+count(pos+1)+' of '+count(queue.length),t,'m')}
+const paintMeq=()=>{if(!mEq)return;const on=eq.on&&snd.on;put(mEq,'eq','Equaliser'+(on?': on, '+eq.name:'')).classList.toggle('dot',on)};HD.on('eq',paintMeq);
 /* the album on this device: not there, on its way with a ring that fills, or there */
 const jobOf=al=>dlJob&&al.s.some(s=>dlJob.ids.has(s.i))?dlJob:null;
 function paintMdown(){const b=mDown,al=cur?.al;if(!b||!al)return;const job=jobOf(al),there=!job&&al.s.every(s=>s.gone||HD.offline.has(s.i));put(b,there?'check':'download',job?job.cancel?'Cancelling the download':'Downloading: '+job.done+' of '+job.total:there?'Downloaded':'Download album');
@@ -123,17 +127,26 @@ HD.on('layout',paintMnav);
 const msheet=$('msheet'),mpage=msheet.querySelector('.mpage');
 /* the menu of the song, with what the bar offers on a big screen */
 const mmore=put(el('button',null,null,'ic songmore'),'dots','More for this song');msheet.querySelector('.shut').before(mmore);mmore.onclick=()=>{if(mmore.shut){mmore.shut=false;return}const r=mmore.getBoundingClientRect();songMenu(r.left,r.bottom+3,[cur],mmore,()=>{A[live].currentTime=0;if(!sounding())HD.toggle()},[{t:'Show it in the list',i:'spot',f:HD.spot}],'Start over')};
-function paintMsheet(){if(!msheet.open)return;mpage.replaceChildren();mSeek=mWave=mT0=mT1=mSleep=mDown=null;mmore.hidden=!cur?.al;mDrag=false;if(!cur){el('p','Nothing is playing.',mpage,'m');return}
+/* ---- a tool inside it ---- lyrics, the equaliser, the spectrum or the queue in the place of the big cover, so that the song can be paused beside them. The back of the phone closes it first */
+let mBack=null;
+function mTool(k){mBack?.destroy();mBack=k&&backShuts(()=>{mBack=null;mTool(null)});lend(k);mpage.querySelector(k?'[aria-expanded=true]':'.macts button')?.focus({preventScroll:true})}
+HD.on('layout',()=>{if(mpage.tool!==lent)paintMsheet()});msheet.addEventListener('close',()=>mTool(null));
+function paintMsheet(){if(!msheet.open)return;if(!cur&&lent)return mTool(null);
+  /* the tool stays where it is when the rest is drawn anew, or it would lose its place and the finger on it */
+  const tool=lent&&P[lent].root;mpage.tool=lent;mpage.classList.toggle('with_',!!tool);for(const e of[...mpage.children])if(e!==tool)e.remove();
+  mSeek=mWave=mT0=mT1=mSleep=mDown=mNext=mEq=null;mmore.hidden=!cur?.al;mDrag=false;if(!cur){el('p','Nothing is playing.',mpage,'m');return}
+  if(tool){const row=el('div',null,null,'msmall'),b=el('button',null,row,'mcov');b.setAttribute('aria-label','Show the big cover');b.onclick=()=>mTool(null);HD.cover(cur.al,60,b);const d=el('div',null,row);el('b',cur.t,d,'cut');if(cur.a.length)el('div',list(cur.a),d,'m s cut');heart(cur,row);
+    mpage.prepend(row);if(tool.parentNode!==mpage)mpage.append(tool)}
   const top=el('div',null,mpage,'mtop'),pic=HD.cover(cur.al,0,top);
   /* the small cover until the big one is there */if(cur.al?.v&&cur.al.c&&!cur.al.noCover){const g=el('img',null,pic),gone=()=>g.remove();g.alt='';g.onerror=gone;setCoverImg(g,cur.al,gone)}
   const meta=el('div',null,mpage,'mmeta');el('h3',cur.t,meta);if(cur.a.length)people(cur.a,'a',meta);
   if(cur.al){const d=el('div',null,meta);el('button',cur.al.t,d,'nm').onclick=()=>HD.only('al',cur.al.p);if(cur.al.y)el('span',' · '+cur.al.y.slice(0,4),d,'m')}
   if(cur.al&&cur.c?.length){const d=el('div',null,meta);el('span','Music: ',d,'m');people(cur.c,'c',d,'in_')}
   const rateRow=el('div',null,mpage,'row mrate');stars(cur,rateRow);heart(cur,rateRow);
+  mNext=el('button',null,mpage,'mnext');mNext.onclick=()=>mTool(lent==='queue'?null:'queue');mNext.setAttribute('aria-expanded',lent==='queue');paintMnext();
   /* signs, so that all have room beside each other. What a word would tell, such as that the equaliser is on, is told by a dot, a figure or a colour */
-  const acts=el('div',null,mpage,'macts'),act=(n,label,f)=>{const b=put(el('button',null,acts,'ic'),n,label);b.onclick=f;return b},panel=(k,n,label)=>act(n,label,()=>need(k));
-  const eqOn=eq.on&&snd.on,al=cur.al;
-  panel('lyrics','lyrics','Lyrics');panel('eq','eq','Equaliser'+(eqOn?': on, '+eq.name:'')).classList.toggle('dot',eqOn);panel('spectrum','spectrum','Spectrum');act('details','Details',()=>{msheet.close();HD.about(cur);need('details')});
+  const acts=el('div',null,mpage,'macts'),act=(n,label,f)=>{const b=put(el('button',null,acts,'ic'),n,label);b.onclick=f;return b},al=cur.al,opens=(k,label)=>{const b=act(k,label,()=>mTool(lent===k?null:k));b.setAttribute('aria-expanded',lent===k);return b};
+  opens('lyrics','Lyrics');mEq=opens('eq','Equaliser');paintMeq();opens('spectrum','Spectrum');act('details','Details',()=>{msheet.close();HD.about(cur);need('details')});
   mSleep=act('timer','',()=>menuUnder(mSleep,sleepItems().map(i=>i&&{...i,f:()=>{i.f();paintMsleep()}})));paintMsleep();
   if(al&&(!IS_FILE&&HD.source.kind!=='offline'&&al.s.every(s=>s.gone||HD.offline?.has(s.i))||HD.offline.can())){mDown=act('download','',()=>{const job=jobOf(al);if(job)menuUnder(mDown,[{t:'Cancel the download',i:'x',f:()=>{job.cancel=true;paintMdown()}}]);else HD.offline.download(al.s,al.t).then(paintMdown)});paintMdown()}
   /* the thumb is at the bottom, so play is there, and the progress above it */
@@ -154,7 +167,7 @@ function paintMsheet(){if(!msheet.open)return;mpage.replaceChildren();mSeek=mWav
   const rp=put(el('button',null,ctl,'ic'),'rep',$('rep').tip||'Repeat');rp.setAttribute('aria-pressed',!!repeat);if(repeat==='one')el('sup','1',rp);rp.onclick=()=>$('rep').click();}
 /* a finger that rests on a sign gets its name, since nothing can hover there. That touch does nothing else */
 {let soon,named=false,x=0,y=0;const quit=()=>clearTimeout(soon),on=(t,f)=>msheet.addEventListener(t,f,true);
-  on('pointerdown',e=>{quit();named=false;const b=e.pointerType==='touch'&&e.target.closest('.ic');if(!b?.tip)return;x=e.clientX;y=e.clientY;soon=setTimeout(()=>{named=true;tipShow({at:b,name:b})},450)});
+  on('pointerdown',e=>{quit();named=false;const b=e.pointerType==='touch'&&e.target.closest('.ic:not(.grip)');if(!b?.tip)return;x=e.clientX;y=e.clientY;soon=setTimeout(()=>{named=true;tipShow({at:b,name:b})},450)});
   on('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)quit()});for(const t of['pointerup','pointercancel'])on(t,()=>{quit();if(named)setTimeout(()=>{named=false;tipLeave()},1200)});
   on('contextmenu',e=>{if(named)e.preventDefault()});on('click',e=>{if(named){named=false;e.preventDefault();e.stopPropagation()}})}
 const openMsheet=()=>{msheet.showModal();paintMsheet();paintMwave(true);keepOn()};
@@ -164,7 +177,7 @@ for(const ev of['song','state'])HD.on(ev,paintMsheet);
 
 /* ---- a finger on the song that plays ---- to the side for the next one or the one before, and down to close the window or up to open it (pulls). parts() are what goes along with the finger.
    Far enough or fast enough counts, and anything less goes back to its place */
-function swiped(on,parts,pulls){let busy=false;on.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||!e.isPrimary||!finger.matches||!cur||busy||e.target.closest('input,.ic'))return;
+function swiped(on,parts,pulls){let busy=false;on.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch'||!e.isPrimary||!finger.matches||!cur||busy||e.target.closest('input,.ic,.mpage>.pane'))return;
   const x=e.clientX,y=e.clientY,from=e.timeStamp,W=innerWidth,H=innerHeight;let way='',by=0;const what=()=>way==='down'?[msheet]:parts(),at=d=>way==='side'?d+'px 0':'0 '+(way==='up'?Math.max(-14,d/4):d)+'px';
   const place=d=>{for(const p of what()){p.style.translate=d?at(d):'';p.style.opacity=d&&way==='side'?1-Math.min(.7,Math.abs(d)/W):''}},glide=(frames,ms)=>Promise.all(what().map(p=>p.animate(frames,{duration:lessMotion.matches?0:ms,easing:'ease-out'}).finished.catch(()=>{})));
   const move=v=>{const a=v.clientX-x,b=v.clientY-y;if(!way){if(Math.hypot(a,b)<12)return;way=Math.abs(a)>Math.abs(b)?'side':(b>0?'down':'up')===pulls&&(b>0||narrow.matches)?pulls:'none'}if(way!=='none')place(by=way==='side'?a:way==='up'?Math.min(0,b):Math.max(0,b))};
@@ -174,7 +187,7 @@ function swiped(on,parts,pulls){let busy=false;on.addEventListener('pointerdown'
       await glide([{translate:at(off),opacity:way==='down'?1:0}],140);place(0);if(way==='down')return msheet.close();
       HD.step(by<0?1:-1,false,true);await glide([{translate:at(-off/2),opacity:0},{translate:at(0),opacity:1}],160)}finally{busy=false}};
   const still=v=>{if(way&&way!=='none'&&v.cancelable)v.preventDefault()},all=[['pointermove',move],['pointerup',end],['pointercancel',end],['touchmove',still]];for(const[t,f]of all)addEventListener(t,f,{capture:true,passive:false})})}
-swiped(msheet,()=>[...mpage.querySelectorAll('.mtop,.mmeta')],'down');swiped($('now'),()=>[...$('now').children],'up');
+swiped(msheet,()=>[...mpage.querySelectorAll('.mtop,.mmeta,.msmall')],'down');swiped($('now'),()=>[...$('now').children],'up');
 
 /* ---- connect library screen (for hosted static web mode) ---- */
 const CONNECT_HIDE=['tabs','q','ck','panels','sides','topmore','bar'];

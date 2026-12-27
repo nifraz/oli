@@ -52,7 +52,7 @@ const toolsNote=body=>{const d=el('div',null,body,'none');d.append(ic('vol'));co
 HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('button','',tools,'btn right'),box=el('div',null,body);box.id='eq';
   const row=el('div',null,box,'row'),pick=el('select',null,row);pick.setAttribute('aria-label','Preset');
   const countPick=el('select',null,row,'eq-bands');countPick.setAttribute('aria-label','Bands');for(const n of[10,15,18])el('option',n+' bands',countPick).value=n;
-  const save=el('button','Save as…',row,'btn save'),imp=el('button','Import .feq…',row,'btn'),del=el('button','Delete',row,'btn del'),feqIn=el('input',null,row),info=el('div','',box,'m s'),bands=el('div',null,box);bands.id='bands';
+  const save=el('button','Save as…',row,'btn save'),imp=el('button','Import .feq…',row,'btn imp'),del=el('button','Delete',row,'btn del'),feqIn=el('input',null,row),info=el('div','',box,'m s'),bands=el('div',null,box);bands.id='bands';
   feqIn.type='file';feqIn.accept='.feq,.json';feqIn.hidden=true;
   const own=()=>HD.store.get('presets',[]),allTheirs=()=>({...(packOf()?.presets||{}),...PRESETS,...window.INFO?.presets});
   pick.onchange=()=>{const v=pick.value,theirs=allTheirs();if(v==='Custom')return;if(v==='Flat')HD.setEq({name:v,own:false,bands:Array(eq.bands.length).fill(0)});else if(v.startsWith('own:')){const p=own().find(p=>p.name===v.slice(4));HD.setEq({on:true,name:p.name,own:true,bands:p.bands})}else if(theirs[v])HD.setEq({on:true,name:v,own:false,bands:theirs[v]});paint()};

@@ -45,7 +45,7 @@ HD.on('song',paintSing);
 
 /* ---- the screen stays on ---- on a phone or a tablet, while the song that plays has words and they are in sight. The browser lets go whenever Oli is not in front, so it is asked again after that */
 let awake=null,waking=false;
-const reading=()=>finger.matches&&!document.hidden&&sounding()&&!!cur?.ly&&(sing.open||HD.ui.shown('lyrics')&&!$('msheet').open);
+const reading=()=>finger.matches&&!document.hidden&&sounding()&&!!cur?.ly&&(sing.open||($('msheet').open?lent==='lyrics':HD.ui.shown('lyrics')));
 async function keepOn(){if(!navigator.wakeLock)return;if(!reading()){const was=awake;awake=null;return void was?.release()}if(waking||awake&&!awake.released)return;
   waking=true;try{awake=await navigator.wakeLock.request('screen')}catch(e){}waking=false;if(!reading())keepOn()}
 for(const k of['song','state','layout'])HD.on(k,keepOn);for(const d of[sing,$('msheet')])d.addEventListener('close',keepOn);document.addEventListener('visibilitychange',keepOn);

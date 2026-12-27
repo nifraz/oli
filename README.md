@@ -169,13 +169,15 @@ To stream your library to a phone, unlock zero-prompt Web Audio sound tools acro
 
 ### On a phone
 
-<p align="center"><img src="screens/phone.webp" width="920" alt="Oli on a phone: Home, the songs, Now playing with the waveform and the buttons that play at the bottom, and the spectrum"></p>
+<p align="center"><img src="screens/phone.webp" width="920" alt="Oli on a phone: Home, the songs, Now playing with the waveform and the buttons that play at the bottom, and the spectrum in the place of the cover"></p>
 
 - **One panel at a time:** Home, Library, Albums, Queue and Playlists are at the bottom of the screen, or at the left when the phone is held
   sideways. The menu beside the search box opens Filter, Details, Lyrics and the sound tools.
 - **Now playing:** tap the song in the player, or pull it up. From the bottom up it has the buttons that play, the waveform with the format and
   the bitrate of the file, and signs for the lyrics, the equaliser, the spectrum, the details, the sleep timer and the download. The rating is
   under the name of the song. Hold a button to read its name.
+- **Beside the music:** the lyrics, the equaliser and the spectrum open in the place of the cover, so you can still pause or skip. "Next" says
+  which song follows, and opens the queue there. The lit button, the small cover or the back of the phone brings the cover back.
 - **With a finger:** push the cover or the player to the side for another song, and pull the cover down to close it. In the queue, drag a song
   by the lines at its end.
 - **Lyrics:** the screen stays on while you read those of the song that plays.

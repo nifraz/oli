@@ -258,6 +258,27 @@ def test_the_sign_of_the_equaliser_tells_that_it_is_on(phone):
         assert page.js(f"[{sign}.classList.contains('dot'), {sign}.getAttribute('aria-label').startsWith('Equaliser: on')]") == [on, on]
 
 
+def test_the_equaliser_inside_now_playing(phone):
+    """What is set there is heard and seen at once. Files are for the panel, which has more room."""
+    page, sign = phone, "document.querySelector('.macts [aria-label^=Equaliser]')"
+    page.js("HD.setEq({on: false}); document.querySelector('#now b').click()")
+    page.wait("document.querySelector('#msheet').open")
+    page.js(f"{sign}.click()")
+    page.wait("document.querySelectorAll('.mpage #bands input').length >= 10")
+    seen = "[...document.querySelectorAll('#eq .row .btn')].filter(b => b.checkVisibility()).map(b => b.textContent)"
+    assert page.js(seen) == [] and page.js("(([a, b]) => a.top === b.top && a.right <= b.left)([...document.querySelectorAll('.mpage #eq select')].map(e => e.getBoundingClientRect()))")
+    page.js("document.querySelector('.mpage > .pane .tools .btn').click()")
+    assert page.js(f"[HD.eq.on, {sign}.classList.contains('dot'), {sign}.getAttribute('aria-expanded')]") == [True, True, "true"]
+    page.js("window.slider = document.querySelector('.mpage #bands input')")
+    page.set(".mpage #bands input", 6)
+    page.js("HD.toggle()")
+    page.wait("document.querySelector('.mctl .mpp').getAttribute('aria-label') === 'Play'")
+    assert page.js("[HD.eq.bands[0], slider.isConnected]") == [6, True]  # it is not drawn anew under the finger
+    page.js("document.querySelector('#msheet').close(); HD.ui.show('eq')")
+    page.wait("!!document.querySelector('#ws #eq')")
+    assert page.js(seen)[:2] == ["Save as…", "Import .feq…"] and page.errors == []
+
+
 def test_the_download_is_seen_in_now_playing(phone):
     """Its progress used to be behind the window only."""
     page, sign = phone, "document.querySelector('.macts button:last-child')"

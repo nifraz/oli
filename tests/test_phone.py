@@ -382,7 +382,7 @@ def test_play_is_at_the_bottom_of_now_playing(sheet, size):
     sheet.js(STEADY)
     boxes = sheet.js("['.mmeta', '.mrate', '.macts', '.mprog', '.mctl'].map(s => (r => [r.top, r.bottom])(document.querySelector(s).getBoundingClientRect()))")
     assert all(a[1] <= b[0] + 1 for a, b in zip(boxes, boxes[1:])) and boxes[-1][1] <= size[1]
-    assert sheet.js("[...document.querySelector('.mpage').children].map(e => e.className.split(' ').pop()).join()") == "mtop,mmeta,mrate,macts,mprog,mctl"  # also for the Tab key
+    assert sheet.js("[...document.querySelector('.mpage').children].map(e => e.className.split(' ').pop()).join()") == "mtop,mmeta,mrate,mnext,macts,mprog,mctl"  # also for the Tab key
 
 
 @pytest.mark.parametrize("size", UPRIGHT + SIDEWAYS)
@@ -429,7 +429,7 @@ def test_a_finger_held_on_a_sign_says_its_name(sheet):
     assert sheet.js("document.querySelector('#msheet').open") and sheet.js(PANE) == "songs"  # it only said its name
     sheet.wait("!document.querySelector('#tipname')", 4)
     sheet.finger(".macts button", 2)
-    assert not sheet.js("document.querySelector('#msheet').open") and sheet.js(PANE) == "spectrum"
+    assert sheet.js("document.querySelector('#msheet').open") and sheet.js(TOOL) == "spectrum"
 
 
 def test_the_sleep_timer_is_in_now_playing(sheet):
@@ -602,6 +602,199 @@ def test_a_swipe_with_nothing_playing(phone):
     assert phone.errors == [] and phone.js("HD.state.queue.length") == 0
 
 
+# ---- a tool inside now playing: it takes the place of the big cover, and all below stays where it is
+TOOL = "document.querySelector('.mpage > .pane')?.dataset.k ?? ''"
+LIT = "[...document.querySelectorAll('.macts [aria-expanded=true]')].map(b => b.getAttribute('aria-label')).join()"
+WORDS = "for (const s of HD.songs) s.ly = 1; window.LYRICS = Object.fromEntries(HD.songs.map(s => [s.i, Array.from({length: 60}, (_, i) => 'Line ' + i).join('\\n')])); 1"
+TOOLS = [("lyrics", 0, "Lyrics"), ("eq", 1, "Equaliser"), ("spectrum", 2, "Spectrum")]
+BOX = "(s => (r => [r.left, r.top, r.right, r.bottom])(document.querySelector(s).getBoundingClientRect()))"
+
+
+def tool(page, k):
+    page.finger(".mnext") if k == "queue" else page.finger(".macts button", ["lyrics", "eq", "spectrum"].index(k))
+    page.js(STEADY)
+
+
+@pytest.mark.parametrize("k, sign, name", TOOLS)
+def test_a_sign_opens_its_tool_inside_now_playing(sheet, k, sign, name):
+    """Now playing closed, and the song could not be paused beside the words."""
+    sheet.finger(".macts button", sign)
+    assert sheet.js(OPEN) and sheet.js(TOOL) == k and sheet.js(LIT) == name
+    assert sheet.js(f"{SEEN}('.mpage > .pane .pb')") and not sheet.js(f"{SEEN}('.mtop')")
+    sheet.finger(".macts button", sign)  # the lit sign puts the cover back
+    assert sheet.js(OPEN) and sheet.js(TOOL) == "" and sheet.js(LIT) == "" and sheet.js(f"{SEEN}('.mtop')") and sheet.errors == []
+
+
+def test_one_tool_at_a_time(sheet):
+    for k in ("lyrics", "eq", "queue", "spectrum"):
+        tool(sheet, k)
+        assert sheet.js(TOOL) == k and sheet.js("document.querySelectorAll('.mpage > .pane').length") == 1
+
+
+@pytest.mark.parametrize("size", UPRIGHT + SIDEWAYS)
+def test_a_tool_leaves_the_buttons_in_their_places(sheet, size):
+    sheet.phone(*size)
+    again(sheet)
+    sheet.js(STEADY)
+    where = f"['.macts', '.mprog', '.mctl'].map({BOX})"
+    before = sheet.js(where)
+    for k in ("lyrics", "eq", "spectrum", "queue"):
+        tool(sheet, k)
+        assert [x for b in sheet.js(where) for x in b] == pytest.approx([x for b in before for x in b], abs=1), k
+
+
+@pytest.mark.parametrize("size", UPRIGHT + SIDEWAYS)
+@pytest.mark.parametrize("k", ["lyrics", "eq", "spectrum", "queue"])
+def test_a_tool_fits(sheet, size, k):
+    """Nothing is cut off at a side or lies over something else, and there is room for the tool."""
+    sheet.js(WORDS)
+    sheet.phone(*size)
+    again(sheet)
+    tool(sheet, k)
+    left, top, right, bottom = sheet.js(f"{BOX}('.mpage > .pane')")
+    assert left >= 0 and right <= size[0] and top >= 0 and bottom - top >= 180 and right - left >= 260
+    if size in UPRIGHT:
+        assert sheet.js(f"{BOX}('.msmall')")[3] <= top and bottom <= sheet.js(f"{BOX}('.macts')")[1]
+        if k != "queue" and size[1] > 600:
+            assert bottom <= sheet.js(f"{BOX}('.mnext')")[1]
+        elif k != "queue":  # there it stands in the heading
+            assert sheet.js(f"{BOX}('.mnext')")[3] <= sheet.js(f"{BOX}('.msmall')")[1]
+    else:
+        assert right <= sheet.js(f"{BOX}('.macts')")[0] and bottom <= size[1]
+    out = "[...document.querySelectorAll('.mpage > .pane > header *')].filter(e => e.checkVisibility() && e.offsetWidth && (r => r.right > %f + 1 || r.left < %f - 1)(e.getBoundingClientRect())).map(e => e.className || e.textContent)"
+    assert sheet.js(out % (right, left)) == []
+    assert sheet.js("(d => d.scrollWidth <= d.clientWidth + 1 && d.scrollHeight <= d.clientHeight + 1)(document.querySelector('#msheet'))")
+    assert sheet.js(SMALL % ((30, 38) if size in UPRIGHT else (30, 32))) == [] and sheet.errors == []
+
+
+def test_the_song_stands_small_over_a_tool(sheet):
+    tool(sheet, "lyrics")
+    song, singer = sheet.js("(s => [s.t, s.a[0]])(HD.state.queue[HD.state.pos].s ?? HD.state.queue[HD.state.pos])")
+    said = sheet.js("document.querySelector('.msmall').textContent")
+    assert song in said and singer in said and sheet.js(f"{SEEN}('.msmall .cov')")
+    sheet.finger(".msmall .hrt")
+    assert sheet.js("HD.store.get('fav', []).length") == 1 and sheet.js(TOOL) == "lyrics"
+    sheet.finger(".msmall .mcov")  # the small cover brings the big one back
+    assert sheet.js(TOOL) == "" and sheet.js(OPEN) and sheet.js(f"{SEEN}('.mtop')")
+
+
+NEXT = "document.querySelector('.mnext').textContent"
+
+
+def test_now_playing_says_what_comes_next(sheet):
+    sheet.js("HD.play(HD.songs.slice(0, 5), 1); 1")
+    names = sheet.js("HD.state.queue.map(e => (e.s ?? e).t)")
+    assert sheet.js(NEXT).startswith(f"Next: {names[2]} · ") and sheet.js(f"{SEEN}('.mnext')")
+    sheet.js("HD.step(1); 1")
+    assert sheet.js(NEXT).startswith(f"Next: {names[3]} · ")
+    sheet.js("HD.remove(3); 1")  # the queue changes while it is open
+    assert sheet.js(NEXT).startswith(f"Next: {names[4]} · ")
+    sheet.js("HD.step(1); 1")
+    assert sheet.js(NEXT) == "Playing 4 of 4"  # nothing comes after it
+    sheet.js("HD.setRepeat('all'); 1")
+    assert sheet.js(NEXT).startswith(f"Next: {names[0]} · ")
+
+
+def test_what_comes_next_opens_the_queue(sheet):
+    sheet.js("HD.play(HD.songs, 40); 1")
+    sheet.finger(".mnext")
+    sheet.js(STEADY)
+    assert sheet.js(OPEN) and sheet.js(TOOL) == "queue"
+    assert sheet.js("(r => { const b = r.getBoundingClientRect(), p = document.querySelector('.mpage > .pane').getBoundingClientRect(); return b.top >= p.top && b.bottom <= p.bottom })(document.querySelector('.mpage .qi.now'))")  # at the song that plays
+    row = sheet.js("[...document.querySelectorAll('.mpage .qi')].findIndex(r => r.at === 42)")
+    sheet.finger(".mpage .qi", row, x=.4)
+    assert sheet.js(AT) == 42 and sheet.js(OPEN) and sheet.js(TOOL) == "queue" and sheet.errors == []
+
+
+def test_a_tool_keeps_its_place_while_the_song_goes_on(sheet):
+    """Now playing is drawn anew with each song, and with play and pause."""
+    tool(sheet, "queue")
+    sheet.js("window.pane = document.querySelector('.mpage > .pane'); pane.querySelector('.vs').scrollTop = 700; 1")
+    sheet.js("for (const a of HD.players) a.onpause?.(); for (const a of HD.players) a.onplay?.(); 1")
+    sheet.js(STEADY)
+    assert sheet.js("document.querySelector('.mpage > .pane') === pane && pane.querySelector('.vs').scrollTop") == 700
+    assert sheet.js("[...document.querySelector('.mpage').children].filter(e => e.checkVisibility()).map(e => e.className.split(' ').pop()).join()") == "msmall,pane,macts,mprog,mctl"
+
+
+@pytest.mark.parametrize("behind", ["songs", "queue"])
+def test_a_tool_goes_back_to_its_place(sheet, behind):
+    sheet.js("document.querySelector('#msheet').close(); 1")
+    go(sheet, behind)
+    grid = sheet.js("JSON.stringify(HD.ui.grid())")
+    sheet.finger("#now")
+    for k in ("queue", "lyrics", "queue"):
+        tool(sheet, k)
+    sheet.finger("#msheet .shut")
+    sheet.js(STEADY)
+    assert not sheet.js(OPEN) and sheet.js(PANE) == behind and sheet.js(f"document.querySelectorAll('#ws .{'qi' if behind == 'queue' else 'tr'}').length") > 3
+    assert sheet.js("JSON.stringify(HD.ui.grid())") == grid and not sheet.js("HD.ui.shown('lyrics')")
+    assert sheet.js("[...document.querySelectorAll('#mnav [aria-pressed=true]')].map(b => b.dataset.k).join()") == behind
+    sheet.finger("#now")
+    assert sheet.js(TOOL) == "" and sheet.js(f"{SEEN}('.mtop')") and sheet.errors == []  # with the cover again
+
+
+def test_a_tool_stays_when_the_phone_is_turned(sheet):
+    sheet.js("document.querySelector('#msheet').close(); 1")
+    go(sheet, "queue")
+    sheet.finger("#now")
+    tool(sheet, "queue")
+    for size in ((732, 360), (360, 732)):
+        sheet.phone(*size)
+        sheet.js(STEADY)
+        assert sheet.js(TOOL) == "queue" and sheet.js("document.querySelectorAll('.mpage .qi').length") > 2
+    sheet.send("Emulation.setTouchEmulationEnabled", enabled=False)
+    sheet.size(1400, 850)  # as when a folded phone is opened: each panel has its own place
+    sheet.js(STEADY)
+    assert sheet.js(TOOL) == "" and sheet.js("document.querySelectorAll('#ws .pane[data-k=queue] .qi').length") > 3 and sheet.errors == []
+
+
+def test_a_finger_on_a_tool_is_for_the_tool(sheet):
+    sheet.js("HD.play(HD.songs, 5); 1")
+    tool(sheet, "queue")
+    sheet.swipe(".mpage > .pane", -170, 0)
+    sheet.swipe(".mpage > .pane", 0, 260, y=.2)
+    assert sheet.js(AT) == 5 and sheet.js(OPEN) and sheet.js(TOOL) == "queue"
+    sheet.swipe(".msmall", -170, 0)  # the small song is still pushed and pulled
+    assert sheet.js(AT) == 6 and sheet.js(OPEN)
+    sheet.swipe(".msmall", 0, 260)
+    assert not sheet.js(OPEN) and sheet.js(AT) == 6 and sheet.errors == []
+
+
+def test_the_queue_is_put_in_order_inside_now_playing(sheet):
+    tool(sheet, "queue")
+    first = sheet.js("HD.state.queue.slice(0, 5).map(s => (s.s ?? s).i)")
+    row = sheet.js("[...document.querySelectorAll('.mpage .qi')].findIndex(r => r.at === 1)")
+    step = sheet.js("document.querySelector('.mpage .qi').offsetHeight")
+    sheet.swipe(".mpage .qi .grip", 0, step * 2, index=row)
+    assert sheet.js("HD.state.queue.slice(0, 5).map(s => (s.s ?? s).i)") != first and sheet.js(OPEN)
+
+
+def test_the_back_of_the_phone_closes_the_tool_first(sheet):
+    sheet.js("window.made = []; const C = CloseWatcher; window.CloseWatcher = class extends C { constructor() { super(); made.push(this) } }; 1")
+    tool(sheet, "lyrics")
+    tool(sheet, "eq")
+    sheet.js("made.at(-1).requestClose(); 1")
+    assert sheet.js(TOOL) == "" and sheet.js(OPEN) and sheet.js(f"{SEEN}('.mtop')")
+
+
+def test_a_link_out_of_now_playing_closes_the_tool_too(sheet):
+    tool(sheet, "lyrics")
+    sheet.finger(".macts button", 3)  # Details
+    sheet.js(STEADY)
+    assert not sheet.js(OPEN) and sheet.js(PANE) == "details" and not sheet.js("HD.ui.shown('lyrics')")
+
+
+def test_a_tool_in_a_narrow_window_with_a_mouse(sheet):
+    sheet.js("document.querySelector('#msheet').close(); 1")
+    sheet.send("Emulation.setTouchEmulationEnabled", enabled=False)
+    sheet.size(480, 800)
+    sheet.js("document.querySelector('#now').click(); 1")
+    sheet.js("document.querySelector('.mnext').click(); 1")
+    sheet.js(STEADY)
+    left, top, right, bottom = sheet.js(f"{BOX}('.mpage > .pane')")
+    assert sheet.js(TOOL) == "queue" and bottom - top >= 250 and left >= 0 and right <= 480 and sheet.js(f"{BOX}('.mctl')")[3] <= 800
+
+
 # ---- the screen stays on while the words are read
 LOCK = """window.locks = []; Object.defineProperty(navigator, 'wakeLock', {configurable: true, value: {request: async () => { const l = {released: false, release() { this.released = true }}; locks.push(l); return l }}});
     window.awake = () => locks.filter(l => !l.released).length; for (const s of HD.songs) s.ly = 1;
@@ -618,6 +811,10 @@ def test_the_screen_stays_on_with_the_lyrics(phone):
     phone.js("HD.ui.show('lyrics'); 1")
     phone.wait("awake() === 1", 3)
     phone.finger("#now")  # Now playing lies over them
+    phone.wait("awake() === 0", 3)
+    phone.finger(".macts button")  # and they can be read in there
+    phone.wait("awake() === 1", 3)
+    phone.finger(".macts button")
     phone.wait("awake() === 0", 3)
     phone.js("document.querySelector('#msheet').close(); 1")
     phone.wait("awake() === 1", 3)

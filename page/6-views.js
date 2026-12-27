@@ -325,7 +325,7 @@ HD.panel('queue','Playing',(body,tools,title)=>{const left=el('span','',tools,'m
   const timeLeft=()=>{const a=A[live];left.textContent=pane_.qleft&&cur&&pos>=0&&queue.length&&!repeat?long(Math.max(0,(cur.d||0)-a.currentTime)+sum(queue.slice(pos+1).map(e=>e.s)))+' left':''};setInterval(()=>{if(sounding()&&HD.ui.shown('queue'))timeLeft()},20000);
   const paint=()=>{timeLeft();on.hidden=!dj;who.textContent=dj?dj.name+' is on':'';who.hint=dj?.about||'';more.setAttribute('aria-pressed',endless);title.textContent=queue.length?'Playing '+count(pos+1)+' of '+count(queue.length):'Playing';queue.length?none.say():none.say('queue','Nothing is playing. Double-click a song, and the rest of its list lines up here.',...HD.songs.length?[['Shuffle all songs',HD.shuffleAll]]:[]);c.hidden=queue.length<2;L.sc.hidden=!queue.length;if(qat>=queue.length)qat=queue.length-1;L.set([...queue],true);if(pos!==was&&pos>=0)L.show(pos,true);was=pos};
   queueList={L,paint,go};return{paint}});
-function panel(){HD.refresh('queue','lyrics')}
+function panel(){HD.refresh('queue','lyrics');paintMnext()}
 function mark(){songList?.marks();queueList?.L.each((r,e)=>r.classList.toggle('bad',bad.has(e.s.i)))}
 
 /* ---- lyrics ---- a big file, so it is loaded the first time it is asked for */
