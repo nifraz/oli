@@ -44,7 +44,7 @@ FORMATS = {
 }
 HOSTED = "https://nifraz.github.io"  # the published Oli
 LOCAL_NAMES = (".localhost", ".local", ".lan", ".home", ".home.arpa", ".internal", ".test", ".ts.net")
-WEB_PUBLIC = {"", "index.html", "manifest.webmanifest", "sw.js", "presets-pack.json"}
+WEB_PUBLIC = {"", "index.html", "manifest.webmanifest", "sw.js", "version.json", "presets-pack.json"}
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 mimetypes.add_type("audio/flac", ".flac")
@@ -554,7 +554,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 return self._refuse_name()
 
             # Static web app shell routes (always public so the UI can load and ask for a token if needed)
-            if web_root and (raw_path in WEB_PUBLIC or raw_path.startswith("icons/")):
+            if web_root and (raw_path in WEB_PUBLIC or raw_path.startswith(("icons/", "screens/"))):
                 target = safe_resolve(web_root, "index.html" if raw_path == "" else raw_path)
                 if target and target.is_file():
                     return self._send_file(target, head_only=head_only)
@@ -599,6 +599,7 @@ def lan_ip():
 
 def main():
     parser = argparse.ArgumentParser(description="Serve your Oli music library over HTTP with Range and optional transcoding.")
+    parser.add_argument("--version", action="version", version=f"Oli {build_player.VERSION}")
     parser.add_argument("folder", type=Path, nargs="?", default=build_player.music_folder(),
                         help="music folder containing _Player/ (default: auto-detect)")
     parser.add_argument("--host", default="127.0.0.1", help="bind address (use 0.0.0.0 for LAN / Tailscale)")

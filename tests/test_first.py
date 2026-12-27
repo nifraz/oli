@@ -95,6 +95,8 @@ def test_a_folder_without_songs_leaves_the_library(first, make_flac, tmp_path):
 def test_the_folder_of_last_time_comes_first(first, make_flac, tmp_path):
     folder(first, "Album/1.flac", song=make_flac(tmp_path / "a.flac", TITLE="One"))
     first.wait("HD.songs?.length === 1")
+    # the browser asks again. When it does not, the folder opens by itself: test_app.py
+    first.send("Page.addScriptToEvaluateOnNewDocument", source="FileSystemHandle.prototype.queryPermission = async () => 'prompt'")
     first.reload()
     first.wait("document.querySelector('.connect .btn.go')?.textContent.startsWith('Open')")
     assert first.text(".connect .btn.go") == ["Open \u201cMusic\u201d again"] and "Choose another folder" in first.js(BUTTONS)

@@ -1,4 +1,4 @@
-"""Import 18-band .feq equaliser presets (such as /home/nifraz/EQ-Presets) into Oli's JSON format."""
+"""Import 18-band .feq equaliser presets into Oli's JSON format."""
 import argparse
 import json
 import math

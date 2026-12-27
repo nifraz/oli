@@ -18,6 +18,7 @@ import info
 from covers import lights, sheets
 from scan import ScanStopped, scan, write
 
+VERSION = "3.0.0"  # of Oli: the page, the programs and version.json say this one. What is new in it is in CHANGELOG.md
 HERE = Path(__file__).resolve().parent
 PACK = HERE / "presets" / "eq-presets.json"  # the equaliser presets that come with Oli
 OLD = HERE / "old" / "template.html"  # an earlier page. While it is there, it stays Player.html
@@ -140,7 +141,7 @@ def page_text(folder=HERE / "page"):
     """The whole page: page.html with the style and the numbered scripts put in."""
     text = (folder / "page.html").read_text("utf-8")
     scripts = "".join(f.read_text("utf-8") for f in sorted(folder.glob("*.js")))
-    for marker, part in (("/*STYLE*/", (folder / "style.css").read_text("utf-8")), ("/*SCRIPT*/", scripts)):
+    for marker, part in (("/*STYLE*/", (folder / "style.css").read_text("utf-8")), ("/*SCRIPT*/", scripts), ("{VERSION}", VERSION)):
         if text.count(marker) != 1:
             raise ValueError(f"page.html must have {marker} once")
         text = text.replace(marker, part)
@@ -193,6 +194,7 @@ def _full(item):
 
 def main():
     parser = argparse.ArgumentParser(description="Build the browser player.")
+    parser.add_argument("--version", action="version", version=f"Oli {VERSION}")
     parser.add_argument("folder", type=Path, nargs="?", default=music_folder(), help="your music (default: the folder this is in, once built)")
     parser.add_argument("--accept-removals", action="store_true", help="many songs were removed on purpose")
     parser.add_argument("--preview", action="store_true", help="write Player-preview.html and leave Player.html alone")

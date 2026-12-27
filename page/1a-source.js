@@ -141,7 +141,7 @@ HD.connectServer=async(base,token='',quiet=false)=>{
   return src};
 
 const opened=(name,scanned)=>{const out=scanned?.others;return'Opened '+name+' ('+many(HD.songs.length,'song')+').'+(out?.size?' '+saidOthers(out)+(howMany(out)>1?' were':' was')+' left out: Oli plays FLAC and M4A.':'')};
-HD.connectFolder=async(handle,onProgress)=>{
+HD.connectFolder=async(handle,onProgress,quiet)=>{
   if(!handle){if(!window.showDirectoryPicker)throw Error('Your browser does not support folder picking. Use a server instead.');
     handle=await showDirectoryPicker({id:'music',mode:'read'})}
   let library=null,infoObj={},scanned=null;
@@ -154,7 +154,7 @@ HD.connectFolder=async(handle,onProgress)=>{
   saveSourceCfg({kind:'folder',name:handle.name});
   HD.mountLibrary(library,infoObj);
   if(typeof snd!=='undefined')await snd.connect(handle,true);
-  HD.say(opened(handle.name,scanned));
+  if(!quiet)HD.say(opened(handle.name,scanned));
   return src};
 
 HD.connectFiles=async(fileList,onProgress)=>{

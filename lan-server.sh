@@ -45,7 +45,7 @@ fi
 need_web_build() {
     local index="${HERE}/dist/index.html"
     [[ ! -f "$index" ]] && return 0
-    [[ -n "$(find "${HERE}/page" "${HERE}/presets" "${HERE}/build_web.py" "${HERE}/build_player.py" "${HERE}/eq_presets.py" "${HERE}/oli.ico" -maxdepth 2 -newer "$index" -print -quit 2>/dev/null || true)" ]]
+    [[ -n "$(find "${HERE}/page" "${HERE}/presets" "${HERE}/screens" "${HERE}/build_web.py" "${HERE}/build_player.py" "${HERE}/eq_presets.py" "${HERE}/oli.ico" -maxdepth 2 -newer "$index" -print -quit 2>/dev/null || true)" ]]
 }
 
 if need_web_build; then

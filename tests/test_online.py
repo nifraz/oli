@@ -68,7 +68,8 @@ def test_build_web_bundle(tmp_path):
     assert manifest["theme_color"] == manifest["background_color"] == "#090e12"  # Android paints the bar below an installed app with it
     # the menu of the icon on the taskbar, which reaches the window that is open
     assert manifest["launch_handler"]["client_mode"][0] == "focus-existing"
-    assert [(s["name"], s["url"]) for s in manifest["shortcuts"]] == [("Previous", "./?do=prev"), ("Play or pause", "./?do=play"), ("Next", "./?do=next")]
+    assert [(s["name"], s["url"]) for s in manifest["shortcuts"]] == [("Previous", "./?do=prev"), ("Play or pause", "./?do=play"), ("Next", "./?do=next"),
+                                                                     ("Shuffle everything", "./?do=shuffle"), ("Search", "./?do=search")]
     for icon in (s["icons"][0] for s in manifest["shortcuts"]):
         with Image.open(out / icon["src"]) as im:
             assert f"{im.width}x{im.height}" == icon["sizes"] and im.getbbox()
@@ -292,7 +293,7 @@ def test_service_worker_never_keeps_a_token(tmp_path):
 @pytest.mark.skipif(sys.platform == "win32", reason="a bash script")
 def test_lan_server_builds_the_page_again_when_it_is_older(tmp_path):
     here = Path(__file__).resolve().parent.parent
-    shutil.copytree(here, tmp_path / "oli", ignore=shutil.ignore_patterns(".git", "dist", "tests", "screens", "__pycache__", ".pytest_cache"))
+    shutil.copytree(here, tmp_path / "oli", ignore=shutil.ignore_patterns(".git", "dist", "tests", "__pycache__", ".pytest_cache"))
     oli = tmp_path / "oli"
     (oli / "serve.py").write_text("")
     (tmp_path / "music").mkdir()

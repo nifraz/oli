@@ -111,7 +111,7 @@ const span_=()=>MINUTES*60*look_.speed;
     const key=ends.map(v=>Math.round(v/3)).join()+Math.round(span);if(dirty||pointer||key!==view.key||cut.some(n=>at-n<span)){view.key=key;dirty=false;paint(at,span)}
     view.frames++;still=sounding()?0:still+1;if(still<60||l.backdrop&&sounding())going=requestAnimationFrame(frame)};
   const run=()=>{still=0;if(!going&&view.shown){then=performance.now();going=requestAnimationFrame(frame)}};view.run=run;
-  const fetchCover=async()=>{const al=cur?.al;if(al===coverOf)return;coverOf=al;let image=null;if(al?.c&&snd.on)try{await new Promise(afterStart);const b=await createImageBitmap(await HD.source.openCover(al),{resizeWidth:96,resizeHeight:96,resizeQuality:'medium'}),c=new OffscreenCanvas(96,96),g=c.getContext('2d');g.filter='blur(7px) brightness(.8)';g.drawImage(b,-8,-8,112,112);image=c}catch(e){}if(coverOf===al&&pic)pic.cover(image)};
+  const fetchCover=async()=>{const al=cur?.al;if(al===coverOf)return;coverOf=al;let image=null;if(al?.c&&snd.on)try{await new Promise(afterStart);const b=await createImageBitmap(al.art||await HD.source.openCover(al),{resizeWidth:96,resizeHeight:96,resizeQuality:'medium'}),c=new OffscreenCanvas(96,96),g=c.getContext('2d');g.filter='blur(7px) brightness(.8)';g.drawImage(b,-8,-8,112,112);image=c}catch(e){}if(coverOf===al&&pic)pic.cover(image)};
   /* leaves the live view for the bars, without changing what is saved */
   const fail=(say,e)=>{if(e)console.warn(e);pic=null;view.stop('bars');HD.say(say)};tap.troubles.push(e=>{if(view.shown)fail(PLAIN_HTTP?'The live view needs a secure address (https), so here are the bars.':'This browser cannot follow the sound for the live view, so here are the bars.',e)});
 

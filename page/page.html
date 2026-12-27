@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a6170">
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a6170"><meta name="version" content="{VERSION}">
 <title>Oli</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 color=%22%231a9aa6%22 fill=%22%231a9aa6%22><circle cx=%2210%22 cy=%2212%22 r=%223.2%22/><path fill=%22none%22 stroke=%22currentColor%22 stroke-width=%222%22 stroke-linecap=%22round%22 d=%22M4.7 12H2M6.2 8.2 4.3 6.3M6.2 15.8 4.3 17.7M10 6.7V4M10 17.3V20M14.2 7.8a6 6 0 0 1 0 8.4M17.1 4.9a10 10 0 0 1 0 14.2%22/></svg>">
 <!-- Made by build_player.py from the files in its folder page. Edit those, not this copy. -->
@@ -67,14 +67,19 @@ let done=false;window.BOOTED=()=>{if(done)return;done=true;r.classList.remove('b
 <section data-s="data"><div class="ln top"><span>Your data<br><span class="m s">Favourites, ratings, playlists, play counts, bookmarks, notes, saved searches and layouts</span></span><div class="row"><button class="btn" id="export">Export</button><button class="btn" id="import">Import</button></div></div>
 <div class="ln top"><span>Automatic copy<br><span class="m s">All of it, in a file of your choice</span></span><div id="auto"></div></div><input type="file" id="file" accept=".json" hidden><input type="file" id="dirfile" webkitdirectory multiple hidden>
 <div class="ln top" id="offsec" hidden><span>Offline downloads<br><span class="m s">Saved albums and playlists for offline playback</span></span><div><div class="row" style="margin-bottom:6px"><select id="offfmt" aria-label="Offline download format"><option value="opus-160">Compact (Opus 160 kbps)</option><option value="opus-96">Small (Opus 96 kbps)</option><option value="orig">Original (lossless)</option></select></div><div id="offbox"></div></div></div>
-<div class="ln"><span>Keys</span><button class="btn" id="keysb">Keyboard shortcuts…</button></div></section></div></div>
+<div class="ln" id="staysln" hidden><span>Your data in this browser<br><span class="m s" id="stays" role="status"></span></span><button class="btn" id="staysb">Ask to keep it</button></div>
+<div class="ln"><span>Keys</span><button class="btn" id="keysb">Keyboard shortcuts…</button></div></section>
+<section data-s="app"><div class="ln" id="instset" hidden><span>Install<br><span class="m s">A window of its own, songs that open from the file manager, and a menu on its icon</span></span><button class="btn" id="install">Install Oli</button></div>
+<div class="ln" id="titleset" hidden><span>Title bar<br><span class="m s" id="titleinfo"></span></span></div>
+<div class="ln"><span><span id="ver"></span><br><span class="m s" id="verinfo" role="status"></span></span><button class="btn" id="verlook">Look for a new version</button></div></section></div></div>
 <dialog id="bigcover" aria-label="Cover"><button aria-label="Make it small again"><img alt=""></button><p><b></b><span></span></p></dialog>
 <dialog id="dlg"><form method="dialog"><h2></h2><input type="text" maxlength="100"><div class="row"></div></form></dialog>
 <dialog id="pal" aria-label="Find or do anything"><input type="text" placeholder="A song, an album, a person, or what to do" aria-label="Find or do anything" role="combobox" aria-expanded="true" aria-controls="palres" autocomplete="off" spellcheck="false"><div class="res" id="palres" role="listbox"></div></dialog>
 <dialog id="help" class="sheet" aria-labelledby="helpt"><nav><input type="search" placeholder="Search, or a key" aria-label="Search help"><div class="to"></div></nav><div class="pg"><header><h2 id="helpt"></h2><button class="ic shut"></button></header><div class="page"></div></div></dialog>
 <template id="facts"><dt>Your music</dt><dd><span>Oli only reads it and never changes it. It needs no account and no internet.</span></dd>
 <dt>Author</dt><dd><span>Nifraz Navahz</span><a href="mailto:nifraz@live.com">nifraz@live.com</a></dd>
-<dt>Source code</dt><dd><a href="https://github.com/nifraz/oli" target="_blank" rel="noopener noreferrer">github.com/nifraz/oli</a></dd></template>
+<dt>Source code</dt><dd><a href="https://github.com/nifraz/oli" target="_blank" rel="noopener noreferrer">github.com/nifraz/oli</a></dd>
+<dt>License</dt><dd><a href="https://github.com/nifraz/oli/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT</a><span>: free to use, change and share</span></dd></template>
 <dialog id="year" class="sheet" aria-labelledby="yeart"><header><h2 id="yeart"></h2><select class="years" aria-label="Year"></select><button class="ic shut"></button></header>
 <div class="page" tabindex="-1" aria-live="polite"></div><footer><button class="btn prior">Back</button><span class="m count"></span><button class="btn onward">Next</button></footer></dialog>
 <dialog id="journey" class="sheet" aria-labelledby="journeyt"><header><h2 id="journeyt">A journey</h2><button class="ic shut"></button></header>

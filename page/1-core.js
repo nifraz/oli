@@ -72,10 +72,12 @@ function indexLibrary(library,infoObj){
   window.LIBRARY=LIB=library||null;window.INFO=infoObj||{};
   every=LIB?LIB.albums:[];FILMS=window.INFO?.films||{};filmOf=window.INFO?.songs||{};hasFilms=Object.keys(FILMS).length>0;HD.byId=new Map();
   for(const k in FILMS){const f=FILMS[k];f.d??=[];f.k??=[];f.x_=index([f.t,...f.d,...f.k])}
-  for(const a of every){a.p??='';a.by??=[];a.t??='';a.under=a.p.startsWith('_');delete a.noCover;delete a.dirs_;
-    for(const s of a.s){s.al=a;s.a??=[];s.c??=[];s.l??=[];s.g??=[];delete s.k_;const f=filmOf[s.i];if(f){s.film=FILMS[f[0]];s.sure=!f[1]}else{delete s.film;delete s.sure}s.x_=index([s.t,a.t,a.y,...s.a,...s.c,...s.l])+(s.film?.x_||'');const had=HD.byId.get(s.i);if(!had||(had.al.under&&!a.under))HD.byId.set(s.i,s)}
-    a.x_=index([a.t,a.y,...a.by])}
+  for(const a of every){indexAlbum(a);for(const s of a.s){const had=HD.byId.get(s.i);if(!had||(had.al.under&&!a.under))HD.byId.set(s.i,s)}}
   groupCache={};for(const f of libraryWatchers)try{f()}catch(e){}}
+/* what a song and its album are found by */
+function indexAlbum(a){a.p??='';a.by??=[];a.t??='';a.under=a.p.startsWith('_');delete a.noCover;delete a.dirs_;
+    for(const s of a.s){s.al=a;s.a??=[];s.c??=[];s.l??=[];s.g??=[];delete s.k_;const f=filmOf[s.i];if(f){s.film=FILMS[f[0]];s.sure=!f[1]}else{delete s.film;delete s.sure}s.x_=index([s.t,a.t,a.y,...s.a,...s.c,...s.l])+(s.film?.x_||'')}
+    a.x_=index([a.t,a.y,...a.by])}
 if(window.LIBRARY)indexLibrary(window.LIBRARY,window.INFO);
 /* "S.P." and "S. P." are the same person. The spelling used most is the one shown. */
 const keyOf=n=>HD.fold(n)||n;
@@ -93,7 +95,7 @@ HD.onLibrary(()=>sheets.clear());
 /* the place of a small cover on its sheet */
 const sheetOf=(a,s,box)=>{const n=a.v-1,put=src=>{if(!src)return;s.backgroundImage='url("'+src+'")';s.backgroundSize='800%';s.backgroundPosition=n%8/7*100+'% '+Math.floor(n%64/8)/7*100+'%';if(box)onSheet(src,box)};
   const u=HD.source.sheetUrl(Math.floor(n/64),LIB?.built);if(typeof u==='string'){put(u);return u}if(u?.then)u.then(put,()=>{});return''};
-const setCoverImg=(g,a,fail)=>{const u=HD.source.coverUrl(a);if(typeof u==='string'){if(u)g.src=u;else fail?.()}else if(u?.then)u.then(x=>x?g.src=x:fail?.(),()=>fail?.());else fail?.()};
+const coverAddress=a=>a.pic||HD.source.coverUrl(a),setCoverImg=(g,a,fail)=>{const u=coverAddress(a);if(typeof u==='string'){if(u)g.src=u;else fail?.()}else if(u?.then)u.then(x=>x?g.src=x:fail?.(),()=>fail?.());else fail?.()};
 HD.cover=(a,px,par)=>{const box=el('div',null,par,'cov');box.setAttribute('aria-hidden','true');if(px)box.style.width=box.style.height=px+'px';
   const initial=()=>{const b=box.querySelector('.bars');box.textContent=(a?.t.match(/[\p{L}\p{N}]/u)||['♪'])[0].toUpperCase();if(b)box.append(b)};
   if(a?.v)sheetOf(a,box.style,box);

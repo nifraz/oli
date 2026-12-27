@@ -3,6 +3,8 @@ import re
 
 import pytest
 
+import build_player
+
 AASAI = "HD.albums.find(a => a.t === 'Aasai').s"
 FIND = "#help nav input"
 
@@ -241,10 +243,10 @@ def test_picture_of_the_keyboard(page):
 def test_about(page):
     page.click("#app")
     assert opened(page) == ["help"] and title(page) == "About Oli"
-    assert page.text(".points dt") == ["Song list", "Sound tools", "Your data", "Your music", "Author", "Source code"]
+    assert page.text(".points dt") == ["Song list", "Sound tools", "Your data", "Your music", "Author", "Source code", "License"]
     links = page.js("[...document.querySelectorAll('#help .page a')].map(a => [new URL(a.href).protocol, a.target, a.rel])")
-    assert links == [["mailto:", "", ""], ["https:", "_blank", "noopener noreferrer"]]
-    assert "Nifraz Navahz" in page.text(".points dd")[4] and "Version 2" in page.text("#help .page .row")[0]
+    assert links == [["mailto:", "", ""], ["https:", "_blank", "noopener noreferrer"], ["https:", "_blank", "noopener noreferrer"]]
+    assert "Nifraz Navahz" in page.text(".points dd")[4] and f"Version {build_player.VERSION}" in page.text("#help .page .row")[0]
     figures = page.js("[...document.querySelectorAll('.figures > *')].map(d => [d.children[1].textContent, d.children[0].textContent])")
     songs, albums = page.js("[HD.songs.length, HD.albums.length]")
     assert figures[:2] == [["Songs", str(songs)], ["Albums", str(albums)]] and figures[2][0] == "Hours" and figures[3] == ["Years", "1995–2000"]
@@ -279,7 +281,7 @@ def test_copied_details_are_not_private(page):
     page.js("[...document.querySelectorAll('#help .row .btn')].at(-1).click()")
     page.wait("copied.length === 1")
     text = page.js("copied[0]")
-    assert "Oli, version 2" in text and "Chrome" in text and not re.search(r"@|secret|Pulveli|file:|[A-Z]:\\|Users", text)
+    assert f"Oli {build_player.VERSION}" in text and "Chrome" in text and not re.search(r"@|secret|Pulveli|file:|[A-Z]:\\|Users", text)
 
 
 def test_the_words_light_the_sign(page):

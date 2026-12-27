@@ -5,7 +5,7 @@ const queueTitle=()=>dj?dj.name:queue.every(e=>e.s.al===cur.al)?cur.al?.t||cur.t
 /* the one that plays, as it is saved: not more than 500 songs, 50 of them from before this one */
 const asSaved=()=>{const from=queue.length>LONGQUEUE?Math.max(0,pos-50):0,to=Math.min(queue.length,from+LONGQUEUE),q=queueNow(from,to),a=A[live];return{...q,pos:pos-from,t:a.readyState?a.currentTime:a.at||0,title:queueTitle(),name:queueName,at:Math.floor(Date.now()/1000)}};
 /* next: the songs that will play now. The same list again is still the same queue */
-function setAside(next){if(!cur||!ready)return;const same=next&&next.length===base.length&&next.every((s,i)=>s===base[i].s);if(same)return;const name=queueName;
+function setAside(next){if(!cur||!ready||HD.source.passing)return;const same=next&&next.length===base.length&&next.every((s,i)=>s===base[i].s);if(same)return;const name=queueName;
   if(queue.length>1&&(name||pos>0||A[live].currentTime>=30)){const q=asSaved(),key=q.ids.join();let n=0;HD.store.change('queues',()=>[q,...savedQueues().filter(o=>name?o.name!==name:o.name||o.ids.join()!==key)].filter(o=>o.name||++n<=EARLIER))}queueName=''}
 HD.queues=()=>savedQueues().filter(q=>!q.name||q.name!==queueName).sort((p,q)=>!!q.name-!!p.name).map(q=>({...q,title:q.name||q.title||'',song:HD.byId.get(q.ids[q.pos])||{t:'a song that left the library',a:[]}}));
 const isQueue=(p,q)=>p.at===q.at&&p.name===q.name&&p.ids.length===q.ids.length&&p.ids[0]===q.ids[0],withoutQueue=q=>HD.store.change('queues',()=>savedQueues().filter(o=>!isQueue(o,q)));

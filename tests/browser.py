@@ -38,7 +38,7 @@ START = 90  # seconds; a busy computer needs long
 # own profile, emptied after each test, and it may read folders "on every visit", which Windows gives a separate context by itself
 OWN_PROFILE = sys.platform != "win32"
 ALLOWED = {"profile": {"content_settings": {"exceptions": {"file_system_access_extended_permission": {
-    where: {"setting": 1, "last_modified": "13400000000000000"} for where in ("file:///*,*", "file:///,*")}}}}}
+    where: {"setting": 1, "last_modified": "13400000000000000"} for where in ("file:///*,*", "file:///,*", "http://127.0.0.1:*,*")}}}}}
 
 
 def draws():

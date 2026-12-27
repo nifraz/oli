@@ -78,10 +78,10 @@ const MENUPARTS={list:'Add to a playlist',mix:'Start a mix',journey:'Journey fro
 const queueUp=ss=>{HD.addToQueue(ss);HD.say('Added to the queue: '+what(ss))},playAfter=ss=>{HD.playNext(ss);HD.say('Plays next: '+what(ss))};
 /* "more" goes between the playing part and the names. "play" is for a list that goes on after the song */
 function songMenu(x,y,all,from,play,more=[],word='Play'){const ss=all.filter(s=>!s.gone),s=ss[0];if(!s){if(more.length)HD.menu(x,y,more,from);return}const n=ss.length,off=new Set(menuOff()),part=(k,i)=>off.has(k)?[]:[{t:MENUPARTS[k],...i}];
-  const names=()=>[['al','Album',[s.al.p],1],['c','Composer',s.c,2],['a','Singer',s.a,4]].flatMap(([k,label,names,n])=>[...new Set(names)].slice(0,n).map(v=>({t:label+': '+(k==='al'?s.al.t:v),f:()=>HD.only(k,v)})));
+  const guest=ss.some(s=>guestAlbums.has(s.al.p)),names=()=>[...guest?[]:[['al','Album',[s.al.p],1]],['c','Composer',s.c,2],['a','Singer',s.a,4]].flatMap(([k,label,names,n])=>[...new Set(names)].slice(0,n).map(v=>({t:label+': '+(k==='al'?s.al.t:v),f:()=>HD.only(k,v)})));
   HD.menu(x,y,[...n>1?[{head:many(n,'song')}]:[],{strip:[['play',word,n>1?'Play '+many(n,'song'):word,play||(()=>HD.play(ss,0))],['after','Play next','Play next',()=>playAfter(ss)],['queue','Queue','Add to the queue',()=>queueUp(ss)]]},{stars:ss},null,
-    ...part('list',{i:'tolist',sub:playlistItems(ss)}),...offlineItems(ss),...n===1?[...part('mix',{i:'shuf',f:()=>HD.startMix(s)}),...part('journey',{i:'goto',f:()=>HD.openJourney(s)}),...part('dj',{i:'mic',f:()=>HD.openDJs(s)}),...s===cur?[{t:'Bookmark this moment',i:'edit',key:keyName(HD.KEYS.mark),f:HD.markNow}]:[]]:[],...more,null,
-    ...part('go',{i:'find',sub:names}),...part('file',{i:'folder',sub:()=>[...ss.every(q=>q.al===s.al)?folderItems(s.al.p).slice(1):[],fileItem(ss)]}),null,{t:'Change this menu…',i:'gear',f:()=>HD.settings('menus')}],from)}
+    ...part('list',{i:'tolist',sub:playlistItems(ss)}),...guest?[]:offlineItems(ss),...n===1?[...part('mix',{i:'shuf',f:()=>HD.startMix(s)}),...part('journey',{i:'goto',f:()=>HD.openJourney(s)}),...part('dj',{i:'mic',f:()=>HD.openDJs(s)}),...s===cur?[{t:'Bookmark this moment',i:'edit',key:keyName(HD.KEYS.mark),f:HD.markNow}]:[]]:[],...more,null,
+    ...part('go',{i:'find',sub:names}),...guest?[]:part('file',{i:'folder',sub:()=>[...ss.every(q=>q.al===s.al)?folderItems(s.al.p).slice(1):[],fileItem(ss)]}),null,{t:'Change this menu…',i:'gear',f:()=>HD.settings('menus')}],from)}
 /* a composer, a year, a folder: anything the filters know. "here" counts only what the other filters leave, as the list does */
 function nameMenu(x,y,k,key,from,here){const v=here&&HD.view,ss=(key==null?v.map(r=>r.s):here?ordered().map(r=>r.s).filter(s=>passes(s,k)&&keysOf(s,k).includes(key)):HD.songs.filter(s=>keysOf(s,k).includes(key)).sort(inOrder)).filter(s=>!s.gone),name=key==null?'All':nameOf(k,key),out=HD.query.not[k]?.has(key);
   HD.menu(x,y,[{head:name+' · '+many(ss.length,'song')},...ss.length?[{strip:[['play','Play','Play '+many(ss.length,'song'),()=>{setMode('');HD.play(ss,0)}],['shuf','Shuffle','Shuffle',()=>{setMode('songs');HD.play(ss,Math.floor(Math.random()*ss.length))}],['queue','Queue','Add to the queue',()=>queueUp(ss)]]},null,{t:'Add to a playlist',i:'tolist',sub:playlistItems(ss)}]:[],
@@ -180,7 +180,7 @@ HD.panel('songs','Songs',(body,tools)=>{goodCols();const info=el('span','',tools
   songList={L,marks,pick,letters};return{paint,onPhone}});
 watchers.push(k=>{if(finger.matches&&(k==='rate'||k==='fav'))songList?.marks()});
 /* back to the song that plays, in the list it is in now or else among all songs */
-HD.spot=()=>{if(!cur||cur.gone)return HD.say('Play a song first.');need('songs');const find=()=>HD.view.findIndex(r=>r.s===cur);let i=find();if(i<0){HD.setSource({kind:'library'});i=find()}if(i<0)return HD.say('This song is in a folder that is not shown now.');
+HD.spot=()=>{if(!cur||cur.gone)return HD.say('Play a song first.');if(guestAlbums.has(cur.al?.p))return HD.say('This song is not in your library. It was opened from a file.');need('songs');const find=()=>HD.view.findIndex(r=>r.s===cur);let i=find();if(i<0){HD.setSource({kind:'library'});i=find()}if(i<0)return HD.say('This song is in a folder that is not shown now.');
   const{L}=songList;L.show(i,true);const r=L.row(i);if(!r)return;r.classList.remove('ring');r.offsetWidth;r.classList.add('ring');setTimeout(()=>r.classList.remove('ring'),1600)};
 /* what a playlist adds to the Songs panel */
 const inList=()=>HD.query.source.kind==='list';

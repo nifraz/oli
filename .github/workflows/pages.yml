@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pillow
-      - run: python3 build_web.py --out dist
+      - run: python3 build_web.py --out dist --id oli/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

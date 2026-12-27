@@ -6,7 +6,7 @@ const snd=HD.sound={on:false,handle:null,context:null,input:null,pre:null,bands:
 /* handles of files and folders the browser remembers. null takes one away */
 const handleStore=(key,v)=>new Promise((done,no)=>{const q=indexedDB.open('hdplayer',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>no(q.error);
   q.onsuccess=()=>{let r;try{const o=q.result.transaction('k',v===undefined?'readonly':'readwrite').objectStore('k');r=v===undefined?o.get(key):v?o.put(v,key):o.delete(key)}catch(e){q.result.close();return no(e)}r.onsuccess=()=>{done(r.result);q.result.close()};r.onerror=()=>no(r.error)}}),folderStore=v=>handleStore('folder',v);
-async function openSong(s,signal){const b=kept.get(s.i);if(b)return b;if(HD.offline?.has(s.i)){const ob=await HD.offline.getBlob(s.i);if(ob)return ob}return HD.source.openBytes(s,signal)}
+async function openSong(s,signal){if(s.file)return s.file;const b=kept.get(s.i);if(b)return b;if(HD.offline?.has(s.i)){const ob=await HD.offline.getBlob(s.i);if(ob)return ob}return HD.source.openBytes(s,signal)}
 function initGraph(){if(snd.on)return true;const c=snd.context=new AudioContext({latencyHint:'playback'});snd.input=c.createGain();snd.tap=c.createAnalyser();snd.tap.fftSize=16384;snd.input.connect(snd.tap);snd.pre=c.createGain();snd.input.connect(snd.pre);snd.analyser=c.createAnalyser();snd.analyser.fftSize=8192;snd.analyser.smoothingTimeConstant=.5;snd.master=c.createGain();snd.master.gain.value=muted?0:hush*(volume_/100)**2;
   chain();snd.analyser.connect(snd.master).connect(c.destination);snd.on=true;rewire(element);tell('tools');return true}
 snd.enableHttp=()=>initGraph();
@@ -24,7 +24,11 @@ snd.ask=async()=>{if(HD.source.supportsDirectAudio){snd.enableHttp();return true
   if(!window.showDirectoryPicker){HD.say('The sound tools need Chrome or Edge.');return false}return await snd.connect(await showDirectoryPicker({id:'music',mode:'read'}))}
   catch(e){if(e.name!=='AbortError')HD.say('The browser could not read that folder. '+e.message);return false}};
 addEventListener('dragover',e=>{if([...e.dataTransfer?.types||[]].includes('Files'))e.preventDefault()});
-addEventListener('drop',async e=>{const i=[...e.dataTransfer?.items||[]].find(i=>i.kind==='file');if(!i)return;e.preventDefault();const h=await i.getAsFileSystemHandle?.();if(h?.kind==='directory'){if(!LIB&&!IS_FILE)HD.connectFolder(h).catch(err=>HD.say(err.message));else snd.connect(h)}});
+addEventListener('drop',async e=>{const is=[...e.dataTransfer?.items||[]].filter(i=>i.kind==='file');if(!is.length)return;e.preventDefault();
+  /* all are asked for at once: after the first wait the browser has forgotten them */
+  const all=await Promise.all(is.map(i=>{const f=i.getAsFile();return i.getAsFileSystemHandle?i.getAsFileSystemHandle().then(h=>h||f,()=>f):f})),h=all.find(h=>h?.kind==='directory');
+  if(h){if((!LIB||HD.source.passing)&&!IS_FILE)HD.connectFolder(h).catch(err=>HD.say(err.message));else snd.connect(h);return}
+  HD.openFiles((await Promise.all(all.map(f=>f?.kind==='file'?f.getFile():f))).filter(Boolean)).catch(err=>HD.say('The browser could not read that file. '+err.message))});
 const toolsButton=()=>{$('tools').textContent=snd.on?'On':'Turn on';$('tools').disabled=snd.on};HD.on('tools',toolsButton);$('tools').onclick=snd.ask;toolsButton();
 if(IS_FILE)folderStore().then(async h=>{if(!h||snd.handle)return;snd.handle=h;if(await h.queryPermission({mode:'read'})==='granted')snd.connect(h)}).catch(()=>{});
 

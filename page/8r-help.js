@@ -64,7 +64,12 @@ const HELP=[
 ['Music and data',[['New music','After adding or changing music, double-click “Update Oli” in your music folder, or run <build_player.py>, and reload.',null,'update rebuild add'],
   ['What you save','Favourites, playlists and ratings are saved only in this browser. Settings can keep a copy by itself, in a file you choose once.',()=>inSet('data','auto'),'backup copy export'],
   ['A window of its own','“Oli” in your music folder opens a window of its own, which you can pin to the taskbar.',null,'taskbar shortcut app'],
-  ['From the taskbar','When Oli is installed from its web page, a right-click on its icon on the taskbar has previous, play or pause, and next.',null,'taskbar menu icon controls installed'],
+  ['Oli as an app','Opened from its web address in Chrome or Edge, Oli can be installed: “Install Oli” in Settings. It then has a window of its own, and opens your folder by itself.',()=>inSet('app','verlook'),'install window desktop program folder permission'],
+  ['More room at the top','In the window of the installed Oli, click the small arrow beside its buttons. The title bar goes, and the tabs and the search take its place. Drag an empty part of that row to move the window.',null,'title bar arrow window controls'],
+  ['From the taskbar','A right-click on the icon of the installed Oli has previous, play or pause, next, “Shuffle everything” and “Search”.',null,'taskbar menu icon controls installed shuffle search'],
+  ['Songs from elsewhere','Drop FLAC or M4A files on the page, or open them with the installed Oli from the file manager. They play next, and are not added to your library.',null,'open with file manager drop download outside'],
+  ['Your folder without asking','In a tab, the browser asks for your folder at each visit. Choose “Allow on every visit” when it does, or install Oli.',null,'permission allow every visit folder'],
+  ['New versions','Oli says when there is a new one, and changes only when you choose “Restart”. Player.html looks only when you ask it to.',()=>inSet('app','verlook'),'update version release restart'],
   ['If the drive drops out','The next three songs still play when the sound tools are on. Then Oli waits, and goes on when the drive is back.',null,'usb disconnected'],
   ['Songs that can’t play','Chrome and Edge can’t play .m4a (ALAC) songs. They are marked and skipped.',null,'alac m4a'],
   ['A secure address','From another computer, browsers keep some things for addresses that begin with https: the live view, the meters, songs joined without a gap, downloads, and Oli as an app of its own. The README says how to get one.',null,'http https certificate server phone install offline']]]];
@@ -114,7 +119,7 @@ const states=()=>{const when=t=>new Date(t).toLocaleString([],{dateStyle:'medium
     ['Sound tools',snd.on,snd.on?'On':canTools?'Off: no equaliser and no new waveforms':'This browser does not have them',canTools?'Turn on':'',async()=>{await snd.ask();if(helpBox.open&&helpAt==='about')paintHelp(true)}],
     ['Your data',!!auto.handle&&auto.able&&!auto.odd&&!auto.trouble,!auto.handle?'Only in this browser':!auto.able?'The copy waits for your permission':auto.odd||auto.trouble?'The copy was not written':'Copied by itself'+(copied?', last on '+when(copied*1000):''),auto.handle?'Look':'Keep a copy',data],
     ...PLAIN_HTTP?[['Address',false,'Not secure (http): no live view and no downloads','Why',()=>info('help','Music and data')]]:[]]};
-const details_=()=>['Oli, version 2',...LIB?[many(HD.songs.length,'song')+', '+many(HD.albums.length,'album')]:[],...states().map(([t,,how])=>t+': '+how),'Window: '+innerWidth+' x '+innerHeight+' at '+Math.round(devicePixelRatio*100)+'%','Browser: '+navigator.userAgent].join('\n');
+const details_=()=>['Oli '+HD.version+(HD.build?', build '+HD.build:''),...LIB?[many(HD.songs.length,'song')+', '+many(HD.albums.length,'album')]:[],...states().map(([t,,how])=>t+': '+how),'Window: '+innerWidth+' x '+innerHeight+' at '+Math.round(devicePixelRatio*100)+'%','Browser: '+navigator.userAgent].join('\n');
 /* the sun turns and grows for a moment, and the waves go out from it, one after the other */
 const shine=sign=>{const g=sign.querySelector('.sun');if(lessMotion.matches)return;for(const a of g.getAnimations({subtree:true}))if(!(a instanceof CSSTransition))a.cancel();g.querySelector('path').animate([{transform:'rotate(0) scale(1)'},{transform:'rotate(180deg) scale(1.18)',offset:.5},{transform:'rotate(360deg) scale(1)'}],{duration:1100,easing:'ease-in-out'});g.querySelector('circle').animate([{transform:'scale(1)'},{transform:'scale(1.3)',offset:.5},{transform:'scale(1)'}],{duration:1100,easing:'ease-in-out'})};
 const sound_=sign=>{if(lessMotion.matches)return;sign.querySelectorAll('.waves path').forEach((p,i)=>{for(const a of p.getAnimations())a.cancel();p.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(1.15)',offset:.3},{opacity:0,transform:'scale(.6)',offset:.31},{opacity:1,transform:'scale(1)'}],{duration:640,delay:i*130,iterations:2,easing:'ease-out'})})};
@@ -129,7 +134,7 @@ function paintAbout(){const hero=el('div',null,helpPage,'hero'),covers=HD.albums
   const dl=el('dl',null,helpPage,'points');for(const[t,ok,how,act,f]of states()){el('dt',t,dl);const d=el('dd',null,dl);el('i',null,d,'lamp'+(ok?'':' no'));el('span',how,d);if(!ok&&act)el('button',act,d,'btn').onclick=f}
   /* what is the same for everyone is in page.html */
   dl.append($('facts').content.cloneNode(true));
-  const foot=el('div',null,helpPage,'row');el('span','Version 2 · © 2026 Nifraz Navahz',foot,'m');el('button','Copy details',foot,'btn').onclick=()=>copy(details_(),'Copied the version, the browser and how things are.')}
+  const foot=el('div',null,helpPage,'row');el('span','Version '+HD.version+' · © 2026 Nifraz Navahz',foot,'m');el('button','Copy details',foot,'btn').onclick=()=>copy(details_(),'Copied the version, the browser and how things are.')}
 HD.on('tools',()=>{if(helpBox.open&&helpAt==='about'&&!helpFind.value)paintHelp(true)});
 
 /* ---- "Show me" ---- the window steps aside, the place in Oli is lit, and what Help says about it stays below */

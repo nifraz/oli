@@ -84,6 +84,6 @@ const offline=HD.offline={
     el('p',n?many(n,'song')+' saved offline ('+fmtBytes(b)+').':PLAIN_HTTP?'Downloads need a secure address (https). From this one, Oli can’t open without its server.':'No songs downloaded yet. Open any album or playlist menu to download it for offline playback.',box);
     const row=el('div',null,box,'row');
     if(n)el('button','Clear downloads',row,'btn').onclick=async()=>{if(await dialog('Remove all '+many(n,'downloaded song')+'?',null,['Remove']))this.clearAll()};
-    if(navigator.storage?.estimate)navigator.storage.estimate().then(({usage,quota})=>{if(usage!=null&&quota)el('span','Browser storage: '+fmtBytes(usage)+' of '+fmtBytes(quota),box,'m s')}).catch(()=>{})}};
+    if(navigator.storage?.estimate)navigator.storage.estimate().then(({usage,quota})=>{if(usage!=null&&quota&&row.isConnected)el('span','Browser storage: '+fmtBytes(usage)+' of '+fmtBytes(quota),box,'m s')}).catch(()=>{})}};
 
 offline.readyPromise=offline.init();

@@ -29,7 +29,7 @@ const fadeText=()=>$('fadetext').textContent=fadeFor?many(fadeFor,'second'):'off
 const paintMute=()=>put($('volb'),muted?'mute':'vol',muted?'Unmute':'Mute');paintMute();$('volb').onclick=()=>{muted=!muted;paintMute();volume()};
 
 const media=navigator.mediaSession;if(media){HD.on('song',s=>{const about={title:s.t,artist:s.a.join(', '),album:s.al?.t||''};const setMeta=src=>{const art=src?[{src}]:[];try{media.metadata=new MediaMetadata({...about,artwork:art})}catch(e){media.metadata=new MediaMetadata(about)}};
-    const raw=s.al?.c&&!s.al.noCover?HD.source.coverUrl(s.al):'';
+    const raw=s.al?.c&&!s.al.noCover?coverAddress(s.al):'';
     if(typeof raw==='string'){if(raw&&HD.source.directStream)setMeta('');afterStart(()=>{if(cur===s)setMeta(raw?new URL(raw,location.href).href:'')})}
     else if(raw?.then){setMeta('');raw.then(u=>{if(cur===s&&u)setMeta(u)},()=>{})}else setMeta('')});
   HD.on('state',()=>media.playbackState=sounding()?'playing':'paused');for(const[k,f]of[['play',()=>sounding()||HD.toggle()],['pause',()=>sounding()&&HD.toggle()],['nexttrack',()=>HD.step(1)],['previoustrack',()=>HD.step(-1)],['seekto',d=>A[live].currentTime=d.seekTime]])try{media.setActionHandler(k,f)}catch(e){}}
@@ -66,10 +66,10 @@ put($('person').querySelector('.prior'),'left','Back');put($('bh'),'help','Help 
 
 /* ---- settings ---- */
 /* a window beside which Oli stays in sight, so that every change is seen at once */
-const SECTIONS={look:'Look',panels:'Panels',bar:'Player bar',menus:'Menus',library:'Library',sound:'Sound',data:'Your data'};let section='look';
+const SECTIONS={look:'Look',panels:'Panels',bar:'Player bar',menus:'Menus',library:'Library',sound:'Sound',data:'Your data',app:'App'};let section='look';
 const setNav=$('set').querySelector('nav');for(const k in SECTIONS){const b=el('button',SECTIONS[k],setNav);b.dataset.s=k;b.onclick=()=>HD.settings(k)}
 /* it is no window, so it would be behind one */
-HD.settings=(k=section)=>{$('msheet').close();section=SECTIONS[k]?k:'look';paintMood();for(const b of setNav.children)b.setAttribute('aria-pressed',b.dataset.s===section);for(const x of $('set').querySelectorAll('section'))x.hidden=x.dataset.s!==section;$('sett').textContent=SECTIONS[section];const was=$('set').hidden;$('set').hidden=false;$('set').querySelector('.pg').scrollTop=0;paintPics();if(was)setNav.querySelector('[aria-pressed=true]').focus({preventScroll:true})};
+HD.settings=(k=section)=>{$('msheet').close();section=SECTIONS[k]?k:'look';paintMood();dressTitle();paintStays();for(const b of setNav.children)b.setAttribute('aria-pressed',b.dataset.s===section);for(const x of $('set').querySelectorAll('section'))x.hidden=x.dataset.s!==section;$('sett').textContent=SECTIONS[section];const was=$('set').hidden;$('set').hidden=false;$('set').querySelector('.pg').scrollTop=0;paintPics();if(was)setNav.querySelector('[aria-pressed=true]').focus({preventScroll:true})};
 put($('bs'),'gear','Settings').onclick=()=>$('set').hidden?HD.settings():$('set').hidden=true;put($('set').querySelector('.shut'),'x','Close (Esc)').onclick=()=>$('set').hidden=true;
 {let watch;new MutationObserver(()=>{watch?.destroy();watch=$('set').hidden?null:backShuts(()=>$('set').hidden=true)}).observe($('set'),{attributes:true,attributeFilter:['hidden']})}
 addEventListener('pointerdown',e=>{if(!$('set').hidden&&!e.target.closest('#set,#bs,#dlg,#msg,#menu,#submenu,#came'))$('set').hidden=true},true);
@@ -86,7 +86,7 @@ function look(){const k=skinNow(),oli=k==='oli',had=setting('acc',0),n=had==='co
   wear(root,k,{acc:oli?(h||own?'light-dark(oklch(.44 .1 '+(h||0)+'),oklch(.8 .1 '+(h||0)+'))':'light-dark('+a[1]+','+a[2]+')'):h||own?'light-dark(oklch('+(SKINS[k].low||.42)+' .1 '+(h||0)+'),oklch(.82 .1 '+(h||0)+'))':'',pattern:setting('skinpattern','soft'),letters:setting('skinletters','all'),more:setting('contrast')==='more'});
   r.setProperty('--h',h||0);r.setProperty('--fs',setting('fs',13)+'px');if(corner||oli)r.setProperty('--rad',(corner||8)+'px');paintSkins();
   for(const[i,v]of[['rowh',rowH()],['fsz',setting('fs',13)],['hue',setting('hue',200)]]){$(i).value=v;fill($(i))}$('hueline').hidden=!own;[...$('accents').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===n));for(const i of['black','lights','density','corners','patterns','letters_','contrast'])$(i).paint?.();paintLight();dressBar();paintWave();mini?.look();dressPanes();
-  const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=getComputedStyle(document.body).backgroundColor||'#0a6170';
+  paintTitle();
   const sh=skinShape();if(sh!==lastShape){const was=lastShape;lastShape=sh;if(was)HD.refresh('details')}}
 /* the cover behind everything. It is blurred while it is small and then enlarged, which costs the graphics chip next to nothing */
 let lightOf=null;const lightSize=()=>$('light').style.setProperty('--k',Math.max(innerWidth,innerHeight)/120);addEventListener('resize',lightSize);lightSize();
@@ -204,12 +204,13 @@ function showConnect(canCancel=false){
   /* one thing to do: choose the folder, or open the one of last time again. All else is below it */
   const main=el('section',null,box,'cmain'),row=el('div',null,main,'row'),pick=el('button','Choose your music folder',row,'btn go');
   const status=el('p','',main,'cstatus');status.id='cstatus';status.setAttribute('role','status');const say=t=>status.textContent=t;
-  const tries=async(word,f)=>{say(word);try{await f()}catch(e){say(e.name==='AbortError'?'':e.message)}};
+  const tries=async(word,f)=>{say(word);try{await f()}catch(e){say(e.name==='AbortError'?'':e.name==='NotFoundError'?'The folder is not where it was. Is the drive connected?':e.message)}};
   pick.onclick=()=>window.showDirectoryPicker?tries('Opening the folder…',()=>HD.connectFolder(null,say)):$('dirfile').click();
   if(window.showDirectoryPicker)el('button','Nothing happens? Choose it in another window',main,'nm s other_').onclick=()=>$('dirfile').click();
   folderStore().then(h=>{if(!h)return;const b=el('button','Open “'+h.name+'” again',null,'btn go');pick.textContent='Choose another folder';pick.classList.remove('go');row.prepend(b);
     b.onclick=()=>tries('Opening the folder…',async()=>{if(await h.requestPermission({mode:'read'})!=='granted')throw Error('The browser may not read “'+h.name+'” now. Press the button again to allow it.');await HD.connectFolder(h,say)})}).catch(()=>{});
 
+  installCard(box);
   /* songs that were downloaded play without any of this */
   if(HD.offline?.count()>0){const c=el('section',null,box,'ccard');el('h2','Offline downloads',c);
     el('p',many(HD.offline.count(),'song')+' on this device ('+fmtBytes(HD.offline.totalBytes())+'). They play without a network or a server.',c,'m s');
@@ -232,16 +233,21 @@ HD.mountLibrary=(library,infoObj={})=>{
   for(const i of CONNECT_HIDE)$(i).hidden=false;
   HD.query.source={kind:'library'};HD.query.words='';HD.query.pick={};HD.query.not={};HD.query.sort=UI.sort;
   if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}
-  tabs();layout(false);resume();if(!cur)showNow();dressBar(true);if(typeof stepsBegin==='function')stepsBegin();paintSource();paintMnav();grant()};
+  tabs();layout(false);resume();if(!cur)showNow();dressBar(true);if(typeof stepsBegin==='function')stepsBegin();paintSource();paintMnav();if(!HD.source.passing)HD.notice('passing');grant();if(waiting_)filesGo()};
 
 /* ---- the menu of the icon on the taskbar ---- its Previous, Play or pause and Next, which build_web.py puts in the manifest, open ./?do=...
    The browser hands that to the window that is open, or to a new one, where it waits for the library */
-const WISHES={prev:()=>HD.step(-1),play:()=>HD.toggle(),next:()=>HD.step(1)};let wish='';
+const WISHES={prev:()=>HD.step(-1),play:()=>HD.toggle(),next:()=>HD.step(1),shuffle:()=>HD.shuffleAll(),search:()=>{$('set').hidden=true;for(const d of document.querySelectorAll('dialog[open]'))d.close();$('q').focus();$('q').select()}};let wish='';
+/* the song goes on after a restart for a new version */
+try{if(sessionStorage.getItem('hdplayer:go')){sessionStorage.removeItem('hdplayer:go');wish='play'}}catch(e){}
 const grant=()=>{const k=wish;if(!LIB||!k)return;wish='';WISHES[k]()};
 if(!IS_FILE&&window.launchQueue){
   /* a page that is loaded again hears its last wish once more, as soon as it listens */
   let again=performance.getEntriesByType('navigation')[0]?.type==='reload';setTimeout(()=>again=false,2000);
-  launchQueue.setConsumer(({targetURL})=>{if(!targetURL)return;const to=new URL(targetURL),k=to.searchParams.get('do');
+  launchQueue.setConsumer(({targetURL,files})=>{
+    /* "Open with Oli": 8y-files.js */
+    if(files?.length){if(!again)Promise.all(files.map(h=>h.getFile())).then(filesCome).catch(e=>HD.say('The browser could not read that file. '+e.message));return}
+    if(!targetURL)return;const to=new URL(targetURL),k=to.searchParams.get('do');
     /* a link to a server, or with its token, that comes to a window with another library */
     if(k===null&&['server','token'].some(p=>to.searchParams.has(p))&&to.href!==location.href){location.href=to.href;return}
     if(!again&&Object.hasOwn(WISHES,k)){wish=k;grant()}});
@@ -263,4 +269,8 @@ else{(async()=>{
   /* offline fallback when user has downloads and is offline */
   await HD.offline?.readyPromise?.catch(()=>{});
   if(!navigator.onLine&&HD.offline?.count()>0){try{return await HD.connectOffline()}catch(e){}}
-  showConnect(false);paintSource()})()}
+  showConnect(false);paintSource();
+  /* the folder of last time opens by itself when the browser still allows it. An installed Oli has that for good, and a page after "Allow on every visit" */
+  if(saved?.kind==='folder')try{const h=await folderStore();if(h&&await h.queryPermission({mode:'read'})==='granted'){const say=t=>{const s=$('cstatus');if(s)s.textContent=t};say('Opening “'+h.name+'”…');
+    try{return await HD.connectFolder(h,say,true)}catch(e){say(e.name==='NotFoundError'?'“'+h.name+'” is not where it was. Is the drive connected?':e.message)}}}catch(e){}
+  filesGo()})()}

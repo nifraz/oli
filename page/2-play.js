@@ -6,7 +6,7 @@ HD.on=(k,f)=>listeners[k].push(f);const tell=(k,s)=>listeners[k].forEach(f=>f(s)
 HD.players=A;Object.defineProperty(HD,'audio',{get:()=>A[live]});HD.state={get queue(){return queue.map(e=>e.s)},get pos(){return pos},get shuffle(){return shuffle},get repeat(){return repeat}};
 const sounding=()=>!!cur&&want&&(!A[live].paused||A[live].opening); // after an error the browser still says it isn't paused
 const broken=a=>!!a.error||!!a.lost;
-const url=s=>HD.source.audioUrl(s);
+const url=s=>s.file?'guest:'+s.i:HD.source.audioUrl(s);
 const mixed=list=>{list=[...list];for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]]}return list};
 /* chance alone makes clumps. Each next song is the best of 60 drawn by chance: another composer and singer than the last ones, no title of the last 60 songs, and not one heard in the last four months or often skipped, as long as there are others */
 const SPREAD=500,LATELY=120*86400;
@@ -48,7 +48,7 @@ const start=a=>{if(!snd.on&&HD.source.supportsDirectAudio){snd.enableHttp();retu
 /* u, the link, stays the mark of which song a player holds. With the sound tools on, the song itself comes from the folder a moment later */
 const letGo=a=>{if(a.blob){URL.revokeObjectURL(a.blob);a.blob=null}};
 function attach(a,u,s,at=0){a=fitting(a,u?s:null);a.what=s;a.pause();a.u=u;a.at=at;a.due=!!at;a.lost=false;a.opening=null;a.from=0;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u){a.currentTime=at;a.due=false}},{once:true});
-  const cached=s&&(HD.offline?.has(s.i)||kept.has(s.i));
+  const cached=s&&(s.file||HD.offline?.has(s.i)||kept.has(s.i));
   if(!u){letGo(a);a.removeAttribute('src');return a}
   if(!cached&&HD.source.directStream&&!a.flow){letGo(a);if(HD.source.usesCors)a.crossOrigin='anonymous';else a.removeAttribute('crossorigin');a.src=(at||a!==A[live])&&HD.source.whole?HD.source.whole(u):u;
     if(snd.on&&skip&&!at&&!HD.source.isCompact?.()){const mark=u;openSong(s).then(file=>{if(a.u===mark)skipLead(a,file,mark)}).catch(()=>{})}return a}
@@ -119,11 +119,11 @@ function crossfade(a){if(!fadeFor||fading||!want||repeat==='one'||lastOne()||!a.
 /* songs a to b of the queue. base holds their places in the order without shuffle */
 const inRanks=l=>{const at=new Map([...l].sort((p,q)=>p-q).map((x,i)=>[x,i]));return l.map(x=>at.get(x))};
 const queueNow=(a=0,b=queue.length)=>{const at=new Map(base.map((e,i)=>[e,i])),es=queue.slice(a,b);return{ids:es.map(e=>e.s.i),base:inRanks(es.map(e=>at.get(e))),shuffle,repeat,...es.some(e=>e.why)?{why:es.map((_,i)=>whyOf(a+i))}:{},...dj?{dj:[dj.key,dj.memory,dj.start]}:{}}};
-let saveTimer;const saveQueue=()=>{clearTimeout(saveTimer);saveTimer=null;try{HD.store.change('queue',()=>({...queueNow(),names:queue.length>1000?null:queue.map(e=>e.s.t),name:queueName}))}catch(e){}};
-const savePlace=()=>{if(!cur)return;const a=A[live];savedAt=placeOf(a);try{HD.store.change('place',()=>({pos,t:savedAt}))}catch(e){}};
+let saveTimer;const saveQueue=()=>{clearTimeout(saveTimer);saveTimer=null;if(!HD.source.passing)try{HD.store.change('queue',()=>({...queueNow(),names:queue.length>1000?null:queue.map(e=>e.s.t),name:queueName}))}catch(e){}};
+const savePlace=()=>{if(!cur||HD.source.passing)return;const a=A[live];savedAt=placeOf(a);try{HD.store.change('place',()=>({pos,t:savedAt}))}catch(e){}};
 function changed(){if(!ready)return;clearTimeout(saveTimer);saveTimer=setTimeout(saveQueue,200);savePlace();joinNext();panel();mark();keepLater();mini?.next()}
 addEventListener('pagehide',()=>{if(saveTimer)saveQueue();savePlace()});
 const takeQueue=q=>{queue=q.ids.map((i,n)=>({s:HD.byId.get(i)||{i,t:q.names?.[n]||'Song no longer in the library',a:[],gone:true}}));base=[];queue.forEach((e,n)=>base[q.base?.[n]??n]=e);base=base.filter(Boolean);
   if(q.why)queue.forEach((e,n)=>q.why[n]&&Object.assign(e,because({why:q.why[n]},queue[n-1]?.s)));if(DJS[q.dj?.[0]]){callIn(q.dj[0],q.dj[1]||{});dj.start=q.dj[2]}};
-let ready=false;function resume(){const q=HD.store.get('queue'),place=HD.store.get('place');setMode(q?.shuffle||'');HD.setRepeat(q?.repeat||'');ready=true;if(!q?.ids?.length)return;takeQueue(q);queueName=q.name||'';
+let ready=false;function resume(){const q=HD.source.passing?null:HD.store.get('queue'),place=HD.store.get('place');setMode(q?.shuffle||'');HD.setRepeat(q?.repeat||'');ready=true;if(!q?.ids?.length)return;takeQueue(q);queueName=q.name||'';
   if(place&&queue[place.pos])load(place.pos,false,place.t);else load(0,false)}

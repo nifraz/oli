@@ -44,6 +44,14 @@ body{isolation:isolate}#light{position:fixed;inset:0;z-index:-1;overflow:hidden;
 .tab{height:32px;padding:0 12px;border-radius:var(--rad);color:var(--mu);white-space:nowrap}.tab:hover{color:var(--fg)}.tab[aria-selected=true]{color:var(--fg);background:var(--pane);font-weight:600}
 #q{width:min(320px,26vw);height:32px;padding:0 12px;border-radius:var(--rad)}#q:placeholder-shown{padding-right:58px}#ck{margin:0 6px 0 -65px;width:51px;height:24px;flex:none;border:1px solid var(--ln);border-radius:calc(var(--rad)*.5);color:var(--mu);font-size:.86em;text-align:center;position:relative}#ck:hover{color:var(--fg);border-color:var(--mu)}#q:not(:placeholder-shown)+#ck{display:none}
 #one{display:flex;gap:4px;padding:0 8px 6px;overflow:auto hidden;scrollbar-width:none;flex:none}#one button{padding:5px 11px;border-radius:20px;color:var(--mu);white-space:nowrap;background:var(--pane)}#one [aria-pressed=true]{background:var(--acc);color:var(--on);font-weight:600}
+/* the title bar of an installed Oli (8x-app.js): the row is beside the buttons of the window, as high as they are, and moves the window where it is empty. What lies over the page comes after the row, so it can be clicked there too */
+.titled #top{order:-2;padding-left:calc(var(--tl) + 10px);padding-right:calc(var(--tr) + 6px);min-height:var(--th);app-region:drag;-webkit-app-region:drag}.titled #tabs{margin-right:28px}
+.titled :is(#top :is(button,input),dialog,#set,.pop,#looks,#msg){app-region:no-drag;-webkit-app-region:no-drag}
+@media(pointer:fine),(pointer:none){.titled #top{padding-block:2px}.titled #top :is(.tab,.btn,#q){height:28px}.titled #top>.ic{height:28px}.titled #ck{height:20px}}
+@media(max-width:1200px){.titled #panels{font-size:0;gap:0;padding:0 8px}.titled #q{width:min(320px,22vw)}}
+/* one colour, which the browser takes for its part too (paintTitle) */
+.titled.lit:not(.whole,.k-glass) :is(#top,#one){background:oklch(.62 .12 var(--h)/.13)}
+.titled #set{top:calc(max(32px,var(--th)) + 8px)}.titled #sing header{padding-top:calc(var(--th) + 10px)}
 /* panels */
 #ws{display:flex;flex:1;min-height:0;padding:0 var(--pgap,var(--gap))}#ws>.gone_{padding:24px;max-width:60ch}#ws pre{background:var(--pane);padding:10px;border-radius:calc(var(--rad)*.75);overflow:auto}
 .col{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1 1 0}
@@ -189,6 +197,8 @@ dialog{background:var(--pane);color:var(--fg);border:1px solid var(--ln);border-
 /* on a phone: three rows */
 @media(max-width:560px){#bar.a-rows{grid-template:'now now marks end' 'btns btns btns btns' 'pos pos pos pos'/auto minmax(0,1fr) auto auto;gap:2px 8px}}
 @media(max-width:680px),(max-width:819.98px) and (pointer:fine),(max-width:819.98px) and (pointer:none){#top{flex-wrap:wrap}#tabs{flex-basis:calc(100% - 5em)}#q{flex:1;width:auto}#ck{display:none}#q:placeholder-shown{padding-right:12px}#btns{gap:2px}.sx,.sy{display:none}.pane>header{cursor:default}}
+/* in the title bar only the first of the two rows is beside the buttons of the window: it has the sign and the search */
+@media(max-width:680px),(max-width:819.98px) and (pointer:fine),(max-width:819.98px) and (pointer:none){.titled #top{padding-inline:10px 6px;row-gap:3px}.titled #app{margin-left:var(--tl)}.titled #q{order:1;flex:1 1 calc(100% - var(--tl) - var(--tr) - 9em);min-width:0;margin-right:calc(var(--tr) + 30px)}.titled #tabs{order:2;flex:1 1 calc(100% - 13em);margin-right:0}.titled #top>:is(.btn,.ic){order:3}}
 /* online connect screen, mobile nav, Now Playing sheet and touch ergonomics */
 body.connecting #bh{margin-left:auto}body.connecting #bar,body.connecting #mnav{display:none!important}
 .connect{flex:1;overflow:auto;padding:max(24px,8vh) max(16px,4vw) 24px;max-width:640px;margin:0 auto;width:100%}.connect h1{margin:0;font-size:1.7em}.chd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}.cstatus{min-height:1.4em;color:var(--acc)}.ccard{background:var(--pane);border:1px solid var(--ln);border-radius:calc(var(--rad)*1.25);padding:16px;display:flex;flex-direction:column;gap:10px}.ccard{margin-top:22px}.ccard h2,.ccard summary{margin:0;font-size:1.15em;font-weight:600}.ccard summary{cursor:pointer;min-height:24px}.ccard[open] summary{margin-bottom:10px}.cmain{margin:24px 0}.cmain .btn{min-height:48px;padding:0 22px;font-size:1.1em}.cmain .btn.go{font-weight:600}.cstatus{margin:12px 0 0;max-width:60ch;overflow-wrap:anywhere}.other_{color:var(--mu);margin-top:10px;min-height:24px}.ccard p{margin:0}.cform{display:grid;gap:8px;margin-top:10px}.cform input{width:100%}
@@ -243,7 +253,7 @@ body.connecting #bh{margin-left:auto}body.connecting #bar,body.connecting #mnav{
 /* sideways there is little height: the places of the bottom are at the left, and all else is low */
 @media(pointer:coarse) and (max-height:500px){
 body{display:grid;grid-template:auto auto minmax(0,1fr) auto auto/auto minmax(0,1fr);padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
-#top{grid-area:2/2;padding-block:4px}#q{height:36px}#ws{grid-area:3/2}#remind{grid-area:4/2}body #bar{grid-area:5/2;order:0}body.bartop #bar{grid-row:1}
+#top{grid-area:2/2;padding-block:4px}#q{height:36px}#ws{grid-area:3/2}#remind,.notice{grid-area:4/2}body #bar{grid-area:5/2;order:0}body.bartop #bar{grid-row:1}
 #mnav{grid-area:1/1/-1/2;flex-direction:column;justify-content:center;width:68px;padding:4px 2px;border-top:0;border-right:1px solid var(--ln);overflow:auto}#mnav button{flex:0 1 60px;padding:4px 2px}
 .pane>header{padding-block:1px}#bar.a-phone{padding-block:var(--pad) calc(var(--pad) + env(safe-area-inset-bottom))}#msg{bottom:calc(var(--barh) + 10px)}
 .msheet>header{padding-top:8px}.msheet>.mpage{--mc:min(42vw,100dvh - 72px);display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;gap:4px 26px;margin-inline:calc(18px + env(safe-area-inset-left)) calc(18px + env(safe-area-inset-right))}.mtop,#msheet .pane{grid-area:1/1/span 5}.mtop{align-self:center}#msheet .pane{width:var(--mc);height:var(--mc)}.with_ :is(.mmeta,.mrate){display:block}.with_ .mrate{display:flex}.msmall{display:none}#msheet #eq>.s{display:none}.with_>.mnext[aria-expanded=true]{display:flex}.mpage>.mnext{left:50%;translate:-50%;max-width:calc(100% - 290px)}.mpage>:is(.mmeta,.mrate){margin-block:0}.mprog .prog{--wave:38px}.mmeta .nm{padding-block:1px}.mmeta h3{font-size:1.2em;margin-bottom:2px}.msheet .mrate button,.msheet .mrate .st button{min-height:32px;height:32px}.mpp{width:52px;height:52px}.mctl .ic{height:48px}.macts .ic{height:40px}}

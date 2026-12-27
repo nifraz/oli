@@ -1,6 +1,7 @@
 <p align="center"><img src="screens/oli.svg" width="88" alt=""></p>
 <h1 align="center">Oli</h1>
 <p align="center">A player for the music you own, in one page, without a server, an account or the internet.</p>
+<p align="center"><a href="https://nifraz.github.io/oli/"><b>Open Oli in Chrome or Edge</b></a> and choose your music folder. Nothing is uploaded.</p>
 
 ![The library: filters on the left, the songs under their albums, and what plays now with its details on the right](screens/library.webp)
 
@@ -154,14 +155,27 @@ they come. The first time it shows its sign.
 
 ## Online & Mobile (PWA + Companion Server)
 
-Oli can also run as a hosted static Progressive Web App (GitHub Pages or Cloudflare Pages) with zero uploads and browser-only storage:
+Oli is also a web page that you can use at once or install: <https://nifraz.github.io/oli/>. Your music stays on your computer, and what you save stays in
+the browser. To publish a copy of your own:
 
     python3 build_web.py --out dist
 
 Deploy `dist/` to GitHub Pages (via `.github/workflows/pages.yml`) or Cloudflare Pages. Visitors can open a local music folder directly in the browser (using pre-built `_Player` data or by reading the tags of FLAC and M4A files in the browser; Oli says so when a folder has other kinds), or connect to their own companion server.
 
-Installed as an app from Chrome or Edge, Oli has *Previous*, *Play or pause* and *Next* in the menu of its icon: right-click it on the taskbar. They
-control the window that is open.
+### As an app on your computer
+
+Open the page in Chrome or Edge and choose *Install Oli*, on the first screen or in Settings > App.
+
+- **It starts with your music.** The installed Oli opens the folder of last time by itself. In a tab the browser asks at each visit, unless you choose
+  "Allow on every visit".
+- **The top row goes into the title bar.** Click the small arrow beside the buttons of the window, once. The tabs and the search move up, and an empty
+  part of the row moves the window.
+- **Open with Oli:** open `.flac` and `.m4a` files from the file manager, also songs that are not in your library. They play next, with the cover and the
+  lyrics in the file, and then your queue goes on. Dropping them on the page does the same.
+- **The menu of its icon** has *Previous*, *Play or pause*, *Next*, *Shuffle everything* and *Search*. They control the window that is open.
+- **New versions** say so, and wait until you choose *Restart*. The song goes on after it.
+
+### Your own server
 
 To stream your library to a phone, unlock zero-prompt Web Audio sound tools across browsers, download albums/playlists for offline playback, and transcode on the fly (Opus/AAC for mobile bandwidth, or FLAC for ALAC `.m4a` files in Chrome/Edge):
 
@@ -254,12 +268,22 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | `history.py` | songs you played before Oli, matched to the library |
 | `info.py` | your equaliser presets, and film details and lyrics from an optional database |
 | `desktop.py`, `oli.ico` | `Update Oli.cmd` and the shortcut |
-| `screens/` | the pictures on this page |
+| `eq_presets.py`, `presets/` | the equaliser presets, and the program that collects them |
+| `build_web.py` | writes the web page that can be installed: its manifest, icons and offline part |
+| `serve.py`, `lan-server.sh`, `Dockerfile` | the companion server |
+| `screens/` | the pictures on this page and in the window that installs Oli |
 | `page/` | the page. The build joins `page.html`, `style.css` and the numbered scripts into one file |
+| `page/8x-app.js`, `page/8y-files.js` | what the installed Oli has: the title bar, installing and new versions, and songs from outside the library |
 | `page/7a-analysis.js` | the measuring: transforms, loudness by the standard, true peak, tempo. `tests/reference/` holds reference numbers for it |
 | `tests/` | `python tests/run.py` runs everything in Chrome, and the sound, graphics and saving groups in Edge too (`--browser both` for all); add group names such as `songs` to run only those |
 
 The tests run on Windows or Linux and need Chrome (or Edge on Windows), `pytest`, `websocket-client`, `mutagen`, `numpy`, Pillow and `ffmpeg`.
+
+The version is in `build_player.py`, and [CHANGELOG.md](CHANGELOG.md) tells what each one brought. Every push to `main` publishes the page.
+
+## License
+
+[MIT](LICENSE), © 2026 Nifraz Navahz. The album covers in the pictures belong to their owners.
 
 ## Author
 

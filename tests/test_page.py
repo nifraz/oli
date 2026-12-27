@@ -11,18 +11,19 @@ PAGE = Path(build_player.__file__).with_name("page")
 
 
 def test_joined_in_order(tmp_path):
-    (tmp_path / "page.html").write_text("<style>/*STYLE*/</style><script>/*SCRIPT*/</script>", "utf-8")
+    (tmp_path / "page.html").write_text("<meta content='{VERSION}'><style>/*STYLE*/</style><script>/*SCRIPT*/</script>", "utf-8")
     (tmp_path / "style.css").write_text("b{}", "utf-8")
     (tmp_path / "2-b.js").write_text("second();", "utf-8")
     (tmp_path / "1-a.js").write_text("first();", "utf-8")
     text = build_player.page_text(tmp_path)
     assert text.index("b{}") < text.index("first();") < text.index("second();")
     assert text.count("first();") == text.count("second();") == 1 and "/*S" not in text
+    assert f"<meta content='{build_player.VERSION}'>" in text
 
 
-@pytest.mark.parametrize("marker", ["/*STYLE*/", "/*SCRIPT*/"])
+@pytest.mark.parametrize("marker", ["/*STYLE*/", "/*SCRIPT*/", "{VERSION}"])
 def test_missing_marker(tmp_path, marker):
-    (tmp_path / "page.html").write_text("/*STYLE*/ /*SCRIPT*/".replace(marker, ""), "utf-8")
+    (tmp_path / "page.html").write_text("/*STYLE*/ /*SCRIPT*/ {VERSION}".replace(marker, ""), "utf-8")
     (tmp_path / "style.css").write_text("", "utf-8")
     with pytest.raises(ValueError, match=marker.strip("/*")):
         build_player.page_text(tmp_path)
