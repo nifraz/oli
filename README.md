@@ -277,7 +277,8 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | `page/7a-analysis.js` | the measuring: transforms, loudness by the standard, true peak, tempo. `tests/reference/` holds reference numbers for it |
 | `tests/` | `python tests/run.py` runs everything in Chrome, and the sound, graphics and saving groups in Edge too (`--browser both` for all); add group names such as `songs` to run only those |
 
-The tests run on Windows or Linux and need Chrome (or Edge on Windows), `pytest`, `websocket-client`, `mutagen`, `numpy`, Pillow and `ffmpeg`.
+The tests run on Windows or Linux and need Chrome (or Edge on Windows), `pytest`, `websocket-client`, `mutagen`, `numpy`, Pillow and `ffmpeg`. GitHub
+runs them in Chrome on Linux at every push and for every pull request.
 
 The version is in `build_player.py`, and [CHANGELOG.md](CHANGELOG.md) tells what each one brought. Every push to `main` publishes the page.
 

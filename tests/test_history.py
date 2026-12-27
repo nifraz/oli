@@ -102,7 +102,7 @@ def test_song_loose_in_the_top_folder():
     assert found([loose, *LIBRARY], "Unni", "Kadhal", "E:\\Old\\1.mp3") == "l1"
 
 
-@pytest.mark.parametrize("wrong", [315532800, int(time.time()) + 2 * 86400])
+@pytest.mark.parametrize("wrong", [315532800, int(time.time()) + 2 * 86400], ids=["past", "future"])  # a name with the time in it would differ between workers
 def test_one_impossible_time(tmp_path, wrong):
     """From a day when the computer's clock was wrong. The other plays are still good."""
     file = plays(tmp_path / "a.json", [wrong, "a", "b", "c.flac"], [NOON, "a", "x", "y.flac"])

@@ -1,0 +1,47 @@
+name: Tests
+
+on:
+  push:
+    branches: ["**"]  # and not again for a tag
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false  # each part tells what it found
+      matrix:
+        include:
+          # the files are dealt out in turn, so a new one needs no change here
+          - { part: part 1 of 4, turn: 0, workers: 4 }
+          - { part: part 2 of 4, turn: 1, workers: 4 }
+          - { part: part 3 of 4, turn: 2, workers: 4 }
+          - { part: part 4 of 4, turn: 3, workers: 4 }
+          # these follow the sound while it plays, so nothing else runs beside them
+          - { part: real time, workers: 1 }
+    env:
+      REAL_TIME: test_(live|join)\.py
+      PLAYER_WAIT: 45  # seconds. These computers are slower than a desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # the fonts are those that the places of things were measured with
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg fonts-liberation fonts-noto-core fonts-ubuntu
+      - run: pip install pytest pytest-xdist websocket-client mutagen numpy pillow
+      - run: google-chrome --version && ffmpeg -version | head -1
+      - name: Run the tests
+        run: |
+          if [ -n "${{ matrix.turn }}" ]; then
+            files=$(ls tests/test_*.py | grep -vE "$REAL_TIME" | awk "NR % 4 == ${{ matrix.turn }}")
+          else
+            files=$(ls tests/test_*.py | grep -E "$REAL_TIME")
+          fi
+          python -m pytest $files -n ${{ matrix.workers }} -p no:cacheprovider -q
