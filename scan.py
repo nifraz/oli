@@ -6,12 +6,12 @@ from pathlib import Path
 
 from flactags import read_audio
 
-AUDIO = (".flac", ".m4a")
+AUDIO = (".flac", ".m4a", ".mp3", ".aac", ".wav", ".ogg", ".oga", ".opus")
 SKIP = {"db", "docs", "scripts", "tamildb", "logs", "_player"}  # at the top level only
 COVERS = [stem + end for stem in ("cover", "folder") for end in (".jpg", ".jpeg", ".png", ".webp")]
 MAX_VANISHED = 0.05
 SAVE_EVERY = 1000
-READER = 2  # one more when it learns to read files it could not read before. Those are then tried again, once
+READER = 3  # one more when it learns to read files it could not read before. Those are then tried again, once
 
 
 class ScanStopped(Exception):

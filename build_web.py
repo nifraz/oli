@@ -44,7 +44,8 @@ MANIFEST = {
     "shortcuts": [{"name": name, "url": f"./?do={do}", "icons": [{"src": f"icons/{do}-96.png", "sizes": "96x96", "type": "image/png"}]}
                   for do, name in (("prev", "Previous"), ("play", "Play or pause"), ("next", "Next"), ("shuffle", "Shuffle everything"), ("search", "Search"))],
     # "Open with" in the file manager. page/8y-files.js plays what comes
-    "file_handlers": [{"action": "./?do=open", "accept": {"audio/flac": [".flac"], "audio/mp4": [".m4a"]}}],
+    "file_handlers": [{"action": "./?do=open", "accept": {"audio/flac": [".flac"], "audio/mp4": [".m4a"], "audio/mpeg": [".mp3"], "audio/aac": [".aac"],
+                                                              "audio/wav": [".wav"], "audio/ogg": [".ogg", ".oga", ".opus"]}}],
     # in the window that asks whether to install it
     "screenshots": [{"src": f"screens/{name}.webp", "type": "image/webp", "form_factor": shape, "label": label} for name, shape, label in (
         ("library", "wide", "The library, with filters, the songs under their albums, and what plays now"),

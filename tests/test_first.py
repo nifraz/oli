@@ -57,16 +57,16 @@ def test_the_server_is_below(first):
 
 def test_songs_that_play(first, make_flac, tmp_path):
     song = make_flac(tmp_path / "a.flac", TITLE="One")
-    folder(first, "Album/1.flac", "Album/2.mp3", "Album/3.MP3", "Album/list.txt", song=song)
+    folder(first, "Album/1.flac", "Album/2.wma", "Album/3.WMA", "Album/list.txt", song=song)
     first.wait("HD.songs?.length === 1")
-    assert first.js("document.querySelector('#msg').textContent").startswith("Opened Music (1 song). 2 MP3 files were left out: Oli plays FLAC and M4A.")
+    assert first.js("document.querySelector('#msg').textContent").startswith("Opened Music (1 song). 2 WMA files were left out: Oli plays FLAC, M4A, MP3, AAC, WAV, Ogg and Opus.")
 
 
 @pytest.mark.parametrize("files, why", [
-    (["1.mp3", "a/2.mp3", "a/b/3.MP3", "x.jpg"], "Oli can\u2019t play the songs in \u201cMusic\u201d. It plays FLAC and M4A, and this folder has 3 MP3 files."),
-    (["1.mp3", "2.wav", "3.wav", "4.opus"], "Oli can\u2019t play the songs in \u201cMusic\u201d. It plays FLAC and M4A, and this folder has 2 WAV, 1 MP3 and 1 OPUS files."),
-    (["notes.txt"], "There are no songs in \u201cMusic\u201d. Choose the folder that has your FLAC or M4A files."),
-    ([], "There are no songs in \u201cMusic\u201d. Choose the folder that has your FLAC or M4A files.")])
+    (["1.wma", "a/2.wma", "a/b/3.WMA", "x.jpg"], "Oli can\u2019t play the songs in \u201cMusic\u201d. It plays FLAC, M4A, MP3, AAC, WAV, Ogg and Opus, and this folder has 3 WMA files."),
+    (["1.wma", "2.aiff", "3.aiff", "4.ape"], "Oli can\u2019t play the songs in \u201cMusic\u201d. It plays FLAC, M4A, MP3, AAC, WAV, Ogg and Opus, and this folder has 2 AIFF, 1 APE and 1 WMA files."),
+    (["notes.txt"], "There are no songs in \u201cMusic\u201d. Choose the folder that has your music. Oli plays FLAC, M4A, MP3, AAC, WAV, Ogg and Opus."),
+    ([], "There are no songs in \u201cMusic\u201d. Choose the folder that has your music. Oli plays FLAC, M4A, MP3, AAC, WAV, Ogg and Opus.")])
 def test_why_nothing_can_be_played(first, files, why):
     folder(first, *files)
     first.wait(f"{STATUS} && !/…$/.test({STATUS})")
@@ -76,9 +76,9 @@ def test_why_nothing_can_be_played(first, files, why):
 
 
 def test_the_same_from_the_file_window(first):
-    first.js("""(() => { const fs = ['Music/1.mp3', 'Music/2.mp3'].map(p => { const f = new File(['x'], p.split('/').pop()); Object.defineProperty(f, 'webkitRelativePath', {value: p}); return f });
+    first.js("""(() => { const fs = ['Music/1.wma', 'Music/2.wma'].map(p => { const f = new File(['x'], p.split('/').pop()); Object.defineProperty(f, 'webkitRelativePath', {value: p}); return f });
         const i = document.querySelector('#dirfile'); Object.defineProperty(i, 'files', {value: fs, configurable: true}); i.onchange(); return 1 })()""")
-    first.wait(f"/2 MP3/.test({STATUS})")
+    first.wait(f"/2 WMA/.test({STATUS})")
     assert first.js("document.body.classList.contains('connecting')")
 
 
@@ -86,8 +86,8 @@ def test_a_folder_without_songs_leaves_the_library(first, make_flac, tmp_path):
     folder(first, "Album/1.flac", song=make_flac(tmp_path / "a.flac", TITLE="One"))
     first.wait("HD.songs?.length === 1")
     first.js("document.querySelector('#srcpick').click(); 1")
-    folder(first, "1.mp3")
-    first.wait(f"/1 MP3 file/.test({STATUS})")
+    folder(first, "1.wma")
+    first.wait(f"/1 WMA file/.test({STATUS})")
     first.js("[...document.querySelectorAll('.connect button')].find(b => b.textContent === 'Back to library').click(); 1")
     assert first.js("HD.songs.length") == 1 and first.js("!!document.querySelector('.pane')")
 

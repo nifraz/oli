@@ -89,7 +89,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 - **Meters:** a stereo scope, loudness, balance and correlation of what you hear.
 - **The song's waveform** in the progress bar, coloured by its sound: red is bass, yellow is the middle with the voice, blue
   is high. Its loudness, true peak and tempo are in Details. If the file has a BPM tag, that is the tempo shown.
-- **Sound tools:** a 10 or 15 band equaliser with presets, volume levelling, crossfade, skipping silence, and joining songs without a gap.
+- **Sound tools:** an equaliser of 10, 15 or 18 bands with 98 presets, volume levelling, crossfade, skipping silence, and joining songs without a gap.
 
 | Kaleidoscope | Ribbons |
 |---|---|
@@ -135,7 +135,7 @@ You need Python 3.10 or later. Pillow is optional and makes the small covers (`p
 
     python build_player.py "D:\Music"
 
-This reads the tags of your `.flac` and `.m4a` files and writes `Player.html` and the folder `_Player` into your music
+This reads the tags of your music (`.flac`, `.m4a`, `.mp3`, `.aac`, `.wav`, `.ogg`, `.oga` and `.opus`) and writes `Player.html` and the folder `_Player` into your music
 folder. The first run reads every file; later ones read only what is new or changed. Run it again after adding, moving or
 retagging music, then reload the page. If Oli itself is somewhere inside your music folder, you can leave the path out.
 
@@ -160,7 +160,7 @@ the browser. To publish a copy of your own:
 
     python3 build_web.py --out dist
 
-Deploy `dist/` to GitHub Pages (via `.github/workflows/pages.yml`) or Cloudflare Pages. Visitors can open a local music folder directly in the browser (using pre-built `_Player` data or by reading the tags of FLAC and M4A files in the browser; Oli says so when a folder has other kinds), or connect to their own companion server.
+Deploy `dist/` to GitHub Pages (via `.github/workflows/pages.yml`) or Cloudflare Pages. Visitors can open a local music folder directly in the browser (using pre-built `_Player` data or by reading the tags of the files in the browser; Oli says so when a folder has other kinds), or connect to their own companion server.
 
 ### As an app on your computer
 
@@ -170,16 +170,23 @@ Open the page in Chrome or Edge and choose *Install Oli*, on the first screen or
   "Allow on every visit".
 - **The top row goes into the title bar.** Click the small arrow beside the buttons of the window, once. The tabs and the search move up, and an empty
   part of the row moves the window.
-- **Open with Oli:** open `.flac` and `.m4a` files from the file manager, also songs that are not in your library. They play next, with the cover and the
+- **Open with Oli:** open music files from the file manager, also songs that are not in your library. They play next, with the cover and the
   lyrics in the file, and then your queue goes on. Dropping them on the page does the same.
 - **The menu of its icon** has *Previous*, *Play or pause*, *Next*, *Shuffle everything* and *Search*. They control the window that is open.
 - **New versions** say so, and wait until you choose *Restart*. The song goes on after it.
 
 ### Your own server
 
-To stream your library to a phone, unlock zero-prompt Web Audio sound tools across browsers, download albums/playlists for offline playback, and transcode on the fly (Opus/AAC for mobile bandwidth, or FLAC for ALAC `.m4a` files in Chrome/Edge):
+To stream your library to a phone, unlock zero-prompt Web Audio sound tools across browsers, download albums/playlists for offline playback, and transcode on the fly (Opus or AAC, or FLAC for ALAC `.m4a` files in Chrome/Edge):
 
     python3 serve.py "/path/to/music" --host 0.0.0.0 --port 8080 --web-dir dist
+
+On Linux and macOS, `./lan-server.sh "/path/to/music"` does all of it: it builds the page, looks for new songs and starts the server. The other
+devices open the address that it prints.
+
+Each device has its own quality, in *Settings > Library*: the original file, or Opus or AAC at 320, 160 or 128 kbps and a few more. This needs
+`ffmpeg` on the server. What was made is kept, up to `--cache-mb`, so the next time it starts at once. A lossy song that is no bigger than the
+quality you chose comes as it is.
 
 ### On a phone
 
@@ -211,15 +218,17 @@ Optional flags: `--token SECRET` (requires `Authorization: Bearer` or `?token=..
 
 The server gives out songs, covers and the player's own data, and no other files of your music folder. Without a token it answers only its own page, the published Oli and pages of the same computer, and only at an IP address, a name without dots or a local name such as `my-pc.local` or a Tailscale name. If you give it a name of your own, such as `music.example.com`, start it with `--token`, or with `--cors-origin` and that address.
 
-To import or refresh 18-band `.feq` equaliser presets into Oli's bundled preset pack:
+The equaliser presets of Oli are those of [xSwagboy69x/EQ-Presets](https://github.com/xSwagboy69x/EQ-Presets), for 18 bands. To refresh them, or to use
+other `.feq` files:
 
-    python3 eq_presets.py "/path/to/EQ-Presets"
+    git clone https://github.com/xSwagboy69x/EQ-Presets
+    python3 eq_presets.py EQ-Presets
 
 ## Files of your own
 
 Two files in `_Player` are yours. The build reads them, and works without them:
 
-- `presets.json` adds equaliser presets, each with a level in dB for 10 or 15 bands:
+- `presets.json` adds equaliser presets, each with a level in dB for 10, 15 or 18 bands:
   `{"My headphones": [3, 2.4, 0.9, -0.6, -2.5, -3.5, -4.5, -4.7, -4.5, -4.1]}`
 - `heard.json` holds songs you played before you had Oli, so that Home and your year know them. Each has the time in seconds since
   1970, the singers, the title and the file: `{"v": 1, "plays": [[1788696000, "Unnikrishnan", "Pulveli", "D:\\Old\\1.flac"]]}`.
@@ -246,6 +255,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
   a file does not lose them. Only an `.m4a` file counts as a new song when it is retagged.
 - The folder `_Player` goes along when you copy your music folder to someone, also with `heard.json`, if you have that.
 - Chrome and Edge do not play ALAC (`.m4a`). Those songs are marked and skipped, unless they come from `serve.py`, which turns them into FLAC.
+- AIFF, WMA, APE and other kinds are left out, since most browsers don't play them. A `.aac` file rarely has tags, so its name is its title.
 - The sound tools need to read your music folder. The browser asks once, or drop the folder on the page. Everything else
   works without them, and Firefox does not have them.
 - *Join songs without a gap* is off at first. It needs the sound tools, works for FLAC songs, and gives way to crossfade.
@@ -263,7 +273,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | File | Use |
 |---|---|
 | `build_player.py` | reads the library and writes the page and its data |
-| `scan.py`, `flactags.py` | list the music safely, read tags |
+| `scan.py`, `flactags.py`, `moretags.py` | list the music safely, read tags: FLAC and MP4, and the other kinds. `page/1b-scan.js` and `page/1c-kinds.js` do the same in the browser |
 | `covers.py` | gathers small covers into sheets, and finds the colour of each |
 | `history.py` | songs you played before Oli, matched to the library |
 | `info.py` | your equaliser presets, and film details and lyrics from an optional database |

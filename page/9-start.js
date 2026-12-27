@@ -199,7 +199,7 @@ function showConnect(canCancel=false){
   const box=el('div',null,ws,'connect');
   const hd=el('div',null,box,'chd');el('h1','Open your music in Oli',hd);
   if(canCancel&&LIB)el('button','Back to library',hd,'btn').onclick=()=>{document.body.classList.remove('connecting');for(const i of CONNECT_HIDE)$(i).hidden=false;layout(false);dressBar(true)};
-  el('p','Oli plays the FLAC and M4A files that you have. Nothing is uploaded, no account is needed, and your playlists, ratings and plays stay in this browser.',box,'m');
+  el('p','Oli plays the music files that you have: '+PLAYS+'. Nothing is uploaded, no account is needed, and your playlists, ratings and plays stay in this browser.',box,'m');
 
   /* one thing to do: choose the folder, or open the one of last time again. All else is below it */
   const main=el('section',null,box,'cmain'),row=el('div',null,main,'row'),pick=el('button','Choose your music folder',row,'btn go');

@@ -34,7 +34,7 @@ if(IS_FILE)folderStore().then(async h=>{if(!h||snd.handle)return;snd.handle=h;if
 
 /* ---- equaliser ---- song > pre > one filter for each band > spectrum > master. "pre" turns the sound down by the biggest boost, so that it doesn't distort */
 const LOUDEST=15,FREQUENCIES={10:[32,64,125,250,500,1000,2000,4000,8000,16000],15:[32,50,80,125,200,300,500,750,1200,1900,3000,4600,7000,11000,18000],18:[55,77,110,156,220,311,440,622,880,1200,1800,2500,3500,5000,7000,10000,14000,20000]};
-/* those that come with Oli, for 10 bands. Your own file _Player/presets.json and bundled 18-band presets-pack.json add to them */
+/* the presets of Oli are those of github.com/xSwagboy69x/EQ-Presets, for 18 bands, in presets-pack.json. These few are more, for 10 bands, and your own file _Player/presets.json adds to them */
 const PRESETS={'Bass boost':[6,5,4,2,.5,0,0,0,0,0],'Less bass':[-6,-5,-4,-2,-.5,0,0,0,0,0],'Treble boost':[0,0,0,0,0,.5,2,3.5,5,6],'Less treble':[0,0,0,0,0,-.5,-2,-3.5,-5,-6],'Voices':[-3,-2.5,-1,1,2.5,3.5,3,1.5,0,-1],'Bass and treble':[5,4,2,0,-1,-1,0,2,4,5],'Quiet listening':[7,5,2.5,.5,0,0,.5,1.5,3.5,5],'Small speakers':[-6,-2,3,3,1.5,0,0,1,2,2],'Warm':[2,2.5,2.5,2,1,0,-1,-2,-2.5,-3],'Clear':[-1,-1,-1.5,-2,-1,.5,2,3,2.5,2]};
 let fetchedPack=null;
 const packOf=()=>window.EQ_PRESETS||window.INFO?.eqPack||fetchedPack;
@@ -43,7 +43,7 @@ const parseFeq=text=>{const vals=text.split(/\r?\n/).map(l=>l.trim()).filter(Boo
 const resampleEq=(fromBands,toCount)=>{if(fromBands.every(v=>v===0))return Array(toCount).fill(0);const srcF=FREQUENCIES[fromBands.length],dstF=FREQUENCIES[toCount];
   return dstF.map(f=>{if(f<=srcF[0])return fromBands[0];if(f>=srcF.at(-1))return fromBands.at(-1);let i=0;while(srcF[i+1]<f)i++;const t=(Math.log2(f)-Math.log2(srcF[i]))/(Math.log2(srcF[i+1])-Math.log2(srcF[i]));return Math.round((fromBands[i]+(fromBands[i+1]-fromBands[i])*t)*10)/10})};
 const levels=x=>Array.isArray(x)&&!!FREQUENCIES[x.length]&&x.every(Number.isFinite),limited=x=>x.map(v=>Math.max(-LOUDEST,Math.min(LOUDEST,v)));
-const savedEq=()=>(e=>levels(e?.bands)?{on:!!e.on,name:String(e.name||'Custom'),own:!!e.own,bands:limited(e.bands)}:{on:false,name:'Flat',own:false,bands:Array(15).fill(0)})(HD.store.get('eq'));let eq=savedEq();function readEq(){eq=savedEq();if(snd.on)chain();HD.refresh('eq');tell('eq')}Object.defineProperty(HD,'eq',{get:()=>eq});
+const savedEq=()=>(e=>levels(e?.bands)?{on:!!e.on,name:String(e.name||'Custom'),own:!!e.own,bands:limited(e.bands)}:{on:false,name:'Flat',own:false,bands:Array(18).fill(0)})(HD.store.get('eq'));let eq=savedEq();function readEq(){eq=savedEq();if(snd.on)chain();HD.refresh('eq');tell('eq')}Object.defineProperty(HD,'eq',{get:()=>eq});
 const boost=()=>eq.on?Math.max(0,...eq.bands):0;
 function gains(){const t=snd.context.currentTime;snd.bands.forEach((b,i)=>b.gain.setTargetAtTime(eq.on?eq.bands[i]:0,t,.03));snd.pre.gain.setTargetAtTime(10**(-boost()/20),t,.03)}
 function chain(){snd.pre.disconnect();for(const b of snd.bands)b.disconnect();const n=eq.bands.length;snd.bands=FREQUENCIES[n].map((f,i)=>{const b=snd.context.createBiquadFilter();b.type='peaking';b.frequency.value=f;b.Q.value=n===10?1.41:n===15?2.15:2.87;b.gain.value=eq.on?eq.bands[i]:0;return b});
@@ -58,7 +58,7 @@ HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('butto
   const countPick=el('select',null,row,'eq-bands');countPick.setAttribute('aria-label','Bands');for(const n of[10,15,18])el('option',n+' bands',countPick).value=n;
   const save=el('button','Save as…',row,'btn save'),imp=el('button','Import .feq…',row,'btn imp'),del=el('button','Delete',row,'btn del'),feqIn=el('input',null,row),info=el('div','',box,'m s'),bands=el('div',null,box);bands.id='bands';
   feqIn.type='file';feqIn.accept='.feq,.json';feqIn.hidden=true;
-  const own=()=>HD.store.get('presets',[]),allTheirs=()=>({...(packOf()?.presets||{}),...PRESETS,...window.INFO?.presets});
+  const own=()=>HD.store.get('presets',[]),allTheirs=()=>({...PRESETS,...packOf()?.presets,...window.INFO?.presets});
   pick.onchange=()=>{const v=pick.value,theirs=allTheirs();if(v==='Custom')return;if(v==='Flat')HD.setEq({name:v,own:false,bands:Array(eq.bands.length).fill(0)});else if(v.startsWith('own:')){const p=own().find(p=>p.name===v.slice(4));HD.setEq({on:true,name:p.name,own:true,bands:p.bands})}else if(theirs[v])HD.setEq({on:true,name:v,own:false,bands:theirs[v]});paint()};
   countPick.onchange=()=>{const n=+countPick.value;if(n!==eq.bands.length){const flat=eq.bands.every(v=>v===0);HD.setEq({name:flat?'Flat':'Custom',own:false,bands:resampleEq(eq.bands,n)});paint()}};
   imp.onclick=()=>feqIn.click();
@@ -74,11 +74,11 @@ HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('butto
   const paint=()=>{note.update?.();note.hidden=snd.on;box.hidden=on.hidden=!snd.on;if(!snd.on)return;on.textContent=eq.on?'On':'Off';on.classList.toggle('go',eq.on);on.setAttribute('aria-pressed',eq.on);countPick.value=String(eq.bands.length);
     const pack=packOf(),packPresets=pack?.presets||{},packCats=pack?.categories||{};
     const theirs=allTheirs(),names=Object.keys(theirs),mine=names.filter(n=>HEADPHONES.test(n));
-    const moreNames=[...new Set([...Object.keys(PRESETS),...Object.keys(window.INFO?.presets||{})])].filter(n=>!mine.includes(n));
+    const moreNames=[...new Set([...Object.keys(PRESETS),...Object.keys(window.INFO?.presets||{})])].filter(n=>!mine.includes(n)&&(!packPresets[n]||window.INFO?.presets?.[n]));
     const packOnly=Object.keys(packPresets).filter(n=>!mine.includes(n)&&!moreNames.includes(n));
     const genres=packOnly.filter(n=>packCats[n]==='Genres'),tones=packOnly.filter(n=>packCats[n]!=='Genres');
     pick.replaceChildren();
-    for(const[label,list]of[['',['Flat','Custom']],['Saved by you',own().map(p=>p.name)],['Your headphones',mine],['More',moreNames],['Genres (18-band)',genres],['Tone & space (18-band)',tones]]){if(!list.length)continue;const p=label?el('optgroup',null,pick):pick;if(label)p.label=label;for(const n of list.sort(label?compare:()=>0))el('option',n,p).value=label==='Saved by you'?'own:'+n:n}
+    for(const[label,list]of[['',['Flat','Custom']],['Saved by you',own().map(p=>p.name)],['Your headphones',mine],['Genres',genres],['Tone & space',tones],['More',moreNames]]){if(!list.length)continue;const p=label?el('optgroup',null,pick):pick;if(label)p.label=label;for(const n of list.sort(label?compare:()=>0))el('option',n,p).value=label==='Saved by you'?'own:'+n:n}
     pick.value=(eq.own?'own:':'')+eq.name;if(!pick.value)pick.value='Custom';del.hidden=!pick.value.startsWith('own:');head();bands.replaceChildren();box.classList.toggle('off',!eq.on);
     FREQUENCIES[eq.bands.length].forEach((f,i)=>{const l=el('label',null,bands),v=el('span',eq.bands[i].toFixed(1),l,'num'),r=el('input',null,l);r.type='range';r.min=-LOUDEST;r.max=LOUDEST;r.step=.1;r.dataset.notch=.5;r.value=eq.bands[i];r.hint='Double-click for 0';r.setAttribute('aria-label',f+' Hz');el('span',f>=1000?f/1000+'k':f,l,'m');
       r.oninput=()=>{const x=+r.value;v.textContent=x.toFixed(1);HD.setEq({name:'Custom',own:false,bands:eq.bands.with(i,x)});pick.value='Custom';del.hidden=true;head()};r.ondblclick=()=>{r.value=0;r.oninput()}})};

@@ -10,9 +10,13 @@ const PLAIN_HTTP=!IS_FILE&&!window.isSecureContext;
 const cleanBase=u=>String(u||'').trim().replace(/\/+$/,'');
 const withToken=(u,tok)=>!tok?u:u+(u.includes('?')?'&':'?')+'token='+encodeURIComponent(tok);
 const fetchHeaders=tok=>tok?{Authorization:'Bearer '+tok}:{};
-const CAN_PLAY_ALAC=(()=>{try{const a=document.createElement('audio');return!!a.canPlayType('audio/mp4; codecs="alac"')}catch(e){return false}})();
-/* ALAC, which Chrome and Edge don't play. An .m4a song without bits is AAC, which every browser plays */
-const strange=s=>!CAN_PLAY_ALAC&&/\.m4a$/i.test(s?.f||'')&&!/^[\d.]+$/.test(s.q||s.al?.q||'');
+const canPlay=(()=>{const known={};return kind=>known[kind]??=(()=>{try{return!!document.createElement('audio').canPlayType(kind)}catch(e){return false}})()})();
+const OPUS='audio/ogg; codecs="opus"',PLAYED_AS={mp3:'audio/mpeg',aac:'audio/aac',wav:'audio/wav',ogg:'audio/ogg; codecs="vorbis"',oga:'audio/ogg; codecs="vorbis"',opus:OPUS};
+const endOf=s=>/\.(\w+)$/.exec(s?.f||'')?.[1].toLowerCase()||'',mimeOf=s=>({flac:'audio/flac',m4a:'audio/mp4'})[endOf(s)]||PLAYED_AS[endOf(s)]?.split(';')[0]||'audio/flac';
+/* lossy songs have no bits in their quality */
+const lossy=s=>/^[\d.]+$/.test(s?.q||s?.al?.q||'');
+/* what this browser doesn't play, such as ALAC in Chrome and Edge. An .m4a song without bits is AAC, which every browser plays */
+const strange=s=>{const end=endOf(s);return end==='m4a'?!lossy(s)&&!canPlay('audio/mp4; codecs="alac"'):!!PLAYED_AS[end]&&!canPlay(PLAYED_AS[end])};
 
 /* sliceable HTTP reader matching File's slice(a,b).arrayBuffer() and arrayBuffer() for FLAC gapless, silence, mood and waveform */
 /* not through the browser's own store: it would go on loading what nobody wants any more, and one who reads the same song meanwhile would have to begin again */
@@ -75,9 +79,10 @@ function httpSource(base,opts={}){
   const rel=s=>within(s.al,s.f);
   const quality=()=>setting('quality','orig');
   const rawUrl=path=>withToken((root?root+'/':'')+enc(path),tok);
-  const changes=(s,q=quality())=>transcodes&&(q!=='orig'||strange(s));
+  /* a lossy song that is no bigger than what was asked for comes as it is: made again, it would only sound worse and start later */
+  const changes=(s,q=quality())=>transcodes&&(strange(s)||q!=='orig'&&!(lossy(s)&&s.r&&s.r<=1.1*q.split('-')[1]));
   const streamUrl=(s,q=quality())=>{if(!changes(s,q))return rawUrl(rel(s));
-    const[fmt,br]=q==='orig'?['flac','']:q.split('-');
+    let[fmt,br]=q!=='orig'?q.split('-'):lossy(s)?['aac','320']:['flac',''];if(fmt==='opus'&&!canPlay(OPUS))fmt='aac';
     const u=(root?root:'')+'/stream/'+enc(rel(s))+'?format='+encodeURIComponent(fmt)+(br?'&bitrate='+encodeURIComponent(br):'')+'&id='+encodeURIComponent(s.i);
     return withToken(u,tok)};
   /* with the time of the build the browser may keep it, and doesn't ask for each place that shows it */
@@ -93,7 +98,7 @@ function httpSource(base,opts={}){
     coverUrl:a=>a?.c&&!a.noCover?coverAt(a):'',
     /* the server makes a changed song while it sends it, so that one is taken whole. Of the others only the parts that are needed */
     async openBytes(s,signal){const u=streamUrl(s);if(changes(s)){const r=await fetch(u,{headers:fetchHeaders(tok),signal});if(!r.ok)throw Error('HTTP '+r.status);return r.blob()}
-      const r=new HttpSliceReader(u,0,/\.m4a$/i.test(s.f)?'audio/mp4':'audio/flac',tok,signal);await r.ensureSize();return r},
+      const r=new HttpSliceReader(u,0,mimeOf(s),tok,signal);await r.ensureSize();return r},
     async openCover(al){const r=await fetch(coverAt(al),{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.blob()},
     async loadLyrics(){try{return parseAssign(await fetchText('_Player/lyrics.js'))||{}}catch(e){return{}}},
     async loadStory(){try{return parseAssign(await fetchText('_Player/story.js'))||{}}catch(e){return{}}},
@@ -140,7 +145,7 @@ HD.connectServer=async(base,token='',quiet=false)=>{
   if(!quiet)HD.say('Connected to '+(root||'this server')+(meta.transcode?' (transcoding ready)':'')+'.');
   return src};
 
-const opened=(name,scanned)=>{const out=scanned?.others;return'Opened '+name+' ('+many(HD.songs.length,'song')+').'+(out?.size?' '+saidOthers(out)+(howMany(out)>1?' were':' was')+' left out: Oli plays FLAC and M4A.':'')};
+const opened=(name,scanned)=>{const out=scanned?.others;return'Opened '+name+' ('+many(HD.songs.length,'song')+').'+(out?.size?' '+saidOthers(out)+(howMany(out)>1?' were':' was')+' left out: Oli plays '+PLAYS+'.':'')};
 HD.connectFolder=async(handle,onProgress,quiet)=>{
   if(!handle){if(!window.showDirectoryPicker)throw Error('Your browser does not support folder picking. Use a server instead.');
     handle=await showDirectoryPicker({id:'music',mode:'read'})}

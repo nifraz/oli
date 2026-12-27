@@ -86,7 +86,7 @@ def test_damaged_setting(songs, eq):
     page = songs({"1 a": [(300, 1)]}, connect=False)
     page.js(f"localStorage.setItem('hdplayer:eq', JSON.stringify({eq}))")
     page.reload()
-    assert page.js("[HD.eq.bands.length, HD.eq.on]") == [15, False] and page.errors == []
+    assert page.js("[HD.eq.bands.length, HD.eq.on]") == [18, False] and page.errors == []
 
 
 @pytest.fixture
@@ -101,8 +101,8 @@ def presets(tmp_path, songs):
 def test_preset_choice(presets):
     page = presets
     groups = page.js(f"[...document.querySelectorAll('{EQ} optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)])")
-    assert groups[0] == ["Your headphones", ["KZ AS16 Pro", "Moondrop Chu II"]] and [g[0] for g in groups] == ["Your headphones", "More", "Genres (18-band)", "Tone & space (18-band)"]
-    assert "Rock" in groups[1][1] and "Bass boost" in groups[1][1]  # yours, and those that come with Oli
+    assert groups[0] == ["Your headphones", ["KZ AS16 Pro", "Moondrop Chu II"]] and [g[0] for g in groups] == ["Your headphones", "Genres", "Tone & space", "More"]
+    assert "Rock" in groups[3][1] and "Bass boost" in groups[3][1]  # yours, and those that come with Oli
     page.set(f"{EQ} select", "KZ AS16 Pro")
     assert page.js("[HD.eq.on, HD.eq.name, HD.eq.bands[6]]") == [True, "KZ AS16 Pro", -2.1]
     assert page.js(f"document.querySelectorAll('{EQ} input[type=range]').length") == 15
@@ -139,7 +139,7 @@ def test_panel_before_the_tools_are_on(songs):
     assert page.js("HD.ui.grid()") == [["spectrum", "eq"], ["queue", "details"]]
     assert page.js(f"document.querySelector('{EQ} .none .btn').textContent") == "Turn on the sound tools"
     page.drop(page.html.parent)
-    page.wait(f"document.querySelectorAll('{EQ} input[type=range]').length === 15")
+    page.wait(f"document.querySelectorAll('{EQ} input[type=range]').length === 18")
 
 
 def lead(page, name):
@@ -257,7 +257,7 @@ def test_preset_with_the_wrong_number_of_bands(songs):
     page = songs({"1 a": [(440, 2)]})
     assert page.js("(d => { d.presets = [{name: 'Odd', bands: [1, 2, 3]}]; return HD.importData(d, 'merge') })(HD.exportData())") == "This file is damaged, so nothing was imported."
     page.js("HD.setEq({on: true, bands: [1, 2, 3]})")
-    assert page.js("[HD.eq.bands.length, HD.sound.bands.length]") == [15, 15]
+    assert page.js("[HD.eq.bands.length, HD.sound.bands.length]") == [18, 18]
 
 
 def test_other_number_of_bands(tone):

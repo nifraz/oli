@@ -1,11 +1,11 @@
 /* ---- in-browser music scanner ---- lets the hosted static app open any local music folder even if build_player.py was never run.
-   Reads FLAC STREAMINFO + VORBIS_COMMENT and MP4/M4A (ALAC/AAC) tags directly in the browser, with a pooled IndexedDB cache */
-const SCAN_AUDIO=/\.(flac|m4a)$/i,SCAN_COVER=/^(cover|folder)\.(jpe?g|png|webp)$/i,SCAN_NUM=/^(?:\d+-)?\d{1,3}(?:\s*-\s+|\.\s+)(?=\S)/,SCAN_SKIP=new Set(['db','docs','scripts','tamildb','logs','_player']);
+   Reads the tags of FLAC and MP4/M4A (ALAC/AAC) here, and of the other kinds in 1c-kinds.js, directly in the browser, with a pooled IndexedDB cache */
+const SCAN_AUDIO=/\.(flac|m4a|mp3|aac|wav|ogg|oga|opus)$/i,PLAYS='FLAC, M4A, MP3, AAC, WAV, Ogg and Opus',SCAN_READER=3,SCAN_COVER=/^(cover|folder)\.(jpe?g|png|webp)$/i,SCAN_NUM=/^(?:\d+-)?\d{1,3}(?:\s*-\s+|\.\s+)(?=\S)/,SCAN_SKIP=new Set(['db','docs','scripts','tamildb','logs','_player']);
 /* sound that Oli leaves out for now, so that it can say so */
-const SCAN_OTHER=/\.(mp3|ogg|oga|opus|wav|aac|wma|aiff?|ape|wv|alac|dsf|dff)$/i,otherKind=(m,name)=>{const k=SCAN_OTHER.exec(name)?.[1].toUpperCase();if(k)m.set(k,(m.get(k)||0)+1)};
+const SCAN_OTHER=/\.(wma|aiff?|ape|wv|alac|dsf|dff)$/i,otherKind=(m,name)=>{const k=SCAN_OTHER.exec(name)?.[1].toUpperCase();if(k)m.set(k,(m.get(k)||0)+1)};
 const howMany=m=>[...m.values()].reduce((x,y)=>x+y,0),saidOthers=m=>{const all=[...m].sort((p,q)=>q[1]-p[1]||compare(p[0],q[0])).map(([k,n])=>n.toLocaleString('en')+' '+k);return[all.slice(0,-1).join(', '),all.at(-1)].filter(Boolean).join(' and ')+(howMany(m)>1?' files':' file')};
 /* a folder with nothing in it for Oli is not opened, and the reason is said */
-const nothingIn=(name,others)=>Error(others.size?'Oli can’t play the songs in “'+name+'”. It plays FLAC and M4A, and this folder has '+saidOthers(others)+'.':'There are no songs in “'+name+'”. Choose the folder that has your FLAC or M4A files.');
+const nothingIn=(name,others)=>Error(others.size?'Oli can’t play the songs in “'+name+'”. It plays '+PLAYS+', and this folder has '+saidOthers(others)+'.':'There are no songs in “'+name+'”. Choose the folder that has your music. Oli plays '+PLAYS+'.');
 const SCAN_CONC=8,MP4_TAGS={'\xa9nam':'title','\xa9alb':'album','\xa9ART':'artist',aART:'albumartist','\xa9wrt':'composer','\xa9gen':'genre','\xa9day':'date','\xa9lyr':'lyrics','\xa9pub':'organization'},MP4_NUMBERS={trkn:['tracknumber',2],disk:['discnumber',2],tmpo:['bpm',0]};
 
 const openScanDb=()=>new Promise((done,no)=>{const q=indexedDB.open('hdscan',1);q.onupgradeneeded=()=>q.result.createObjectStore('files');q.onerror=()=>no(q.error);q.onsuccess=()=>done(q.result)});
@@ -60,9 +60,9 @@ async function parseMp4(file){
 async function readAudioTag(file,relPath){
   const stem=relPath.split('/').pop().replace(/\.[^.]+$/,'');
   const rec={path:relPath,t:stem.replace(SCAN_NUM,''),album:'',albumartist:[],artist:[],composer:[],lyricist:[],genre:[],year:'',label:'',track:0,disc:1,seconds:0,bits:0,rate:0,gain_track:0,gain_album:0,bpm:0,lyrics:'',id:'',size:file.size||0,sound:0,ok:false,added:Math.floor((file.lastModified||Date.now())/1000)};
-  let tags=null;
+  let tags=null,head;
   try{
-    const headBuf=new Uint8Array(await file.slice(0,Math.min(file.size,262144)).arrayBuffer());
+    const headBuf=head=new Uint8Array(await file.slice(0,Math.min(file.size,262144)).arrayBuffer());
     const readAt=async(off,len)=>off+len<=headBuf.length?headBuf.subarray(off,off+len):new Uint8Array(await file.slice(off,off+len).arrayBuffer());
     let p=0;
     if(headBuf.length>=10&&headBuf[0]===73&&headBuf[1]===68&&headBuf[2]===51)p=10+((headBuf[6]&127)<<21|(headBuf[7]&127)<<14|(headBuf[8]&127)<<7|(headBuf[9]&127));
@@ -84,7 +84,8 @@ async function readAudioTag(file,relPath){
     rec.seconds=rate?Math.round(samples/rate):0;rec.bits=bits;rec.rate=rate;rec.sound=Math.max(0,file.size-p);rec.ok=true;
   }catch(e){
     rec.id=await sha1Hex([new TextEncoder().encode(String(file.size)),new Uint8Array(await file.slice(0,65536).arrayBuffer())]); // other tags give an MP4 file another ID, as in flactags.py
-    try{const m=await parseMp4(file);rec.seconds=m.seconds;rec.bits=m.bits;rec.rate=m.rate;rec.sound=m.sound;rec.ok=true;tags=m.tags}catch(e2){return rec}}
+    try{const m=await parseMp4(file);rec.seconds=m.seconds;rec.bits=m.bits;rec.rate=m.rate;rec.sound=m.sound;rec.ok=true;tags=m.tags}catch(e2){
+      try{const m=await readOther(file,head);for(const k of['id','seconds','bits','rate','sound'])rec[k]=m[k];rec.seconds=Math.round(m.seconds);rec.ok=true;tags=m.tags}catch(e3){return rec}}}
   rec.albumartist=parseNames(tags.albumartist);rec.artist=parseNames(tags.artist);rec.composer=parseNames(tags.composer);rec.lyricist=parseNames(tags.lyricist);rec.genre=parseNames(tags.genre);
   const yr=/\d{4}/.exec(firstTag(tags,'date')||firstTag(tags,'year'));
   rec.t=firstTag(tags,'title')||rec.t;rec.album=firstTag(tags,'album');rec.year=yr?yr[0]:'';
@@ -119,8 +120,8 @@ async function buildScanned(entries,coverFiles,cachePrefix,onProgress){
   const worker=async()=>{while(true){const idx=nextIdx++;if(idx>=entries.length)return;
     const[path,getFile]=entries[idx],file=await getFile(),key=cachePrefix+':'+path;
     let rec=cached.get(key);
-    if(!rec||rec.size!==file.size||rec.mtime!==file.lastModified||rec.song?.sound==null||rec.song?.t==null){
-      const song=await readAudioTag(file,path);rec={size:file.size,mtime:file.lastModified,song};dirty.push([key,rec])}
+    if(!rec||rec.size!==file.size||rec.mtime!==file.lastModified||rec.song?.sound==null||rec.song?.t==null||!rec.song.ok&&rec.reader!==SCAN_READER){
+      const song=await readAudioTag(file,path);rec={size:file.size,mtime:file.lastModified,reader:SCAN_READER,song};dirty.push([key,rec])}
     results[idx]={...rec.song,path,size:file.size||rec.song.size||0};
     if(++done%25===0||done===entries.length)onProgress?.('Scanning '+done+' of '+entries.length+' songs…')}};
   await Promise.all(Array.from({length:Math.min(SCAN_CONC,Math.max(1,entries.length))},worker));

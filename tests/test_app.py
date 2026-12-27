@@ -54,7 +54,8 @@ def test_the_manifest_of_the_app(tmp_path):
     app = json.loads((tmp_path / "manifest.webmanifest").read_text("utf-8"))
     assert app["display"] == "standalone" and app["display_override"] == ["window-controls-overlay"]
     [files] = app["file_handlers"]
-    assert files["action"].startswith("./") and files["accept"] == {"audio/flac": [".flac"], "audio/mp4": [".m4a"]}
+    assert files["action"].startswith("./") and files["accept"] == {"audio/flac": [".flac"], "audio/mp4": [".m4a"], "audio/mpeg": [".mp3"], "audio/aac": [".aac"],
+                                                                          "audio/wav": [".wav"], "audio/ogg": [".ogg", ".oga", ".opus"]}
     assert [s["name"] for s in app["shortcuts"]] == ["Previous", "Play or pause", "Next", "Shuffle everything", "Search"]
     # a browser shows the pictures of one shape only if all of them have the same one, and within these limits
     shapes = {}
@@ -131,7 +132,7 @@ def songs(make_flac, tmp_path):
     tags.add_picture(picture)
     tags.save()
     make_flac(tmp_path / "Downloads/second.flac", freq=800, seconds=8, TITLE="Second", ALBUM="Elsewhere", ARTIST="Somebody")
-    (tmp_path / "Downloads/loud.mp3").write_bytes(b"ID3")
+    (tmp_path / "Downloads/loud.wma").write_bytes(b"ID3")
     return root
 
 
@@ -381,11 +382,11 @@ def test_a_song_of_the_library_is_that_song(app, songs):
 def test_songs_can_be_dropped_on_the_page(app, songs):
     page = opened(app(), songs)
     outside = songs.parent / "Downloads"
-    drop(page, outside / "stray.flac", outside / "second.flac", outside / "loud.mp3")
+    drop(page, outside / "stray.flac", outside / "second.flac", outside / "loud.wma")
     page.wait(f"{SONG} === 'Stray' && {SOUNDS}")
-    page.wait("said.some(t => t.includes('1 MP3 file'))")
-    drop(page, outside / "loud.mp3")
-    page.wait("said.at(-1).includes('It plays FLAC and M4A')")
+    page.wait("said.some(t => t.includes('1 WMA file'))")
+    drop(page, outside / "loud.wma")
+    page.wait("said.at(-1).includes('It plays FLAC, M4A, MP3, AAC, WAV, Ogg and Opus')")
     assert page.js(SONG) == "Stray" and page.errors == []
 
 
@@ -548,7 +549,7 @@ def test_no_word_about_versions_without_a_connection(app, site):
 PUBLISHED = """window.asked = []; { const real = fetch; window.fetch = async (u, ...a) => { u = String(u); asked.push(u); if (u.startsWith('https://nifraz.github.io/oli/version.json')) return new Response(JSON.stringify({version: %s, build: 'x'})); return real(u, ...a) } }"""
 
 
-@pytest.mark.parametrize("online,says", [("3.0.0", "newest"), ("2.9.0", "newest"), ("3.0.10", "Oli 3.0.10 is out"), ("10.0.0", "Oli 10.0.0 is out")])
+@pytest.mark.parametrize("online,says", [("3.0.0", "newest"), ("2.9.0", "newest"), ("3.1.10", "Oli 3.1.10 is out"), ("10.0.0", "Oli 10.0.0 is out")])
 def test_player_html_looks_only_when_asked(library, open_page, monkeypatch, online, says):
     """The page in the music folder needs no internet, and does not go there by itself."""
     page = open_page(library)

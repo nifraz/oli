@@ -1,7 +1,9 @@
 """Read one audio file: tags, length, format and a lasting ID. Never writes."""
-import hashlib
 import re
 from pathlib import Path
+
+from moretags import Unreadable, _hash, read_other
+from moretags import comments as _comments
 
 HEAD = 64 * 1024
 NUMBER = re.compile(r"^(?:\d+-)?\d{1,3}(?:\s*-\s+|\.\s+)(?=\S)")
@@ -10,10 +12,6 @@ NUMBER = re.compile(r"^(?:\d+-)?\d{1,3}(?:\s*-\s+|\.\s+)(?=\S)")
 MP4_TAGS = {b"\xa9nam": "title", b"\xa9alb": "album", b"\xa9ART": "artist", b"aART": "albumartist", b"\xa9wrt": "composer",
             b"\xa9gen": "genre", b"\xa9day": "date", b"\xa9lyr": "lyrics", b"\xa9pub": "organization"}
 MP4_NUMBERS = {b"trkn": ("tracknumber", 2), b"disk": ("discnumber", 2), b"tmpo": ("bpm", 0)}  # and where in the value
-
-
-class Unreadable(Exception):
-    """The file opens, but is not FLAC or MP4 this reader understands."""
 
 
 def read_audio(path):
@@ -40,7 +38,10 @@ def read_audio(path):
             try:
                 seconds, rate, depth, result["sound"], tags = _mp4(f, size)
             except Unreadable:
-                return result
+                try:
+                    result["id"], seconds, rate, depth, result["sound"], tags = read_other(f, size)
+                except Unreadable:
+                    return result
 
     def first(name):
         return next((v.strip() for v in tags.get(name, []) if v.strip()), "")
@@ -50,7 +51,7 @@ def read_audio(path):
     year = re.search(r"\d{4}", first("date") or first("year"))
     result.update(title=first("title") or result["title"], album=first("album"), year=year[0] if year else "",
                   label=first("organization") or first("label"), track=_int(first("tracknumber")),
-                  disc=_int(first("discnumber")) or 1, seconds=round(seconds),
+                  disc=_int(first("discnumber")) or 1, seconds=int(seconds + .5),  # as the browser rounds
                   bits=depth, rate=rate, gain_track=_gain(first("replaygain_track_gain")),
                   gain_album=_gain(first("replaygain_album_gain")), bpm=_tempo(tags.get("bpm", []) + tags.get("tbpm", [])),
                   lyrics=first("lyrics") or first("unsyncedlyrics"), ok=True)
@@ -170,26 +171,6 @@ def _exactly(f, size):
     return data
 
 
-def _comments(data):
-    pos, tags = 0, {}
-
-    def take(size):
-        nonlocal pos
-        if pos + size > len(data):
-            raise Unreadable
-        pos += size
-        return data[pos - size:pos]
-
-    def number():
-        return int.from_bytes(take(4), "little")
-
-    take(number())
-    for _ in range(number()):
-        name, _, value = take(number()).decode("utf-8", "replace").partition("=")
-        tags.setdefault(name.lower(), []).append(value)
-    return tags
-
-
 def _names(values):
     seen = {}
     for name in ";".join(values).split(";"):
@@ -212,7 +193,3 @@ def _tempo(values):
     """The first that can be a tempo, in whole beats a minute. Many files say 0, which means nobody knew."""
     found = (re.match(r"\s*(\d+(?:[.,]\d+)?)", v) for v in values)
     return next((round(n) for n in (float(m[1].replace(",", ".")) for m in found if m) if 20 <= n <= 400), 0)
-
-
-def _hash(*parts):
-    return "f" + hashlib.sha1(b"\0".join(parts)).hexdigest()[:15]

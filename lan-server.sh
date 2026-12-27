@@ -53,6 +53,12 @@ if need_web_build; then
     python3 "${HERE}/build_web.py" --out "${HERE}/dist"
 fi
 
+# songs that are new or changed since the last time. If the build stops, such as when many songs are missing, the old library is served
+if [[ -f "${MUSIC_DIR}/_Player/library.js" ]]; then
+    echo "Looking for new songs..."
+    python3 "${HERE}/build_player.py" "$MUSIC_DIR" || echo "The library stays as it was."
+fi
+
 echo "Starting Oli LAN server for: ${MUSIC_DIR}"
 echo "Tip: if another device on Wi-Fi cannot connect, allow port ${PORT} in your firewall."
 echo ""

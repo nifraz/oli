@@ -56,7 +56,7 @@ const offline=HD.offline={
         if(HD.source.kind==='http'){
           const r=await fetch(HD.source.streamUrl(s,fmt),{headers:fetchHeaders(HD.source.token)});if(!r.ok)throw Error('HTTP '+r.status);
           blob=await r.blob()}
-        else{const f=await HD.source.openBytes(s);blob=new Blob([await f.arrayBuffer()],{type:f.type||'audio/flac'})}
+        else{const f=await HD.source.openBytes(s);blob=new Blob([await f.arrayBuffer()],{type:f.type||mimeOf(s)})}
         await offDb('songs','readwrite',t=>t.objectStore('songs').put({blob,fmt,at:Date.now()},s.i));
         offIndex.set(s.i,{bytes:blob.size,fmt,at:Date.now()});saved++;
         if(s.al&&!albumsDone.has(s.al.p)){albumsDone.add(s.al.p);await this._cacheCover(s.al)}

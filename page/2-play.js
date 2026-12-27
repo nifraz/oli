@@ -50,7 +50,7 @@ const letGo=a=>{if(a.blob){URL.revokeObjectURL(a.blob);a.blob=null}};
 function attach(a,u,s,at=0){a=fitting(a,u?s:null);a.what=s;a.pause();a.u=u;a.at=at;a.due=!!at;a.lost=false;a.opening=null;a.from=0;if(at)a.addEventListener('loadedmetadata',()=>{if(a.u===u){a.currentTime=at;a.due=false}},{once:true});
   const cached=s&&(s.file||HD.offline?.has(s.i)||kept.has(s.i));
   if(!u){letGo(a);a.removeAttribute('src');return a}
-  if(!cached&&HD.source.directStream&&!a.flow){letGo(a);if(HD.source.usesCors)a.crossOrigin='anonymous';else a.removeAttribute('crossorigin');a.src=(at||a!==A[live])&&HD.source.whole?HD.source.whole(u):u;
+  if(!cached&&HD.source.directStream&&!a.flow){letGo(a);if(HD.source.usesCors)a.crossOrigin='anonymous';else a.removeAttribute('crossorigin');a.src=(at||a!==A[live]||APPLE)&&HD.source.whole?HD.source.whole(u):u;
     if(snd.on&&skip&&!at&&!HD.source.isCompact?.()){const mark=u;openSong(s).then(file=>{if(a.u===mark)skipLead(a,file,mark)}).catch(()=>{})}return a}
   if(!cached&&!snd.on&&HD.source.kind==='file'){letGo(a);a.src=u;return a}
   if(a.src){a.removeAttribute('src');a.load()}letGo(a);const mine=a.opening={};
@@ -94,10 +94,14 @@ let dragging=false,savedAt=0;
 const over=()=>{way=1;if(lastOne())return sleepNow();sleepCount();if(repeat==='one')load(pos,true);else HD.step(1,true)};
 const EVENTS=['onplay','onpause','onplaying','onseeking','onseeked','ontimeupdate','ondurationchange','onended','onerror'];
 /* until the server has made a song, its length is what the library says, and a jump past what is already here waits for the whole song */
+/* Safari, and every browser on an iPhone, only takes sound that can be had in parts, so it waits for the whole song */
+const APPLE=/^Apple/.test(navigator.vendor);
 const LENGTH=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'duration').get,PLACE=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
-const growing=a=>Object.defineProperties(a,{duration:{configurable:true,get(){const d=LENGTH.call(a);return d===1/0?a.what?.d||NaN:d}},
+/* Chrome says that such a song has no end, or for AAC, that it ends where it is now and that no other place can be had */
+const noEnd=a=>LENGTH.call(a)===1/0,unfinished=a=>noEnd(a)||LENGTH.call(a)>0&&/\/stream\//.test(a.src)&&!a.src.endsWith('&whole=1')&&a.seekable.length>0&&!a.seekable.end(a.seekable.length-1);
+const growing=a=>Object.defineProperties(a,{duration:{configurable:true,get(){return unfinished(a)?a.what?.d||NaN:LENGTH.call(a)}},
   currentTime:{configurable:true,get(){return PLACE.get.call(a)},set(t){const here=()=>{for(let i=0;i<a.buffered.length;i++)if(a.buffered.start(i)<=t&&t<a.buffered.end(i))return true;return false};
-    if(LENGTH.call(a)!==1/0||!HD.source.whole||a.src.endsWith('&whole=1')||here())return PLACE.set.call(a,t);
+    if(!unfinished(a)||!HD.source.whole||a.src.endsWith('&whole=1')||noEnd(a)&&here())return PLACE.set.call(a,t);
     const on=!a.paused,u=a.u;a.at=t;a.due=true;a.addEventListener('loadedmetadata',()=>{if(a.u===u){PLACE.set.call(a,t);a.due=false}},{once:true});a.src=HD.source.whole(a.src);if(on)a.play().catch(()=>{})}}});
 const wire=a=>{if(!a.flow)growing(a);a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
   a.onplay=a.onpause=mine(()=>{if(a.paused){if(!a.ended)endFade();note();joinNext()}paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark()});a.onseeking=mine(()=>{last=a.currentTime;silentFrom=null});a.onseeked=mine(()=>{paintTime();paintLine()});

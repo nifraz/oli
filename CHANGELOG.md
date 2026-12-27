@@ -3,6 +3,20 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.1.0
+
+- **More kinds of files:** MP3, AAC, WAV, Ogg (Vorbis and FLAC) and Opus, beside FLAC and M4A. They are in the library, open from the file
+  manager and can be dropped on the page, with the tags, the lyrics and the cover in the file. A retagged song keeps its rating and its plays,
+  since Oli knows it by its sound. If a folder has a song as FLAC and as MP3, both are listed now.
+- **More qualities to stream and to download:** Opus and AAC at 320, 160 and 128 kbps, beside Opus 96 and AAC 192. A song that is no bigger than
+  that already comes as it is, so an MP3 is not made worse, and starts sooner. A browser that does not play Opus gets AAC.
+- **AAC from the server** was damaged for songs of more than about two minutes, and Chrome would not play them. It is right now, and you can
+  go to another place in a song while the server still makes it. Safari and the browsers of an iPhone get the song when it is whole, as they need it.
+- **What a browser can't play** comes from `serve.py` in a kind that it can, also Ogg in an older Safari.
+- **The equaliser starts with 18 bands** and the presets of [EQ-Presets](https://github.com/xSwagboy69x/EQ-Presets), by genre and by tone.
+  The few that Oli had before are under *More*. An equaliser that you have set stays as it is.
+- `lan-server.sh` looks for new songs each time it starts.
+
 ## 3.0.1
 
 - The live view has all of its picture on sound cards that run at 44.1 kHz. Every second column was silent there, and three of four when it

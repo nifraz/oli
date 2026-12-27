@@ -44,7 +44,7 @@ const HELP=[
   ['Give the lines their times','The clock in the Lyrics panel: play the song and press the space bar as each line begins. The times can be saved as an .lrc file, which other players read.',()=>inPane('lyrics','.clock'),'lrc timing'],
   ['Sing along','{sing} shows the words big on the whole screen.',()=>inPane('lyrics','.sing'),'karaoke']]],
 ['Sound',[['Sound tools','The equaliser, the live picture, the meters and the waveform work once you let the page read your music folder. It never changes it.',()=>inSet('sound','tools'),'permission folder'],
-  ['Equaliser','{eq} shows or hides it.',()=>inPane('eq'),'bass treble'],
+  ['Equaliser','{eq} shows or hides it. It has 10, 15 or 18 bands, and presets by genre and by tone.',()=>inPane('eq'),'bass treble'],
   ['The live picture','{spectrum} shows or hides it. Point at it for the frequency, the note, the level of both sides, and how long ago it was. Faint lines show the harmonics.',()=>inPane('spectrum'),'spectrum spectrogram'],
   ['Back in the live picture','Drag it to see the last five minutes, and turn the mouse wheel over it to see more or less time. Double-click a place to play from there. “Back to now” returns.',()=>inPane('spectrum'),'history'],
   ['Freeze and hold','{freeze} stops the picture but not the music. {hold} keeps the average of now as a line, to compare with. The button beside them has the colours, the scale and more.',()=>inPane('spectrum','.lv')],
@@ -67,11 +67,11 @@ const HELP=[
   ['Oli as an app','Opened from its web address in Chrome or Edge, Oli can be installed: “Install Oli” in Settings. It then has a window of its own, and opens your folder by itself.',()=>inSet('app','verlook'),'install window desktop program folder permission'],
   ['More room at the top','In the window of the installed Oli, click the small arrow beside its buttons. The title bar goes, and the tabs and the search take its place. Drag an empty part of that row to move the window.',null,'title bar arrow window controls'],
   ['From the taskbar','A right-click on the icon of the installed Oli has previous, play or pause, next, “Shuffle everything” and “Search”.',null,'taskbar menu icon controls installed shuffle search'],
-  ['Songs from elsewhere','Drop FLAC or M4A files on the page, or open them with the installed Oli from the file manager. They play next, and are not added to your library.',null,'open with file manager drop download outside'],
+  ['Songs from elsewhere','Drop music files on the page, or open them with the installed Oli from the file manager. They play next, and are not added to your library.',null,'open with file manager drop download outside'],
   ['Your folder without asking','In a tab, the browser asks for your folder at each visit. Choose “Allow on every visit” when it does, or install Oli.',null,'permission allow every visit folder'],
   ['New versions','Oli says when there is a new one, and changes only when you choose “Restart”. Player.html looks only when you ask it to.',()=>inSet('app','verlook'),'update version release restart'],
   ['If the drive drops out','The next three songs still play when the sound tools are on. Then Oli waits, and goes on when the drive is back.',null,'usb disconnected'],
-  ['Songs that can’t play','Chrome and Edge can’t play .m4a (ALAC) songs. They are marked and skipped.',null,'alac m4a'],
+  ['Songs that can’t play','Chrome and Edge can’t play .m4a (ALAC) songs. They are marked and skipped, unless they come from your own server. Oli leaves out AIFF, WMA and APE files.',null,'alac m4a aiff wma ape formats mp3'],
   ['A secure address','From another computer, browsers keep some things for addresses that begin with https: the live view, the meters, songs joined without a gap, downloads, and Oli as an app of its own. The README says how to get one.',null,'http https certificate server phone install offline']]]];
 /* the keys by what they are for. Those that can't be changed are [what, keys] */
 const KEYGROUPS=[['Play',['play','next','prev','back','forward','louder','quieter','favourite','mark']],['In a list of songs',[['Move through the songs','↑ ↓'],['Play','Enter'],['Go to a letter, and its next part','Shift+A–Z'],['Rate, 0 clears','0–5'],['Select all','Ctrl+A'],['Remove from playlist or queue','Delete'],['Move the song there','Alt+↑ ↓']]],

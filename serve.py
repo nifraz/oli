@@ -4,7 +4,7 @@
 
 Serves _Player/* and audio files with HTTP Range (206) and CORS headers, plus
 optional ffmpeg transcoding (/stream/<path>?format=opus&bitrate=160) for mobile
-bandwidth savings and ALAC .m4a playback in Chrome/Edge. Zero database required.
+bandwidth savings and for what a browser does not play, such as ALAC in Chrome. Zero database required.
 """
 import argparse
 import contextlib
@@ -30,16 +30,19 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import build_player
+from scan import AUDIO
 
 HERE = Path(__file__).resolve().parent
-AUDIO_EXTS = {".flac", ".m4a", ".mp3", ".ogg", ".opus", ".wav"}
+AUDIO_EXTS = set(AUDIO)
 TEXT_EXTS = {".html", ".css", ".js", ".json", ".webmanifest"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 PLAYER_PUBLIC = {"_Player/library.js", "_Player/info.js", "_Player/lyrics.js", "_Player/story.js"}
 ALLOWED_BITRATES = {64, 96, 128, 160, 192, 256, 320}
-FORMATS = {
-    "opus": ("audio/ogg", ".ogg", lambda br: ["-c:a", "libopus", "-b:a", f"{br}k", "-f", "ogg"]),
-    "aac": ("audio/mp4", ".m4a", lambda br: ["-c:a", "aac", "-b:a", f"{br}k", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4"]),
+# pieces of a second. In one piece, a long song that goes through a pipe comes out damaged
+PIECES = ["-movflags", "empty_moov+default_base_moof", "-frag_duration", "1000000", "-f", "mp4"]
+FORMATS = {  # Opus takes no more than 256 kbps for one channel, and ffmpeg stops if it is asked to
+    "opus": ("audio/ogg", ".ogg", lambda br: [*(["-ac", "2"] if br > 256 else []), "-c:a", "libopus", "-b:a", f"{br}k", "-f", "ogg"]),
+    "aac": ("audio/mp4", ".m4a", lambda br: ["-c:a", "aac", "-b:a", f"{br}k", *PIECES]),
     "flac": ("audio/flac", ".flac", lambda _br: ["-c:a", "flac", "-f", "flac"]),
 }
 HOSTED = "https://nifraz.github.io"  # the published Oli
@@ -49,7 +52,11 @@ RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 
 mimetypes.add_type("audio/flac", ".flac")
 mimetypes.add_type("audio/mp4", ".m4a")
+mimetypes.add_type("audio/mpeg", ".mp3")
+mimetypes.add_type("audio/aac", ".aac")
+mimetypes.add_type("audio/wav", ".wav")
 mimetypes.add_type("audio/ogg", ".ogg")
+mimetypes.add_type("audio/ogg", ".oga")
 mimetypes.add_type("audio/ogg", ".opus")
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -73,7 +80,8 @@ class TranscodeCache:
         if not self.dir or self.max_bytes <= 0:
             return None
         st = src_path.stat()
-        key = hashlib.sha256(f"{src_path}:{st.st_size}:{st.st_mtime_ns}:{fmt}:{bitrate}".encode()).hexdigest()[:24]
+        how = " ".join(FORMATS[fmt][2](bitrate))  # so that what an older Oli made in another way is not used again
+        key = hashlib.sha256(f"{src_path}:{st.st_size}:{st.st_mtime_ns}:{how}".encode()).hexdigest()[:24]
         return self.dir / f"{key}{FORMATS[fmt][1]}"
 
     def get(self, target):
