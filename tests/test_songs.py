@@ -294,7 +294,7 @@ def test_details(page):
     assert (facts["Quality"], facts["Length"]) == ("16-bit / 44.1 kHz", "0:01") and facts["Folder"] == "Tamil/1990s/Aasai (1995)"
     page.wait("document.querySelector('#det img')?.naturalWidth === 64")
     page.js(f"HD.play({ALAI}.s, 1); HD.audio.pause()")
-    assert page.text("#det h3") == ["Pachai Nirame"]
+    page.wait("document.querySelector('#det h3')?.textContent === 'Pachai Nirame'")  # it follows with the next picture that the browser draws
     page.js(f"HD.about({AASAI}.s[1]); [...document.querySelectorAll('#det .nm')].find(b => b.textContent === 'K. S. Chithra').click()")
     assert sorted(page.js("HD.view.map(r => r.s.t)")) == ["Meenamma", "Émile’s Tune"]
 
