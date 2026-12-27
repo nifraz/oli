@@ -240,7 +240,8 @@ Two files in `_Player` are yours. The build reads them, and works without them:
 ## Film details, if you have them
 
 With an SQLite database at `db/tamil-music.db` in the music folder, songs also get their film's director, cast, producer
-and notes, and lyrics they don't have themselves. It is only read. It needs these tables:
+and notes, and lyrics they don't have themselves: in Tamil script if the language tag of the song says Tamil, else in English letters.
+If the database has only one of the two, you get that one. It is only read. It needs these tables:
 
 | Table | Columns used |
 |---|---|
@@ -248,7 +249,7 @@ and notes, and lyrics they don't have themselves. It is only read. It needs thes
 | `track`, `album` | `id`, `album_id`; `id`, `film_id`, `title`, `year`, `notes` |
 | `film` | `id`, `title`, `year`, and if there is one, `release_date` (YYYY-MM-DD) |
 | `film_credit`, `person` | `film_id`, `person_id`, `role` (`director`, `actor`, `producer`), `ord`; `id`, `display_name` |
-| `lyric` | `id`, `track_id`, `script`, `body`, `confidence` |
+| `lyric` | `id`, `track_id`, `script` (`taml` or `latn`), `body`, `confidence` |
 | `album_section`, if there is one | `album_id`, `wiki_title`, `heading`, `level`, `ord`, `clean_text`: the text of the Wikipedia article |
 
 ## Good to know

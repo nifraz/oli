@@ -65,13 +65,15 @@ def test_second_run_reads_nothing(many, tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-def test_songs_read_before_bitrates_were_are_read_again(many, tmp_path, monkeypatch):
+@pytest.mark.parametrize("new", ["sound", "language"])
+def test_songs_read_by_an_earlier_oli_are_read_again(many, tmp_path, monkeypatch, new):
+    """It did not know the bitrate or the language yet."""
     cache = tmp_path / "c.json"
     monkeypatch.setattr(scanner, "created", lambda stat: 1000)
     first = scan(many, cache, **quiet)
     kept = json.loads(cache.read_text("utf-8"))
     for entry in kept["files"].values():
-        del entry["song"]["sound"]
+        del entry["song"][new]
     cache.write_text(json.dumps(kept), "utf-8")
     monkeypatch.setattr(scanner, "created", lambda stat: 9000)
     assert scan(many, cache, **quiet) == first  # with the date they were added

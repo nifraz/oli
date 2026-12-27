@@ -18,7 +18,7 @@ import info
 from covers import lights, sheets
 from scan import ScanStopped, scan, write
 
-VERSION = "3.1.1"  # of Oli: the page, the programs and version.json say this one. What is new in it is in CHANGELOG.md
+VERSION = "3.1.2"  # of Oli: the page, the programs and version.json say this one. What is new in it is in CHANGELOG.md
 HERE = Path(__file__).resolve().parent
 PACK = HERE / "presets" / "eq-presets.json"  # the equaliser presets that come with Oli
 OLD = HERE / "old" / "template.html"  # an earlier page. While it is there, it stays Player.html
@@ -37,7 +37,7 @@ def build(root, accept_removals=False, progress=print, preview=False):
         folders.setdefault(record["path"].rpartition("/")[0], []).append(record)
     lyrics = {r["id"]: r["lyrics"] for r in records if r["lyrics"]}
     db = root / "db" / "tamil-music.db"
-    films, extra, trouble = _catalogue(db, out, {r["id"] for r in records}, lyrics)
+    films, extra, trouble = _catalogue(db, out, {r["id"]: r["language"] for r in records}, lyrics)
     albums = [_album(folder, songs, extra) for folder, songs in folders.items()]
 
     bad_covers = _small_covers(root, albums, out)
@@ -92,11 +92,11 @@ def _about(file, films, heard):
     return {"v": 1, "presets": presets, **pack, **films, **heard}, bad
 
 
-def _catalogue(db, out, ids, lyrics):
-    """Film details, lyrics for songs that have none, and what went wrong. Then they are those of the last build."""
+def _catalogue(db, out, languages, lyrics):
+    """languages: {song id: its language tag}. Film details, lyrics for songs that have none, and what went wrong. Then they are those of the last build."""
     try:
         if db.exists():
-            return info.films(db, ids), info.extra_lyrics(db, ids - set(lyrics)), ""
+            return info.films(db, set(languages)), info.extra_lyrics(db, {i: v for i, v in languages.items() if i not in lyrics}), ""
         trouble = "it is not there"
     except (OSError, sqlite3.Error) as e:
         trouble = str(e)
@@ -106,7 +106,7 @@ def _catalogue(db, out, ids, lyrics):
         return {}, {}, ""  # most people have no catalogue
     had = {s["i"] for a in info.last(out / "library.js").get("albums", ()) for s in a["s"] if s.get("ly") == 2}
     texts = info.last(out / "lyrics.js") if had else {}
-    return films, {i: texts[i] for i in had & ids - set(lyrics) if i in texts}, trouble
+    return films, {i: texts[i] for i in had & set(languages) - set(lyrics) if i in texts}, trouble
 
 
 def _stories(db, films, file):

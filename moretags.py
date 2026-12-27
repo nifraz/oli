@@ -18,7 +18,7 @@ ID3 = {b"TIT2": "title", b"TT2": "title", b"TALB": "album", b"TAL": "album", b"T
        b"TPE2": "albumartist", b"TP2": "albumartist", b"TCOM": "composer", b"TCM": "composer", b"TEXT": "lyricist", b"TXT": "lyricist",
        b"TCON": "genre", b"TCO": "genre", b"TDRC": "date", b"TYER": "date", b"TYE": "date", b"TDRL": "year", b"TRCK": "tracknumber",
        b"TRK": "tracknumber", b"TPOS": "discnumber", b"TPA": "discnumber", b"TPUB": "organization", b"TPB": "organization",
-       b"TBPM": "bpm", b"TBP": "bpm"}
+       b"TBPM": "bpm", b"TBP": "bpm", b"TLAN": "language", b"TLA": "language"}
 OTHER_NAMES = {"album artist": "albumartist", "year": "date", "track": "tracknumber", "disc": "discnumber", "publisher": "organization",
                "unsynced lyrics": "lyrics"}  # in APE tags, and in the free part of ID3
 INFO = {b"INAM": "title", b"IART": "artist", b"IPRD": "album", b"ICRD": "date", b"IGNR": "genre", b"ITRK": "tracknumber",

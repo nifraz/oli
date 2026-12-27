@@ -11,6 +11,7 @@ from scan import write
 
 LOUDEST = 15  # dB, either way
 SURE, SURE_LYRICS = .8, .9
+SCRIPTS = {"tamil": "taml", "tam": "taml", "ta": "taml"}  # of lyrics, by the language tag of the song
 CAST, NOTES = 10, 600  # people, letters
 WORKING = re.compile(r"\s*(https?://|\S*\s*Phase \d+ )", re.I)  # notes on how the catalogue was made, not about the film
 
@@ -104,13 +105,23 @@ def stories(db, films):
     return out
 
 
-def extra_lyrics(db, ids):
-    """{id: text} for the songs in `ids` that the catalogue is sure about. Latin letters win over Tamil ones on a tie."""
+def extra_lyrics(db, languages):
+    """{id: text} for the songs in `languages`, {id: language tag}, that the catalogue is sure about.
+
+    In the script of that language, and in Latin letters if the tag is missing or says something else. In the other script if there is only that one.
+    """
+    best = {}
     with connect(db) as c:
-        rows = c.execute("SELECT f.audio_md5, l.body FROM tagged_file f JOIN lyric l ON l.track_id = f.track_id "
+        rows = c.execute("SELECT f.audio_md5, l.script, l.body, l.confidence FROM tagged_file f JOIN lyric l ON l.track_id = f.track_id "
                          "WHERE f.confidence >= ? AND l.confidence >= ? AND trim(l.body) <> '' AND f.audio_md5 <> '' "
-                         "ORDER BY l.confidence, l.script = 'latn', l.id DESC", (SURE_LYRICS, SURE_LYRICS))
-        return {md5[:16]: body for md5, body in rows if md5[:16] in ids}
+                         "ORDER BY l.id", (SURE_LYRICS, SURE_LYRICS))
+        for md5, written, body, sure in rows:
+            i = md5[:16]
+            if i in languages:
+                rank = written == SCRIPTS.get(languages[i].casefold(), "latn"), sure
+                if i not in best or rank > best[i][0]:
+                    best[i] = rank, body
+    return {i: body for i, (_, body) in best.items()}
 
 
 def _day(text, year):

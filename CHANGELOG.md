@@ -3,6 +3,11 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.1.2
+
+- **Lyrics from the film database come in the script of the song's language tag:** Tamil script if the tag says Tamil, else English letters. If the
+  database has only one of the two, you get that one. The first build after this reads all your songs once more, to learn their language.
+
 ## 3.1.1
 
 - **Lyrics light up on time.** The browser tells the time only four times a second, so a line could come up to a quarter of a second late. Now

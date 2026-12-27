@@ -18,7 +18,7 @@ def read_audio(path):
     path = Path(path)
     result = {"title": NUMBER.sub("", path.stem), "album": "", "albumartist": [], "artist": [], "composer": [],
               "lyricist": [], "genre": [], "year": "", "label": "", "track": 0, "disc": 1, "seconds": 0, "bits": 0,
-              "rate": 0, "gain_track": 0.0, "gain_album": 0.0, "bpm": 0, "lyrics": "", "id": "", "sound": 0, "ok": False}
+              "rate": 0, "gain_track": 0.0, "gain_album": 0.0, "bpm": 0, "language": "", "lyrics": "", "id": "", "sound": 0, "ok": False}
     with open(path, "rb") as f:
         try:
             info, tags = _blocks(f)
@@ -54,7 +54,7 @@ def read_audio(path):
                   disc=_int(first("discnumber")) or 1, seconds=int(seconds + .5),  # as the browser rounds
                   bits=depth, rate=rate, gain_track=_gain(first("replaygain_track_gain")),
                   gain_album=_gain(first("replaygain_album_gain")), bpm=_tempo(tags.get("bpm", []) + tags.get("tbpm", [])),
-                  lyrics=first("lyrics") or first("unsyncedlyrics"), ok=True)
+                  language=first("language"), lyrics=first("lyrics") or first("unsyncedlyrics"), ok=True)
     return result
 
 

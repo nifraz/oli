@@ -66,7 +66,7 @@ def test_tags_and_length(files, name):
 def tagged(f, version=4, coding=3, big=0):
     from mutagen import id3
     tags = id3.ID3()
-    for kind, text in (("TIT2", "Vaa வா"), ("TPE1", ["One", "Two"]), ("TALB", "Aasai"), ("TCON", "(24)"), ("TEXT", "Vaali"), ("TBPM", "98"), ("TPUB", "Sony"), ("TRCK", "7")):
+    for kind, text in (("TIT2", "Vaa வா"), ("TPE1", ["One", "Two"]), ("TALB", "Aasai"), ("TCON", "(24)"), ("TEXT", "Vaali"), ("TBPM", "98"), ("TPUB", "Sony"), ("TLAN", "tam"), ("TRCK", "7")):
         tags.add(getattr(id3, kind)(encoding=coding, text=text))
     tags.add(id3.TYER(encoding=0, text="1995") if version == 3 else id3.TDRC(encoding=0, text="1995"))
     tags.add(id3.TXXX(encoding=coding, desc="REPLAYGAIN_TRACK_GAIN", text="-7.25 dB"))
@@ -86,7 +86,7 @@ def test_id3(files, tmp_path, name, version, coding, big):
     before = read_audio(f)
     r = read_audio(tagged(f, version, coding, big))
     assert (r["title"], r["artist"], r["album"], r["genre"], r["lyricist"]) == ("Vaa வா", ["One", "Two"], "Aasai", ["Soundtrack"], ["Vaali"])
-    assert (r["year"], r["bpm"], r["label"], r["track"], r["gain_track"], r["lyrics"]) == ("1995", 98, "Sony", 7, -7.25, "[00:01.00]வா\nவா")
+    assert (r["year"], r["bpm"], r["label"], r["track"], r["gain_track"], r["language"], r["lyrics"]) == ("1995", 98, "Sony", 7, -7.25, "tam", "[00:01.00]வா\nவா")
     assert all(r[k] == before[k] for k in ("id", "seconds", "rate", "sound"))
 
 

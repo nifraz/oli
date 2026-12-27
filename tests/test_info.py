@@ -8,6 +8,7 @@ import pytest
 
 import build_player
 import info
+import scan
 from build_player import build
 
 quiet = {"progress": lambda *_: None}
@@ -188,6 +189,21 @@ def test_extra_lyrics(catalogue):
     c.run("DELETE FROM lyric; INSERT INTO lyric VALUES (6, 1, 'latn', 'ninety', .9)")
     build(c.root, **quiet)
     assert c.data("lyrics")[c.ids["Meenamma"]] == "ninety" and c.ids["Endrendrum Punnagai"] not in c.data("lyrics")
+
+
+@pytest.mark.parametrize("language, script", [("Tamil", "taml"), ("ta", "taml"), ("TAM", "taml"), ("Hindi", "latn"), ("", "latn")])
+def test_extra_lyrics_are_in_the_script_of_the_language_tag(catalogue, make_flac, language, script):
+    """English letters if the tag is missing or says something else. The other script is better than nothing."""
+    c, tag = catalogue, {"LANGUAGE": language} if language else {}
+    both, tamil, latin = (scan.read_audio(make_flac(c.root / f"New/{n}.flac", 3000 + n, TITLE=f"New {n}", **tag))["id"] for n in range(3))
+    c.many("INSERT INTO track VALUES (?, 3, 'New')", [(n,) for n in (91, 92, 93)])
+    c.many("INSERT INTO tagged_file VALUES (?, ?, 3, 1)", [(both + "0" * 16, 91), (tamil + "0" * 16, 92), (latin + "0" * 16, 93)])
+    c.many("INSERT INTO lyric VALUES (?, ?, ?, ?, ?)", [(1, 91, "latn", "latn", .95), (2, 91, "taml", "taml", .95), (3, 92, "taml", "only", .9), (4, 93, "latn", "only", .9)])
+    for sure in (.95, .91, .99):  # the script counts more than how sure the catalogue is, as all of these are sure enough
+        c.run(f"UPDATE lyric SET confidence = {sure} WHERE id = 2")
+        build(c.root, **quiet)
+        lyrics = c.data("lyrics")
+        assert (lyrics[both], lyrics[tamil], lyrics[latin]) == (script, "only", "only")
 
 
 @pytest.mark.parametrize("trouble", ["missing", "locked", "no table", "not a database"])
