@@ -167,7 +167,7 @@ To stream your library to a phone, unlock zero-prompt Web Audio sound tools acro
 
     python3 serve.py "/path/to/music" --host 0.0.0.0 --port 8080 --web-dir dist
 
-On a phone Oli shows one panel at a time: Home, Library, Albums, Queue and Playlists are at the bottom of the screen, or at the left when the phone is held sideways. Tap the song in the player, or pull it up, for its cover, waveform, rating, shuffle, repeat and the sleep timer. Hold a button there to read its name. Push the cover or the player to the side for another song, and pull the cover down to close it. In the queue, drag a song by the lines at its end. The screen stays on while you read the lyrics of the song that plays. The menu beside the search box opens Filter, Details, Lyrics and the sound tools.
+On a phone Oli shows one panel at a time: Home, Library, Albums, Queue and Playlists are at the bottom of the screen, or at the left when the phone is held sideways. Tap the song in the player, or pull it up, for its cover, waveform, file format and bitrate, rating, shuffle, repeat and the sleep timer. Hold a button there to read its name. Push the cover or the player to the side for another song, and pull the cover down to close it. In the queue, drag a song by the lines at its end. The screen stays on while you read the lyrics of the song that plays. The menu beside the search box opens Filter, Details, Lyrics and the sound tools.
 
 On a tablet the songs share the screen with one panel: the queue, the details or the lyrics. Filter opens over the songs.
 

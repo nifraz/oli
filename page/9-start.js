@@ -142,7 +142,9 @@ function paintMsheet(){if(!msheet.open)return;mpage.replaceChildren();mSeek=mWav
   mSeek.oninput=()=>{mDrag=true;const d=A[live].duration||cur?.d||0,at=mSeek.value/1000*d;fill(mSeek);paintMwave();if(mT0)mT0.textContent=fmt(Math.floor(at));if(mT1)mT1.textContent=bar_.right==='left'?'−'+fmt(Math.max(0,Math.floor(d)-Math.floor(at))):fmt(d)};
   mSeek.onchange=()=>{mDrag=false;const a=A[live];if(cur&&a.duration)a.currentTime=mSeek.value/1000*a.duration};
   for(const ev of['pointerup','pointercancel','blur'])mSeek.addEventListener(ev,()=>setTimeout(()=>mDrag=false));
-  const times=el('div',null,prog,'mtimes m s num');mT0=el('span','0:00',times);mT1=el('span','0:00',times);
+  const times=el('div',null,prog,'mtimes m s num');mT0=el('span','0:00',times);
+  /* the same facts as on the player bar, in the room between the times */
+  const facts=cur.al?fileFacts(cur):[];if(facts.length){const f=el('div',null,times,'mfile');for(const t of facts)el('span',t,f)}mT1=el('span','0:00',times);
   const a=A[live];paintMsheetTime(a.readyState?a.currentTime:a.at||0,a.duration||cur?.d||0);
   const ctl=el('div',null,mpage,'row mctl');
   const sh=put(el('button',null,ctl,'ic'),'shuf',$('shuf').tip||'Shuffle');sh.setAttribute('aria-pressed',!!shuffle);if(shuffle==='albums')el('sup','A',sh);sh.onclick=()=>$('shuf').click();

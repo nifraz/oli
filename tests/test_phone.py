@@ -398,6 +398,29 @@ def test_the_buttons_that_play_are_large(sheet, size):
     assert boxes[0][0] - left == pytest.approx(right - boxes[-1][1], abs=2)  # in the middle, under the progress
 
 
+@pytest.mark.parametrize("size", UPRIGHT + SIDEWAYS)
+@pytest.mark.parametrize("facts, says", [("q: '16-44.1', r: 970, z: 32256", ["FLAC \u00b7 16-bit / 44.1 kHz", "970 kbps \u00b7 31.5 MB"]),
+                                         ("q: '24-176.4', r: 5992, z: 233574", ["FLAC \u00b7 24-bit / 176.4 kHz", "5,992 kbps \u00b7 228.1 MB"])])
+def test_now_playing_tells_about_the_file(sheet, size, facts, says):
+    """Between the two times, so that it takes no height. On a narrow screen it has two lines."""
+    sheet.js(f"Object.assign(HD.state.queue[HD.state.pos], {{{facts}}}); 1")
+    sheet.phone(*size)
+    again(sheet)
+    sheet.js(STEADY)
+    assert sheet.text(".mtimes .mfile span") == says
+    left, file, right, play = sheet.js("""['.mtimes > :first-child', '.mfile', '.mtimes > :last-child', '.mctl'].map(s => (r => [r.left, r.top, r.right, r.bottom])(document.querySelector(s).getBoundingClientRect()))""")
+    assert left[2] <= file[0] and file[2] <= right[0] and file[3] <= play[1] + 1 and play[3] <= size[1]
+    assert (file[0] + file[2]) / 2 == pytest.approx((left[0] + right[2]) / 2, abs=6)
+    assert sheet.js("document.querySelector('.mfile').offsetHeight") <= 32
+    assert sheet.js("[...document.querySelectorAll('.mfile span')].every(e => e.scrollWidth <= e.clientWidth + 1)")
+
+
+def test_now_playing_without_facts_about_the_file(sheet):
+    sheet.js("{ const s = HD.state.queue[HD.state.pos]; delete s.q; delete s.al.q; delete s.r; delete s.z; s.f = '' } 1")
+    again(sheet)
+    assert sheet.js("document.querySelector('.mfile')") is None and len(sheet.text(".mtimes > *")) == 2
+
+
 def test_a_finger_held_on_a_sign_says_its_name(sheet):
     sheet.swipe(".macts button", 0, 0, index=2, hold=True)
     sheet.wait("document.querySelector('#tipname')?.textContent === 'Spectrum'", 3)
