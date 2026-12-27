@@ -27,7 +27,8 @@ def program(name):
     if not found:
         raise RuntimeError(f"{name} is not installed")
     return found
-FLAGS = ["--headless=new", "--disable-gpu", "--mute-audio", "--no-first-run", "--no-default-browser-check",
+FLAGS = ["--headless=new", "--disable-gpu", "--enable-unsafe-swiftshader",  # since 159, Chrome draws WebGL without a graphics chip only when told to
+         "--mute-audio", "--no-first-run", "--no-default-browser-check",
          "--autoplay-policy=no-user-gesture-required", "--remote-debugging-port=0", "--remote-allow-origins=*",
          "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
          "--disable-backgrounding-occluded-windows",
