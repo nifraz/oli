@@ -104,7 +104,7 @@ const growing=a=>Object.defineProperties(a,{duration:{configurable:true,get(){re
     if(!unfinished(a)||!HD.source.whole||a.src.endsWith('&whole=1')||noEnd(a)&&here())return PLACE.set.call(a,t);
     const on=!a.paused,u=a.u;a.at=t;a.due=true;a.addEventListener('loadedmetadata',()=>{if(a.u===u){PLACE.set.call(a,t);a.due=false}},{once:true});a.src=HD.source.whole(a.src);if(on)a.play().catch(()=>{})}}});
 const wire=a=>{if(!a.flow)growing(a);a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
-  a.onplay=a.onpause=mine(()=>{if(a.paused){if(!a.ended)endFade();note();joinNext()}paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark()});a.onseeking=mine(()=>{last=a.currentTime;silentFrom=null});a.onseeked=mine(()=>{paintTime();paintLine()});
+  a.onplay=a.onpause=mine(()=>{if(a.paused){if(!a.ended)endFade();note();joinNext()}paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark();paintLine()});a.onseeking=mine(()=>{last=a.currentTime;silentFrom=null});a.onseeked=mine(()=>{paintTime();paintLine()});
   a.ontimeupdate=mine(()=>{listen(a);if(endIsSilent(a)){silentFrom=null;return over()}paintTime();prepare(a);joinNext();crossfade(a);paintLine();if(Math.abs(a.currentTime-savedAt)>5)savePlace()});a.ondurationchange=mine(paintTime);
   a.onended=mine(()=>{listen(a);note();if(!tooEarly(a))return over();const s=cur,t=a.currentTime;if(!rescue(t))HD.driveGone().then(gone=>{if(cur===s&&want)gone?waitForDrive(t):over()})});a.onerror=()=>{if(!a.u)return;if(a.flow&&!a.lost)return otherwise(a);if(a===A[live])fail();else a.u=''}};A.forEach(wire);
 /* volume = slider x levelling x crossfade. The page can only turn songs down, so a positive gain counts as 1. */

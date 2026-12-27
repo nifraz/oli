@@ -3,6 +3,11 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.1.1
+
+- **Lyrics light up on time.** The browser tells the time only four times a second, so a line could come up to a quarter of a second late. Now
+  each line has a timer of its own.
+
 ## 3.1.0
 
 - **More kinds of files:** MP3, AAC, WAV, Ogg (Vorbis and FLAC) and Opus, beside FLAC and M4A. They are in the library, open from the file

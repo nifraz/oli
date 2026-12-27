@@ -340,4 +340,7 @@ HD.panel('lyrics','Lyrics',(body,tools)=>{const pick=letterChoice(tools),clock=(
     if(timing||l.some(x=>x.at!=null)){lyricsAll=l;for(const x of l){x.e=words(el('div',null,b,'line'+(sung(x)||!x.t.trim()?'':' head')),x.t||(x.at!=null?'♪':'\u00a0'));if(x.at!=null&&!timing)x.e.onclick=()=>A[live].currentTime=x.at}if(timing)paintNext();else{lines=inTime(l);paintLine()}}
     else if(TAMIL.test(t)&&letters()==='both')for(const x of l)x.t.trim()?words(el('div',null,b,'pair'),x.t):el('br',null,b);else b.append(TAMIL.test(t)&&letters()==='latin'?spelled(t):t);if(cur.ly===2)tell('From the catalogue')};
   return{paint}});
-function paintLine(){if(!lines.length||!HD.ui.shown('lyrics'))return;const now=A[live].currentTime+.05,x=lines.findLast(x=>x.at<=now)||null;if(x===lit)return;lit?.e.classList.remove('on');lit=x;if(x){x.e.classList.add('on');lyricsBox.scrollTo({top:x.e.offsetTop-lyricsBox.clientHeight/2,behavior:'smooth'})}}
+/* the browser tells the time only four times a second, so the next line gets a timer of its own */
+let lineSoon=0;
+function paintLine(){clearTimeout(lineSoon);if(!lines.length||!HD.ui.shown('lyrics'))return;const now=A[live].currentTime+.05,x=lines.findLast(x=>x.at<=now)||null,next=sounding()&&lines.find(x=>x.at>now);
+  if(next&&next.at-now<1)lineSoon=setTimeout(paintLine,Math.max(4,(next.at-now)*1000));if(x===lit)return;lit?.e.classList.remove('on');lit=x;if(x){x.e.classList.add('on');lyricsBox.scrollTo({top:x.e.offsetTop-lyricsBox.clientHeight/2,behavior:'smooth'})}}

@@ -18,7 +18,7 @@ import info
 from covers import lights, sheets
 from scan import ScanStopped, scan, write
 
-VERSION = "3.1.0"  # of Oli: the page, the programs and version.json say this one. What is new in it is in CHANGELOG.md
+VERSION = "3.1.1"  # of Oli: the page, the programs and version.json say this one. What is new in it is in CHANGELOG.md
 HERE = Path(__file__).resolve().parent
 PACK = HERE / "presets" / "eq-presets.json"  # the equaliser presets that come with Oli
 OLD = HERE / "old" / "template.html"  # an earlier page. While it is there, it stays Player.html

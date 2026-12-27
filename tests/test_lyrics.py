@@ -199,6 +199,24 @@ def test_times_in_the_file(page):
     assert page.text("#lyr .on") == ["Line 3"]
 
 
+def test_lines_light_up_on_time(page):
+    """The browser tells the time only four times a second, so the page can't wait to be told."""
+    play(page, 3)
+    page.js("""window.lit=[];new MutationObserver(()=>{const e=document.querySelector('#lyr .line.on');if(e&&lit.at(-1)?.[0]!==e.textContent)lit.push([e.textContent,HD.audio.currentTime])})
+        .observe(document.querySelector('#lyr'),{subtree:true,attributes:true,attributeFilter:['class']});
+        at(20.2);const from=performance.now();setInterval(()=>HD.audio.currentTime=20.2+(performance.now()-from)/1000,4);1""")
+    page.wait("lit.some(x=>x[0]==='Line 2')", 5)
+    late = page.js("lit.find(x=>x[0]==='Line 2')[1]") - 20.5
+    assert -.1 < late < .1
+
+
+def test_no_line_lights_up_while_paused(page):
+    play(page, 3)
+    page.js("at(20.4);HD.toggle();1")
+    page.js("new Promise(r=>setTimeout(r,300))")
+    assert page.text("#lyr .line.on") == ["Line 1"]
+
+
 def test_lrc(page):
     play(page, 2)
     page.click(CLOCK)
