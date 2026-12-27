@@ -127,14 +127,20 @@ HD.setSourceBackend=next=>{HD.stopScan();HD.source?.dispose?.();HD.source=next;H
 /* ---- connecting to a library in online / static web mode ---- */
 const sourceCfg=()=>HD.store.get('source',null),saveSourceCfg=c=>HD.store.put('source',c);
 
-/* the folders and servers that were opened, the last one first. Folders are kept as handles, which only this browser can use. Files from the file window can't be opened again, so they are not here */
-const SOURCES=6,recentAll=()=>handleStore('sources').then(l=>l||[]).catch(()=>[]);
-const sameSource=async(a,b)=>a.kind===b.kind&&(a.kind==='http'?a.base===b.base:a.name===b.name&&await a.handle.isSameEntry(b.handle).catch(()=>false));
-const withoutSource=async(all,one)=>{const out=[];for(const r of all)if(!await sameSource(r,one))out.push(r);return out};
-/* one change after the other, so that none is lost */
-let recentTurn=Promise.resolve();const changeRecent=f=>recentTurn=recentTurn.then(async()=>handleStore('sources',await f(await recentAll()))).catch(()=>{});
-const rememberSource=one=>changeRecent(async all=>[{...one,songs:HD.songs.length,at:Date.now()},...await withoutSource(all,one)].slice(0,SOURCES));
-const forgetSource=one=>changeRecent(all=>withoutSource(all,one));
+/* ---- the folders and servers that were opened ---- the last one first. The list is plain data, and the handle of a folder is saved once, beside it, as dir:<id>.
+   Handles are read and written as little as can be: Chrome 159 for Linux ends, with all its windows, when a page closes while it is at that.
+   Files from the file window can't be opened again, so they are not here */
+const SOURCES=6,recentAll=()=>{const l=HD.store.get('sources',[]);return Array.isArray(l)?l:[]},sameSource=(a,b)=>a.kind===b.kind&&(a.kind==='http'?a.base===b.base:a.id===b.id);
+const keepSources=all=>{const l=all.slice(0,SOURCES);for(const r of recentAll())if(r.id&&!l.some(k=>k.id===r.id))handleStore('dir:'+r.id,null).catch(()=>{});HD.store.put('sources',l)};
+const forgetSource=one=>keepSources(recentAll().filter(r=>!sameSource(r,one)));
+const rememberSource=one=>keepSources([{...one,at:Date.now()},...recentAll().filter(r=>!sameSource(r,one))]);
+/* the ID of a folder that came from the list, or that is the one of last time (lastdir). Another one is compared with those of the same name */
+const dirIds=new WeakMap(),lastFolder=()=>folderStore().then(h=>{if(h)dirIds.set(h,HD.store.get('lastdir',''));return h});
+let recentSaved=null;async function rememberFolder(h,songs){let id=dirIds.get(h);
+  if(!recentAll().some(r=>r.id===id&&r.name===h.name)){id='';
+    for(const r of recentAll())if(!id&&r.kind==='folder'&&r.name===h.name&&await handleStore('dir:'+r.id).then(k=>k?.isSameEntry(h)).catch(()=>false))id=r.id;
+    if(!id){id=crypto.randomUUID();try{await handleStore('dir:'+id,h)}catch(e){return}}}
+  dirIds.set(h,id);HD.store.put('lastdir',id);rememberSource({kind:'folder',id,name:h.name,songs})}
 
 async function probeServer(base,token){
   const root=cleanBase(base);let meta={};
@@ -151,7 +157,7 @@ HD.connectServer=async(base,token='',quiet=false)=>{
   HD.setSourceBackend(src);
   saveSourceCfg({kind:'http',base:root,token});
   HD.mountLibrary(library,infoObj);
-  HD.offline?.saveSnapshot?.(library,infoObj);if(root)rememberSource({kind:'http',base:root,token});
+  HD.offline?.saveSnapshot?.(library,infoObj);if(root)rememberSource({kind:'http',base:root,token,songs:HD.songs.length});
   if(!quiet)HD.say('Connected to '+(root||'this server')+(meta.transcode?' (transcoding ready)':'')+'.');
   return src};
 
@@ -167,7 +173,7 @@ HD.connectFolder=async(handle,quiet)=>{
   const src=folderSource(handle,scanned);
   HD.setSourceBackend(src);
   saveSourceCfg({kind:'folder',name:handle.name});
-  HD.mountLibrary(library,infoObj);rememberSource({kind:'folder',name:handle.name,handle});
+  HD.mountLibrary(library,infoObj);recentSaved=rememberFolder(handle,HD.songs.length);
   if(typeof snd!=='undefined')await snd.connect(handle,true);
   if(!quiet)HD.say(opened(handle.name,scanned));
   return src};

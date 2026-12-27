@@ -212,14 +212,15 @@ function scanCard(main){const card=el('div',null,main,'cscan'),top=el('div',null
 let paintScan=null;HD.onScan=j=>{if(j&&j.step!=='list'&&!$('cstatus')&&HD.source.passing)showConnect(true);paintScan?.(j)};
 const dayAgo=at=>{const day=t=>new Date(t).setHours(0,0,0,0),n=Math.round((day(Date.now())-day(at))/864e5);return n<1?'today':n<2?'yesterday':n<30?n+' days ago':new Date(at).toLocaleDateString('en',{day:'numeric',month:'short',year:'numeric'})};
 /* the browser asks again about a folder of last time, and it only does so after a click */
-const openAgain=h=>tryOpen('Opening “'+h.name+'”…',async()=>{if(await h.requestPermission({mode:'read'})!=='granted')throw Error('The browser may not read “'+h.name+'” now. Press the button again to allow it.');await HD.connectFolder(h)},h.name);
+const openGranted=async h=>{if(await h.requestPermission({mode:'read'})!=='granted')throw Error('The browser may not read “'+h.name+'” now. Press the button again to allow it.');await HD.connectFolder(h)};
+const openAgain=h=>tryOpen('Opening “'+h.name+'”…',()=>openGranted(h),h.name);
 /* the other folders and servers that were opened. The folder of last time has the large button, so it is not here */
-async function recentList(box,last){await recentTurn;let all=await recentAll();if(last)all=await withoutSource(all,{kind:'folder',name:last.name,handle:last});
+async function recentList(box,last){await recentSaved;const lastId=HD.store.get('lastdir',''),all=recentAll().filter(r=>!last||r.kind==='http'||r.id!==lastId||r.name!==last.name);
   box.replaceChildren();box.hidden=!all.length;if(!all.length)return;el('h2','Recent',box);const list=el('ul',null,box);
   for(const r of all){const row=el('li',null,list),name=r.kind==='http'?r.base.replace(/^https?:\/\//,''):r.name,b=el('button',null,row,'ropen'),text=el('span',null,b);b.prepend(ic(r.kind==='http'?'cloud':'folder'));
     el('b',name,text,'cut');el('span',(r.kind==='http'?'Server, ':'')+many(r.songs,'song')+', opened '+dayAgo(r.at),text,'m s cut');
-    b.onclick=()=>r.kind==='http'?tryOpen('Connecting…',()=>HD.connectServer(r.base,r.token)):openAgain(r.handle);
-    put(el('button',null,row,'ic'),'x','Remove '+name+' from this list').onclick=async()=>{const at=[...list.children].indexOf(row);await forgetSource(r);
+    b.onclick=()=>r.kind==='http'?tryOpen('Connecting…',()=>HD.connectServer(r.base,r.token)):tryOpen('Opening “'+name+'”…',async()=>{const h=await handleStore('dir:'+r.id);if(!h)throw Error('The browser no longer has “'+name+'”. Choose the folder again.');dirIds.set(h,r.id);await openGranted(h)},name);
+    put(el('button',null,row,'ic'),'x','Remove '+name+' from this list').onclick=async()=>{const at=[...list.children].indexOf(row);forgetSource(r);
       /* a server that is forgotten doesn't open by itself at the next start either, and its token goes too */
       const saved=sourceCfg();if(r.kind==='http'&&saved?.kind==='http'&&saved.base===r.base&&!(HD.source.kind==='http'&&LIB))saveSourceCfg(null);
       await recentList(box,last);(box.querySelectorAll('li>.ic')[Math.min(at,box.querySelectorAll('li').length-1)]||box.parentNode.querySelector('.btn')).focus()}}}
@@ -246,7 +247,7 @@ function showConnect(canCancel=false){
   pick.onclick=()=>window.showDirectoryPicker?tryOpen('Opening the folder…',()=>HD.connectFolder(null)):$('dirfile').click();
   if(window.showDirectoryPicker)el('button','Folder window doesn’t open? Try the other one',main,'nm s other_').onclick=()=>$('dirfile').click();
   const recent=el('div',null,main,'crecent');recent.hidden=true;
-  folderStore().catch(()=>null).then(h=>{recentList(recent,h);if(!h)return;const b=el('button','Open “'+h.name+'” again',null,'btn go');pick.textContent='Choose another folder';pick.classList.remove('go');row.prepend(b);
+  lastFolder().catch(()=>null).then(h=>{recentList(recent,h);if(!h)return;const b=el('button','Open “'+h.name+'” again',null,'btn go');pick.textContent='Choose another folder';pick.classList.remove('go');row.prepend(b);
     b.onclick=()=>openAgain(h)}).catch(()=>{});
 
   installCard(box);
@@ -310,5 +311,5 @@ else{(async()=>{
   if(!navigator.onLine&&HD.offline?.count()>0){try{return await HD.connectOffline()}catch(e){}}
   showConnect(false);paintSource();
   /* the folder of last time opens by itself when the browser still allows it. An installed Oli has that for good, and a page after "Allow on every visit" */
-  if(saved?.kind==='folder')try{const h=await folderStore();if(h&&await h.queryPermission({mode:'read'})==='granted'&&await openFolder(h,true))return}catch(e){}
+  if(saved?.kind==='folder')try{const h=await lastFolder();if(h&&await h.queryPermission({mode:'read'})==='granted'&&await openFolder(h,true))return}catch(e){}
   filesGo()})()}
