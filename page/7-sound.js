@@ -11,7 +11,7 @@ function initGraph(){if(snd.on)return true;const c=snd.context=new AudioContext(
   chain();snd.analyser.connect(snd.master).connect(c.destination);snd.on=true;rewire(element);tell('tools');return true}
 snd.enableHttp=()=>initGraph();
 snd.connect=async(h,quiet)=>{if(HD.source.hasPlayerDir)try{await h.getDirectoryHandle('_Player')}catch(e){if(!quiet)HD.say(/NotFound|TypeMismatch/.test(e.name)?'That is not the music folder. Choose the one that holds Player.html.':'The browser could not read that folder. '+e.message);return false}
-  snd.handle=h;snd.saved=folderStore(h).catch(()=>{});if(!IS_FILE)HD.store.put('lastdir',dirIds.get(h)||'');return initGraph()};
+  snd.handle=h;snd.saved=saveFolder(h).catch(()=>{});return initGraph()};
 /* the browser can take its permission back while the page is open. Then the songs come from links again */
 snd.off=()=>{if(!snd.on)return;const c=snd.context;snd.on=false;silentFrom=null;rewire(()=>new Audio());c.close();snd.context=null;tell('tools');HD.say('The browser no longer lets the page read your folder, so the sound tools are off until you press Play again.')};
 const element=()=>{const a=new Audio();if(HD.source.usesCors)a.crossOrigin='anonymous';snd.context.createMediaElementSource(a).connect(snd.input);return a};

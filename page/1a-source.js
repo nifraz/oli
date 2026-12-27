@@ -127,16 +127,18 @@ HD.setSourceBackend=next=>{HD.stopScan();HD.source?.dispose?.();HD.source=next;H
 /* ---- connecting to a library in online / static web mode ---- */
 const sourceCfg=()=>HD.store.get('source',null),saveSourceCfg=c=>HD.store.put('source',c);
 
-/* ---- the folders and servers that were opened ---- the last one first. The list is plain data, and the handle of a folder is saved once, beside it, as dir:<id>.
+/* ---- the folders and servers that were opened ---- the last one first. The list is plain data, and the handle of a folder is saved once, beside it, as dir:<id>. The folder of last time is the one that lastdir names.
    Handles are read and written as little as can be: Chrome 159 for Linux ends, with all its windows, when a page closes while it is at that.
    Files from the file window can't be opened again, so they are not here */
 const SOURCES=6,recentAll=()=>{const l=HD.store.get('sources',[]);return Array.isArray(l)?l:[]},sameSource=(a,b)=>a.kind===b.kind&&(a.kind==='http'?a.base===b.base:a.id===b.id);
-const keepSources=all=>{const l=all.slice(0,SOURCES);for(const r of recentAll())if(r.id&&!l.some(k=>k.id===r.id))handleStore('dir:'+r.id,null).catch(()=>{});HD.store.put('sources',l)};
+const keepSources=all=>{const last=HD.store.get('lastdir',''),l=all.filter((r,i)=>i<SOURCES||r.id===last);for(const r of recentAll())if(r.id&&!l.some(k=>k.id===r.id))handleStore('dir:'+r.id,null).catch(()=>{});HD.store.put('sources',l)};
 const forgetSource=one=>keepSources(recentAll().filter(r=>!sameSource(r,one)));
 const rememberSource=one=>keepSources([{...one,at:Date.now()},...recentAll().filter(r=>!sameSource(r,one))]);
-/* the ID of a folder that came from the list, or that is the one of last time (lastdir). Another one is compared with those of the same name */
-const dirIds=new WeakMap(),lastFolder=()=>folderStore().then(h=>{if(h)dirIds.set(h,HD.store.get('lastdir',''));return h});
-let recentSaved=null;async function rememberFolder(h,songs){let id=dirIds.get(h);
+/* the ID of a folder that came from the list, or that is the one of last time. Another one is compared with those of the same name */
+const dirIds=new WeakMap(),lastFolder=async()=>{const id=HD.store.get('lastdir',''),h=id&&await handleStore('dir:'+id)||await folderStore();if(h)dirIds.set(h,id);return h};
+/* a folder that only the sound tools read is not in the list */
+const saveFolder=h=>{if(IS_FILE)return folderStore(h);if(h===recentFolder)return recentSaved;HD.store.put('lastdir','');return folderStore(h)};
+let recentFolder=null,recentSaved=null;async function rememberFolder(h,songs){recentFolder=h;let id=dirIds.get(h);
   if(!recentAll().some(r=>r.id===id&&r.name===h.name)){id='';
     for(const r of recentAll())if(!id&&r.kind==='folder'&&r.name===h.name&&await handleStore('dir:'+r.id).then(k=>k?.isSameEntry(h)).catch(()=>false))id=r.id;
     if(!id){id=crypto.randomUUID();try{await handleStore('dir:'+id,h)}catch(e){return}}}

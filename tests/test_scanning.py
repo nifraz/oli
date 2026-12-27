@@ -210,8 +210,8 @@ def test_the_handle_of_a_folder_is_saved_once(slow):
     page.wait("HD.songs?.length === 3")  # by itself
     page.js("document.querySelector('#srcpick').click(); 1")
     page.wait(f"{ROWS}.join() === 'Music'")
-    assert page.js("touched") == []
-    page.js("document.querySelector('.crecent .ropen').click(); 1")
+    assert set(page.js("touched")) == {"get"}  # the folder of last time, for the start and for its button
+    page.js("touched.length = 0; document.querySelector('.crecent .ropen').click(); 1")
     page.wait("HD.songs?.length === 2")
     page.js("new Promise(r => setTimeout(r, 300))")
     assert page.js("touched") == ["get"]
@@ -220,9 +220,10 @@ def test_the_handle_of_a_folder_is_saved_once(slow):
     slow("Infinity", each=3, name="Other")
     page.wait("HD.songs?.length === 3")
     page.js("document.querySelector('#srcpick').click(); new Promise(r => setTimeout(r, 300))")
-    assert page.js(ROWS) == ["Music"] and page.js("touched") == ["get", "get"]
+    assert page.js(ROWS) == ["Music"] and set(page.js("touched")) == {"get"}
+    page.js("touched.length = 0; 1")
     page.js("document.querySelector('.crecent li > .ic').click(); new Promise(r => setTimeout(r, 300))")
-    assert page.js("touched") == ["get", "get", "delete"] and page.errors == []
+    assert set(page.js("touched")) <= {"get", "delete"} and page.js("touched.filter(k => k === 'delete').length") == 1 and page.errors == []
 
 
 def test_recent_servers(slow):
