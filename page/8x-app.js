@@ -1,5 +1,7 @@
 /* ---- Oli as an app ---- what only an installed Oli has, how it is installed, and new versions */
 const installed=()=>['standalone','window-controls-overlay','minimal-ui'].some(m=>matchMedia('(display-mode: '+m+')').matches);
+/* before the title of an installed Oli, the browser writes “Oli - ” by itself */
+const titleSong=()=>{document.title=!cur?'Oli':installed()?cur.t:cur.t+' – Oli'};matchMedia('(display-mode: browser)').addEventListener('change',titleSong);
 
 /* ---- the title bar ---- After a click on the small arrow in it, the window keeps only its own buttons, and the top row of Oli stands beside them. --tl and --tr are what they take at the left and the right, and --th is how high they are */
 const wco=IS_FILE?null:navigator.windowControlsOverlay;

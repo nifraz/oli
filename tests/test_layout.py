@@ -393,6 +393,21 @@ def test_the_app_is_called_oli(page):
     assert page.js("document.documentElement.scrollWidth <= innerWidth")
 
 
+def test_the_title_of_the_window_names_oli_once(page):
+    """A browser writes "Oli - " before the title of an installed Oli by itself."""
+    page.send("Page.addScriptToEvaluateOnNewDocument", source="""{ const real = matchMedia, told = []; let app = false; window.matchMedia = q => !q.includes('display-mode') ? real(q)
+        : {get matches() { return q.includes(app ? 'standalone' : 'browser') }, addEventListener: (_, f) => told.push(f)}; window.inApp = on => { app = on; told.forEach(f => f()) } }""")
+    page.reload()
+    page.js("HD.play([HD.songs[0]], 0)")
+    page.wait("document.title === HD.songs[0].t + ' – Oli'")
+    page.js("inApp(true)")  # a tab moves into a window of its own when Oli is installed
+    assert page.js("document.title === HD.songs[0].t")
+    page.js("HD.play([HD.songs[1]], 0)")
+    page.wait("document.title === HD.songs[1].t")
+    page.js("inApp(false)")
+    assert page.js("document.title === HD.songs[1].t + ' – Oli'") and page.errors == []
+
+
 def wheel(page, selector, dy, **more):
     x, y = page.at(selector)
     page.send("Input.dispatchMouseEvent", type="mouseWheel", x=x, y=y, deltaX=0, deltaY=dy, **more)
