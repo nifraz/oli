@@ -399,7 +399,7 @@ def test_round_trip(page):
     fill(page)
     before, data = page.js(KEPT), page.js("JSON.stringify(HD.exportData())")
     assert json.loads(data)["app"] == "hd-player" and json.loads(data)["v"] == 2
-    page.js("localStorage.clear()")
+    page.js("HD.store.change('log', () => []); localStorage.clear()")
     page.reload()
     assert page.js(KEPT) == [None] * 10 and "Films" not in page.text("#tabs [role=tab]")
     assert page.js(f"HD.importData({data}, 'replace')") == "Imported 1 favourite, 1 rating, 1 playlist, 1 saved search and plays for 1 song."
@@ -421,7 +421,7 @@ def test_merge(page):
             "smart": [], "rate": {first: 1, "x": 3}, "rules": [{**RULE, "limit": 5}, RULE], "presets": [{"name": "P", "bands": [3] * 10}],
             "log": [[100, "a", 60], [50, "b", 9]], "ui": None, "eq": {"on": False, "name": "Z", "bands": [0] * 10}}
     page.js(f"HD.importData({json.dumps(data)}, 'merge'); HD.importData({json.dumps(data)}, 'merge')")
-    assert set(page.js("HD.store.get('fav')")) == {"zzz", "new"} and page.js("HD.store.get('plays')") == {"a": [3, 500], "c": [7, 7]}
+    assert set(page.js("HD.store.get('fav')")) == {"zzz", "new"} and page.js("HD.store.get('plays')") == {"a": [3, 500], "b": [1, 50], "c": [7, 7]}
     assert lists(page) == {"Rain": ["Gone"], "Rain (2)": ["Other"]} and page.js("HD.store.get('rate')") == {first: 4, "x": 3}
     assert [r["name"] for r in page.js("HD.store.get('rules')")] == ["R", "R (2)"] and [r["name"] for r in page.js("HD.store.get('presets')")] == ["P", "P (2)"]
     assert page.js("HD.store.get('log')") == [[50, "b", 9], [100, "a", 60]] and page.js("HD.store.get('eq')") is None

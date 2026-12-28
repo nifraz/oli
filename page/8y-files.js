@@ -13,7 +13,7 @@ async function guestsOf(files){const albums=new Map();
     const had=albums.get(key);if(had){had.s.push(...a.s);continue}albums.set(key,a);a.p='Opened files/'+key.replace('\n',' ').trim();
     const art=await artIn(f).catch(()=>null);if(art?.size){a.art=art;a.pic=URL.createObjectURL(art);a.c='cover';a.h=await coverHue(art)||undefined}}
   return[...albums.values()]}
-HD.openFiles=async files=>{const mine=[],others=new Map();for(const f of files)SCAN_AUDIO.test(f.name)?mine.push(f):otherKind(others,f.name);const n=howMany(others);
+HD.openFiles=async files=>{const written=files.filter(f=>/\.m3u8?$/i.test(f.name));if(written.length&&LIB){HD.importM3u8(written);files=files.filter(f=>!written.includes(f));if(!files.length)return}const mine=[],others=new Map();for(const f of files)SCAN_AUDIO.test(f.name)?mine.push(f):otherKind(others,f.name);const n=howMany(others);
   if(!mine.length){if(n)HD.say('Oli can’t play '+(n>1?'these':'this')+': '+saidOthers(others)+'. It plays '+PLAYS+'.');return}
   const albums=await guestsOf(mine);if(window.LYRICS)Object.assign(LYRICS,guestWords);
   if(!LIB){HD.setSourceBackend({...filesSource(new Map(),'Opened files',{lyrics:guestWords}),passing:true});HD.mountLibrary({v:1,built:'',albums},{});HD.play(HD.songs,0);

@@ -6,8 +6,9 @@ import pytest
 from test_bar import AASAI
 from test_layout import PAIRS
 
-OTHERS = ["glass", "radio", "cassette", "kolam", "book", "silk", "amp", "text", "nine", "own"]
-DRAWN = ["radio", "cassette", "kolam", "book", "silk", "amp", "text", "nine"]
+NEW = ["record", "cinema", "lamps", "board", "leaf"]
+OTHERS = ["glass", "radio", "cassette", "kolam", "book", "silk", "amp", "text", "nine", *NEW, "own"]
+DRAWN = ["radio", "cassette", "kolam", "book", "silk", "amp", "text", "nine", *NEW]
 ROW = ".pane[data-k=songs] .tr"
 BESIDE = [("--topfg", "--bg"), ("--topmu", "--bg"), ("--fg", "--well"), ("--mu", "--well"), ("--acc", "--well"), ("--bad", "--well")]
 HEAD = [("--head", "--head1"), ("--head", "--head2"), ("--headmu", "--head1"), ("--headmu", "--head2")]
@@ -329,7 +330,7 @@ def test_pictures_in_the_settings(page):
     assert page.js("[...document.querySelectorAll('#skins canvas')].every(c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(x => x))")
     grounds = "[...document.querySelectorAll('#skins .sk')].map(e => getComputedStyle(e).backgroundColor + getComputedStyle(e).backgroundImage)"
     before = page.js(grounds)
-    assert len(set(before)) == 11
+    assert len(set(before)) == 16
     page.tap("#skins button", 2)
     assert saved(page)["skin"] == "radio" and page.text("#skins [aria-pressed=true]")[0].endswith("Radio") and page.js(grounds) == before
     assert not page.js("document.querySelector('#set').hidden") and "wooden" in page.text("#skinis")[0]

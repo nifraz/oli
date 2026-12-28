@@ -208,7 +208,7 @@ def test_rows(at_home):
                    heard={**heard(400, *[i for t in old for i in ids(t, 1, 2, 3)]), **heard(1, *[i for t in FILMS for i in ids(t, 1)])})
     assert page.js(ROWS) == ["On this day, 24 December", "Not played for a long time", "Never played"]
     assert page.text("#home h3")[:3] == ["Jump back in", "Start something", "On this day, 24 December"]
-    assert tiles(page, "day") == FILMS[:4:-1]
+    assert tiles(page, "day") == FILMS[:5:-1]  # two rows of four, beside the parts on the left
     assert page.text("#home [data-r=day] .al .m")[0] == "2013, 13 years ago"
     page.click("#home [data-r=day] .all")
     assert tiles(page, "day") == FILMS[::-1]
@@ -404,7 +404,7 @@ def test_jump_back_in_stays_while_a_song_plays(at_home):
 def test_jump_back_in_has_one_row(at_home):
     names = [f"N{n:02}" for n in range(30)]
     page = at_home(many(*names), heard={i: [ago(n)] for n, t in enumerate(names) for i in ids(t, 1)}, home=True)
-    assert tiles(page, "continue") == names[:len(tiles(page, "continue"))] and len(tiles(page, "continue")) >= 6
+    assert tiles(page, "continue") == names[:len(tiles(page, "continue"))] and len(tiles(page, "continue")) == 4
     assert page.js("new Set([...document.querySelectorAll('#home [data-r=continue] .al')].map(e=>e.offsetTop)).size") == 1
     page.phone(390, 844)
     page.reload()
@@ -426,3 +426,58 @@ def test_shuffle_everything(at_home):
 def test_who_is_new_is_asked_last(open_page, tmp_path):
     page = open_page(made_up(tmp_path / "lib", many("A", "B")), home=True)
     assert page.js(HEADS) == ["Start something", "Never played", "Were you here before?"]
+
+
+# ---- in two columns
+def places(page):
+    """Each part that is there: [its key, its left edge, its top, its width]."""
+    return {k: v for k, *v in page.js("""[...document.querySelectorAll('#home section')].filter(e => e.checkVisibility()).map(e => { const r = e.getBoundingClientRect(); return [e.dataset.r, r.left, r.top, r.width] })""")}
+
+
+def played(page, *days, seconds=1800):
+    """A log with so many minutes on the days before today."""
+    page.js("HD.store.change('log', () => " + json.dumps(sorted([ago(d), i, seconds] for d, i in days)) + ");HD.refresh('home');1")
+
+
+def test_two_columns(at_home):
+    page = at_home([*many("F1", "F2"), *many(*[f"N{n}" for n in range(30)])], home=True, films=[("F1", "2001-12-24")], heard=heard(1, *ids("F2", 1)))
+    played(page, (1, ids("F2", 1)[0]), (3, ids("F2", 2)[0]))
+    at = places(page)
+    assert list(at) == ["continue", "start", "day", "week", "new"]  # as the Tab key goes: down the left column, then the right one
+    assert at["continue"][0] == at["start"][0] == at["new"][0] < at["day"][0] == at["week"][0]
+    assert at["continue"][1] == at["day"][1] < at["start"][1] == at["week"][1] < at["new"][1]
+    assert at["new"][2] > at["continue"][2] + at["day"][2] and len(tiles(page, "new")) >= 8
+    assert page.js("document.querySelector('#home').scrollWidth <= document.querySelector('#home').clientWidth")
+    # narrow, it is one column again, and nothing is left of the places
+    page.size(800, 850)
+    page.wait("!document.querySelector('#home.two')")
+    at = places(page)
+    assert len({x for x, _, _ in at.values()}) == 1 and [y for _, y, _ in at.values()] == sorted(y for _, y, _ in at.values())
+
+
+def test_two_columns_keep_the_order_that_was_chosen(at_home):
+    page = at_home([*many("F1", "F2"), *many(*[f"N{n}" for n in range(30)])], home=True, films=[("F1", "2001-12-24")])
+    page.js("HD.store.change('settings', s => ({...s, panels: {hrows: ['new', 'week', 'day', 'start', 'added', 'old', 'year']}}), {}); 1")
+    page.reload()
+    clock(page, NOW)
+    page.js("HD.refresh('home');1")
+    at = places(page)
+    assert list(at) == ["new", "day", "start"]  # the row of covers above, and the two short parts beside each other below
+    assert at["new"][1] < at["day"][1] == at["start"][1] and at["day"][0] < at["start"][0]
+
+
+def test_your_week(at_home):
+    page = at_home(many("A", "B"), home=True, films=[])
+    assert "week" not in places(page)  # nothing was played, so there is nothing to say
+    a = ids("A", 1)[0]
+    played(page, (0, a), (2, a), (2, ids("A", 2)[0]), (6, a), (9, a))
+    days = page.js("HD.week().map(d => d[1])")
+    assert days == [1800, 0, 0, 0, 3600, 0, 1800]  # the 24th is a Thursday, and the ninth day before is not of this week
+    assert page.text("#home .week > .m") == ["2 h 0 min, the most on Tuesday"]
+    assert page.text("#home .wplot .m") == ["Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Today"]
+    high = page.js("[...document.querySelectorAll('#home .wplot i')].map(e => e.offsetHeight)")
+    assert high[4] > 80 and abs(high[0] - high[4] / 2) <= 2 and high[1] == 0
+    page.js("HD.store.change('log', l => [...l, [" + str(ago(0) + 60) + ", 'x', 5400]]);1")
+    page.wait("HD.week().at(-1)[1] === 7200 && document.querySelector('#home .week > .m').textContent.includes('Thursday')")
+    page.click("#home .week")
+    page.wait("HD.ui.shown('stats')")

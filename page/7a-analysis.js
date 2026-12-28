@@ -16,21 +16,30 @@ function ANALYSIS(){
   const map=(scale,width,fmin,fmax)=>{const line=scale==='linear',freq=t=>line?fmin+(fmax-fmin)*t:fmin*(fmax/fmin)**t,edges=Float64Array.from({length:width+1},(_,i)=>freq(i/width));
     return{scale,width,fmin,fmax,edges,centres:Float64Array.from({length:width},(_,i)=>sqrt(edges[i]*edges[i+1])),freq,at:f=>line?(f-fmin)/(fmax-fmin):f<=0?0:Math.log(f/fmin)/Math.log(fmax/fmin)}};
 
-  /* the spectrum of both channels. "balanced" uses long pieces of sound for the bass and short ones for the treble */
-  const DETAIL={fast:[[4096],[]],balanced:[[16384,4096,1024],[300,3000]]},BLEND=1.35;
+  /* what each step of an axis gets when the treble is lifted by so many dB an octave. 1 kHz stays as it is */
+  const tilt=(m,much)=>m.centres.map(f=>much*Math.log2(max(f,20)/1000));
+
+  /* the spectrum of both channels. "balanced" uses long pieces of sound for the bass and short ones for the treble. "smooth" is as quick as "fast", but
+     reads the bass at four times as many frequencies, as if the piece of 4,096 were followed by silence up to 16,384. For the bass, one sample of 16 is
+     enough once everything above it is filtered out, so this takes a transform of 1,024 */
+  const DETAIL={fast:[[4096],[]],smooth:[[[1024,4096,16],4096],[300]],balanced:[[16384,4096,1024],[300,3000]]},BLEND=1.35;
+  /* lets through what is below the middle of the new range */
+  const sieve=by=>{const n=8*by,h=Float64Array.from({length:n},(_,k)=>{const t=(k-n/2)/by,x=k/n;return(t?sin(PI*t)/(PI*t):1)*(.42-.5*cos(2*PI*x)+.08*cos(4*PI*x))}),sum=h.reduce((a,b)=>a+b);return h.map(v=>v/sum)};
   const spectrum=(rate,detail,hop=0)=>{const[sizes,corners]=DETAIL[detail]||DETAIL.fast;let calls=0,mode='',plans=new Map();
-    const bands=sizes.map((n,i)=>{const w=new Float64Array(n);let sum=0;for(let k=0;k<n;k++)sum+=w[k]=.5-.5*cos(2*PI*k/(n-1));
-      return{n,w,f:fft(n),l:new Float64Array(n/2+1),r:new Float64Array(n/2+1),top:corners[i]??rate/2,bin:rate/n,scale:1/sum,every:hop&&n>=.15*rate?max(1,floor(rate/60/hop+1e-9)):1}});
+    const bands=sizes.map((size,i)=>{const[n,long=n,by=1]=[size].flat(),w=new Float64Array(long);let sum=0;for(let k=0;k<long;k++)sum+=w[k]=.5-.5*cos(2*PI*k/(long-1));
+      return{n,long,by,w,sieve:by>1?sieve(by):null,x:by>1?[0,1].map(()=>new Float64Array(long+8*by)):null,f:fft(n),l:new Float64Array(n/2+1),r:new Float64Array(n/2+1),top:corners[i]??rate/2,bin:rate/n/by,scale:by/sum,every:hop&&n>=.15*rate?max(1,floor(rate/60/hop+1e-9)):1}});
     const read=(b,f0,f1,fc)=>{const half=b.n/2,k0=max(0,Math.ceil(f0/b.bin)),k1=min(half,floor(f1/b.bin));if(k1>=k0)return{b,k0,k1};const p=fc/b.bin,i=floor(p);return i>=half?{b,k0:half,k1:half}:{b,k0:i,k1:-1,t:p-i}};
     const planOf=m=>{let p=plans.get(m);if(p)return p;p=[];for(let x=0;x<m.width;x++){const f0=m.edges[x],f1=m.edges[x+1],fc=m.centres[x];let i=bands.findIndex(b=>fc<b.top);if(i<0)i=bands.length-1;const parts=[[read(bands[i],f0,f1,fc),0]];
         if(i<bands.length-1){const lo=bands[i].top/BLEND;if(fc>lo)parts.push([read(bands[i+1],f0,f1,fc),min(1,Math.log(fc/lo)/Math.log(BLEND))])}
         if(i>0){const hi=bands[i-1].top*BLEND;if(fc<hi)parts.push([read(bands[i-1],f0,f1,fc),min(1,Math.log(hi/fc)/Math.log(BLEND))])}p.push(parts)}
       if(plans.size>3)plans.clear();plans.set(m,p);return p};
-    const value=(r,p,peak)=>{const s=r.b.scale;if(r.k1<0)return s*(sqrt(p[r.k0])*(1-r.t)+sqrt(p[r.k0+1])*r.t);let v=0;if(peak){for(let k=r.k0;k<=r.k1;k++)if(p[k]>v)v=p[k]}else for(let k=r.k0;k<=r.k1;k++)v+=p[k];return s*sqrt(v)};
-    return{size:sizes[0],
+    const value=(r,p,peak)=>{const s=r.b.scale;if(r.k1<0)return s*(sqrt(p[r.k0])*(1-r.t)+sqrt(p[r.k0+1])*r.t);let v=0;if(peak){for(let k=r.k0;k<=r.k1;k++)if(p[k]>v)v=p[k]}else{let top=0;for(let k=r.k0;k<=r.k1;k++){v+=p[k];if(p[k]>top)top=p[k]}v=max(top,v*r.b.long/r.b.n/r.b.by)}return s*sqrt(v)};
+    const thin=({long,by,w,sieve:h,x:[p,q],f:{re,im,at}},L,R,o,m)=>{const edge=h.length/2,taps=h.length;re.fill(0);im.fill(0);for(let i=0;i<long;i++){const x=L[o+i],y=R[o+i],g=w[i];if(m==='lr'){p[edge+i]=x*g;q[edge+i]=y*g}else{p[edge+i]=(x+y)/2*g;q[edge+i]=m==='ms'?(x-y)/2*g:p[edge+i]}}
+      for(let i=0,j=0;j<long;i++,j+=by){let x=0,y=0;for(let k=0;k<taps;k++){x+=h[k]*p[j+k];y+=h[k]*q[j+k]}re[at[i]]=x;im[at[i]]=y}};
+    return{size:bands[0].n*bands[0].by,
       /* the sound that ends just before place "end" of both arrays. mode: left and right, middle and sides, or both mixed */
-      compute(L,R,end,m='lr'){end=Math.round(end);/* a column is 367.5 samples at 44.1 kHz, and at half a sample there is nothing */const all=m!==mode;mode=m;const call=calls++;for(const b of bands){if(!all&&call%b.every)continue;const{n,w,f:{re,im,at,run},l,r}=b,o=end-n,half=n/2;
-          if(m==='lr')for(let i=0;i<n;i++){const k=at[i];re[k]=L[o+i]*w[i];im[k]=R[o+i]*w[i]}
+      compute(L,R,end,m='lr'){end=Math.round(end);/* a column is 367.5 samples at 44.1 kHz, and at half a sample there is nothing */const all=m!==mode;mode=m;const call=calls++;for(const b of bands){if(!all&&call%b.every)continue;const{n,w,f:{re,im,at,run},l,r}=b,o=end-b.long,half=n/2;
+          if(b.by>1)thin(b,L,R,o,m);else if(m==='lr')for(let i=0;i<n;i++){const k=at[i];re[k]=L[o+i]*w[i];im[k]=R[o+i]*w[i]}
           else if(m==='ms')for(let i=0;i<n;i++){const k=at[i],x=L[o+i],y=R[o+i],h=w[i]/2;re[k]=(x+y)*h;im[k]=(x-y)*h}
           else for(let i=0;i<n;i++){const k=at[i];re[k]=im[k]=(L[o+i]+R[o+i])/2*w[i]}
           run();for(let k=0;k<=half;k++){const j=n-k&n-1,a=re[k]+re[j],c=im[k]-im[j],d=im[k]+im[j],e=re[k]-re[j];l[k]=a*a+c*c;r[k]=d*d+e*e}l[0]/=4;r[0]/=4;l[half]/=4;r[half]/=4}},
@@ -120,7 +129,7 @@ function ANALYSIS(){
     Ember:'0,4,0,0 16,40,4,4 32,88,10,6 48,140,26,8 62,190,52,8 74,226,92,12 84,245,140,28 92,252,190,74 97,254,226,150 100,255,248,230'};
   const even=v=>{const f=floor(v),d=v-f;return d>.5||d===.5&&f%2?f+1:f}; // halves go to the even number
   const lut=name=>{const s=(STOPS[name]||STOPS.Turbo).split(' ').map(x=>x.split(',').map(Number)),out=new Uint8Array(1024);let k=0;for(let i=0;i<256;i++){const t=i/255;while(k<s.length-2&&t>s[k+1][0]/100)k++;const[p,...a]=s[k],[q,...b]=s[k+1],f=max(0,min(1,(t-p/100)/(q/100-p/100)));for(let j=0;j<3;j++)out[4*i+j]=even(a[j]+(b[j]-a[j])*f);out[4*i+3]=255}return out};
-  return{FLOOR,dB,fft,map,spectrum,loudness,features,tempo,range,note,lut,PALETTES:Object.keys(STOPS)}}
+  return{FLOOR,dB,fft,map,tilt,spectrum,loudness,features,tempo,range,note,lut,PALETTES:Object.keys(STOPS)}}
 const DSP=HD.dsp=ANALYSIS();
 /* a worker that has the analysis as DSP, and runs body */
 const makeWorker=body=>{const u=URL.createObjectURL(new Blob(['const DSP=('+ANALYSIS+')();('+body+')()'],{type:'text/javascript'})),w=new Worker(u);w.done=()=>{w.terminate();URL.revokeObjectURL(u)};return w};

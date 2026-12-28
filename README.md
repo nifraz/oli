@@ -36,11 +36,14 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 - **A mini player** that stays on top of other windows. Make it small and it is a slim bar, make it larger and it is a card, a big
   cover with the next three songs, or the skin's own object (such as a cassette). It takes the colour of the cover, and a click on the cover brings you back to Oli.
-- **Playlists, a queue you can reorder, saved searches,** and export to `.m3u8`.
+- **Playlists, a queue you can reorder, saved searches,** and `.m3u8` files in and out. An imported song is found by the end of its path, or by its
+  title and singer.
 - **Playlists that fill themselves** from rules, such as one composer, the 1980s, not played for 90 days, 50 songs.
 - **Drag songs or an album** to a place in the queue or to a playlist.
 - **Queues that come back.** Start another list, and the queue you were in is set aside with its song and second.
 - **Shuffle that spreads** composers, singers and titles, and leaves what you heard lately or often skip for later.
+- **What plays, in large:** press G, and the radio, the record or the cassette of your skin fills the screen, with the title and the next song. The
+  screen stays on.
 - **Bookmarks and notes** at a moment of a song, shown on the progress bar, or for the whole song.
 - **A sleep timer** that gets quiet slowly.
 - **It goes on when the drive drops out.** The next three songs are kept in memory, and after that Oli waits for the drive.
@@ -50,7 +53,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 ![Home, with the albums played last, the films released on this day and albums that were never played](screens/home.webp)
 
 - **Home** brings back what you forgot: films released on this day, albums you like and haven't played for a long time, and
-  albums you never played.
+  albums you never played. *Your week* counts what you played on each day. A wide window has two columns.
 - **Journeys:** choose two songs, and Oli finds a way from one to the other in which each song fits the one before it.
 - **Mixes** of songs like the one you pick, and an endless queue that goes on with similar songs.
 - **Five DJs,** each with one idea, who line up songs and say why each one is there.
@@ -85,6 +88,11 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 - **A live picture of the sound:** a scrolling spectrogram with 13 colour sets. Point at it for the frequency, the note and the levels,
   drag back through the last five minutes, and double-click to play from there. Or see the whole song at once.
+- **Six views of it:** the curve beside its history, either of them alone, a waterfall, mountains, and a piano whose keys light up with the
+  notes. A bar with the frequencies parts the left side from the right. The loudest tones have their names beside the curve. Colours, contrast, scale, range, lines and more can be set. Start from one of nine
+  ready-made looks, or save your own.
+- **Balance:** music has much more bass than treble, so the picture lifts the treble by 3 dB an octave from 1 kHz. That can be changed or turned
+  off. The levels that you read by pointing are always the real ones.
 - **Visuals:** six moving pictures made from the music. They look best on the full screen.
 - **Meters:** a stereo scope, loudness, balance and correlation of what you hear.
 - **The song's waveform** in the progress bar, coloured by its sound: red is bass, yellow is the middle with the voice, blue
@@ -101,8 +109,8 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 ![Nine of the skins: Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text and Nineties](screens/skins.webp)
 
-- **Ten skins:** Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text, Nineties, and one that you mix yourself. Each has a light and a
-  dark form and draws the song's progress in its own way, from the needle of a dial to the reels of a tape. Cassette also puts album covers in plastic cases (or on a shelf of spines), splits albums into Side A and Side B, marks the playing song with a pen stroke, and turns the mini player into a cassette. Panels and buttons stay where they are.
+- **Fifteen skins:** Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text, Nineties, Record, Cinema, Lamps, Signboard, Palm leaf, and one that you mix yourself. Each has a light and a
+  dark form and draws the song's progress in its own way, from the needle of a dial to the reels of a tape. Cassette also puts album covers in plastic cases (or on a shelf of spines), splits albums into Side A and Side B, marks the playing song with a pen stroke, and turns the mini player into a cassette. Radio, Record, Cinema, Lamps, Signboard and Palm leaf have an object of their own too. Panels and buttons stay where they are.
 - **A look of your own:** light, dark or black, your own colour or the colour of the cover, its light along the edges or behind the whole
   page, density and corners.
 
@@ -191,6 +199,23 @@ Each device has its own quality, in *Settings > Library*: the original file, or 
 `ffmpeg` on the server. What was made is kept, up to `--cache-mb`, so the next time it starts at once. A lossy song that is no bigger than the
 quality you chose comes as it is.
 
+#### More than one listener
+
+`lan-server.sh` starts the server with `--profiles`: Oli then asks who is listening. Anyone who can open the server may make a profile, with a name
+and, if they like, a PIN of 4 to 8 digits.
+
+- **The same on all your devices:** favourites, ratings, playlists, plays, bookmarks and notes. What you change without the server goes along later.
+- **Shared playlists:** a playlist is yours alone until you choose *Share*. You say who sees it, and whether they may change it.
+- **A remote:** your phone shows what plays on your computer, controls it and can take the queue over. Only devices of one profile see each other.
+- **The owner:** the server prints an *Owner code* when it starts. Whoever types it in Oli may look for new songs, take a forgotten PIN away and
+  remove profiles.
+
+New songs reach the pages that are open. `--rescan 60` looks for them every hour, and a page then offers to show them.
+
+Profiles are in `~/.local/share/oli` (Windows: `%LOCALAPPDATA%\Oli`, macOS: `~/Library/Application Support/Oli`), or where `--data-dir` says. Copy
+that folder to keep them safe. In Docker it is `/data`, so give the container a volume there. A PIN keeps the people of one home apart. At a plain
+`http://` address, someone who listens in on the network could still read it.
+
 ### On a phone
 
 <p align="center"><img src="screens/phone.webp" width="920" alt="Oli on a phone: Home, the songs, Now playing with the waveform and the buttons that play at the bottom, and the spectrum in the place of the cover"></p>
@@ -217,7 +242,8 @@ The songs share the screen with one panel: the queue, the details or the lyrics.
 
 Browsers keep some things for secure addresses. When you open Oli from another device at a plain `http://` address, the live view, the meters, joining songs without a gap, downloads and installing Oli are not there, and the rest works. For those, put `serve.py` behind something that gives it an `https://` address, such as Tailscale Serve or Caddy. `http://127.0.0.1` on the same computer counts as secure.
 
-Optional flags: `--token SECRET` (requires `Authorization: Bearer` or `?token=...`), `--cors-origin https://your-host`, `--cache-mb 2048`, `--build`, and `--verbose`. A `Dockerfile` is also included for container deployments.
+Optional flags: `--profiles`, `--data-dir FOLDER`, `--rescan MINUTES`, `--jobs 2` (how many songs `ffmpeg` makes at once), `--no-show-songs` (the
+terminal does not say who plays what), `--token SECRET` (requires `Authorization: Bearer` or `?token=...`), `--cors-origin https://your-host`, `--cache-mb 2048`, `--build`, and `--verbose`. A `Dockerfile` is also included for container deployments.
 
 The server gives out songs, covers and the player's own data, and no other files of your music folder. Without a token it answers only its own page, the published Oli and pages of the same computer, and only at an IP address, a name without dots or a local name such as `my-pc.local` or a Tailscale name. If you give it a name of your own, such as `music.example.com`, start it with `--token`, or with `--cors-origin` and that address.
 
@@ -262,11 +288,13 @@ If the database has only one of the two, you get that one. It is only read. It n
 - AIFF, WMA, APE and other kinds are left out, since most browsers don't play them. A `.aac` file rarely has tags, so its name is its title.
 - The sound tools need to read your music folder. The browser asks once, or drop the folder on the page. Everything else
   works without them, and Firefox does not have them.
-- *Join songs without a gap* is off at first. It needs the sound tools, works for FLAC songs, and gives way to crossfade.
+- *Join songs without a gap* is off at first. It needs the sound tools and gives way to crossfade. It works for FLAC, and for MP3, AAC (`.m4a`) and
+  Opus files that say how much silence the encoder added, as LAME, iTunes, FFmpeg and Opus do. Smaller streams from the server play the ordinary way.
   A song that can't be joined plays the ordinary way, with a gap of about 30 ms.
 - Queues that were set aside stay in this browser and are not in Export. *New playlist* keeps songs for good.
 - Tamil in English letters is worked out from the spelling. It reads as people write it, but not always letter for letter.
-- Volume levelling uses ReplayGain tags. It only turns songs down, never up.
+- Volume levelling uses ReplayGain tags. A song without them is levelled by its measured loudness, once that is known: the server measures it when
+  somebody plays it, and without a server the browser does, for the next time. It only turns songs down, never up.
 - The waveform and the figures come from listening through the song once in the background, some seconds after it starts.
   They are kept in the browser. Songs over 12 minutes, or very big ones, keep the plain bar.
 - A page can't start the file manager. *Open folder* shows the folder in a new tab, and *Copy folder path* gives you the
@@ -285,6 +313,7 @@ If the database has only one of the two, you get that one. It is only read. It n
 | `eq_presets.py`, `presets/` | the equaliser presets, and the program that collects them |
 | `build_web.py` | writes the web page that can be installed: its manifest, icons and offline part |
 | `serve.py`, `lan-server.sh`, `Dockerfile` | the companion server |
+| `people.py` | the profiles of the server: PINs, devices, what they save, shared playlists and the remote |
 | `screens/` | the pictures on this page and in the window that installs Oli |
 | `page/` | the page. The build joins `page.html`, `style.css` and the numbered scripts into one file |
 | `page/8x-app.js`, `page/8y-files.js` | what the installed Oli has: the title bar, installing and new versions, and songs from outside the library |

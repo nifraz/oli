@@ -1,4 +1,4 @@
-/* ---- the object a skin is ---- THINGS[shape] = {name, w, h, svg(o, id), text: {k: [x, y, width, size, cls]}, values(o), step(box, o)} in units of the drawing.
+/* ---- the object a skin is ---- THINGS[shape] = {name, w, h, svg(o, id), text: {k: [x, y, width, size, cls]}, values(o), step(box, o), cover: [x, y, width, height]} in units of the drawing.
    The SVG holds shapes only; titles and names are laid over it as text elements with class "cut" and cqw sizes. Gradient and clip IDs begin with "th-". */
 let thingId=0;
 const tapeStyle=year=>{const y=parseInt(year,10)||0;
@@ -47,9 +47,14 @@ HD.thing=(par,shape)=>{const T=THINGS[shape];if(!T)return null;const doc=par.own
   const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 '+T.w+' '+T.h);svg.setAttribute('aria-hidden','true');box.append(svg);
   const texts={};for(const[k,[x,y,w,sz,cls]]of Object.entries(T.text)){const e=doc.createElement('span');e.className='th-txt cut'+(cls?' '+cls:'');e.dataset.k=k;
     e.style.cssText=`left:${(x/T.w*100).toFixed(3)}%;top:${(y/T.h*100).toFixed(3)}%;width:${(w/T.w*100).toFixed(3)}%;font-size:${(sz/T.w*100).toFixed(3)}cqw`;box.append(e);texts[k]=e}
+  /* a cover on a wide screen stands whole in the middle, with its colours blurred at the sides */
+  let screen=null;if(T.cover){const[x,y,w,h]=T.cover;screen=el('div',null,box,'th-film');screen.style.cssText=`left:${x/T.w*100}%;top:${y/T.h*100}%;width:${w/T.w*100}%;height:${h/T.h*100}%`;box.insertBefore(screen,svg.nextSibling)}
+  const show=al=>{screen.replaceChildren();if(!al)return;for(const c of['th-blur','th-whole']){const d=HD.cover(al,0,el('div',null,screen,c));if(c==='th-whole'&&al.v&&al.c&&!al.noCover){const g=el('img',null,d);g.alt='';g.decoding='async';g.onerror=()=>g.remove();setCoverImg(g,al,()=>g.remove())}}};
   par.append(box);let lastKey='';
-  const draw=o=>{const s=o?.s||null,key=[s?.i||'',s?.al?.y||'',tapeSide(s)].join('|');if(key!==lastKey||!svg.childNodes.length){lastKey=key;svg.innerHTML=T.svg(o,id)}
-    const vals=T.values(o);for(const k in texts)texts[k].textContent=vals[k]??'';T.step(box,o)};
+  /* a title in two lines gets smaller letters rather than a broken word, and a little smaller ones if that shows all of it. A word that is still too long is broken after all */
+  const fit=(k,t)=>{const e=texts[k];if(e.textContent===t)return;e.textContent=t;if(!e.classList.contains('th-two')||!e.clientWidth)return;const full=T.text[k][3]/T.w*100;e.style.overflowWrap='normal';const size=q=>{e.style.fontSize=(full*q).toFixed(3)+'cqw';return e.scrollWidth<=e.clientWidth+1&&(q<.65||e.scrollHeight<e.clientHeight*1.25)};let q=1;while(q>.5&&!size(q))q*=.92;if(q<=.5)size(.75);e.style.overflowWrap=''};
+  const draw=o=>{const s=o?.s||null,key=[s?.i||'',s?.al?.y||'',tapeSide(s)].join('|');if(key!==lastKey||!svg.childNodes.length){lastKey=key;svg.innerHTML=T.svg(o,id);if(screen)show(s?.al)}
+    const vals=T.values(o);for(const k in texts)fit(k,vals[k]??'');T.step(box,o)};
   const step=o=>T.step(box,o);
   return{box,draw,step}};
 HD.thing.of=shape=>THINGS[shape]||null;HD.thing.shapes=()=>Object.keys(THINGS);

@@ -11,8 +11,8 @@ browser.draws()
 
 LEVEL = "(v => v && v[0] > {1} && v)(HD.live.level(HD.live.stats().columns - 9, {0}))"
 SHOWN = "HD.live.stats().columns > {}"
-LOOK = {"colours": "Turbo", "scale": "linear", "top": 22050, "levels": 0, "curve": "bars", "channels": "lr", "mirror": True, "speed": 120,
-        "detail": "fast", "fall": 80, "peaks": False, "average": False, "labels": True, "harmonics": True, "glow": True, "backdrop": False}
+LOOK = {"view": "split", "colours": "Turbo", "contrast": 1, "swap": False, "scale": "linear", "low": 0, "top": 22050, "levels": 0, "tilt": 3, "curve": "bars", "share": 28, "thick": 1, "channels": "lr", "mirror": True, "speed": 120,
+        "detail": "fast", "fall": 80, "peaks": False, "average": False, "labels": True, "axis": "both", "lines": 1, "names": True, "harmonics": True, "glow": True, "backdrop": False}
 
 
 @pytest.fixture(scope="session")
@@ -170,14 +170,30 @@ def test_no_worklet(_tones, open_page):
     assert page.js("document.querySelector('.pane[data-k=spectrum] select').value") == "bars" and page.errors == []
 
 
-def test_narrow_panel_is_one_pane(page):
-    page.size(700, 700)
+def test_a_narrow_panel_has_both_sides_too(page):
+    """It used to show the left side only, and did not say so."""
+    page.size(390, 700)
     page.js("HD.ui.show('spectrum')")
-    assert page.wait("HD.live.plan()?.panes.length") == 2  # 700 wide is still enough for both
-    page.size(480, 700)
-    page.wait("HD.live.plan()?.panes.length === 1")
-    play(page)
+    play(page, 0, 150)  # it sounds on the left only
+    for view, panes, curves in (("split", [0, 1], [0, 1]), ("history", [0, 1], []), ("curve", [], [0, 1]), ("fall", [0, 1], [0, 1])):
+        page.js(f"HD.live.set({{view: '{view}'}})")
+        plan = page.wait("HD.live.stats().columns > 60 && HD.live.plan()")
+        assert sorted(q["side"] for q in plan["panes"]) == panes and sorted(q["side"] for q in plan["curves"]) == curves
+        assert all(0 <= q["x"] and q["x"] + q["w"] <= plan["w"] and q["w"] > 40 for q in plan["panes"] + plan["curves"])
+        assert (plan["mid"] is not None) == (view != "fall")
+    page.js("HD.live.set({view: 'split', channels: 'mix'})")  # one picture only when one was asked for
+    assert page.wait("(p => p?.one && p.panes.length)(HD.live.plan())") == 1
     assert page.errors == []
+
+
+def test_the_levels_are_right_from_the_beginning(page):
+    """They took seconds to settle, and until then everything was far too bright."""
+    page.js("HD.live.set({scale: 'log'})")
+    play(page, 1, 100)
+    page.js("HD.live.set({scale: 'note'})")  # the history begins again while the music plays
+    first = page.wait("HD.live.stats().columns > 30 && HD.live.stats().at > 25 && HD.live.stats().ends")
+    page.wait("HD.live.stats().columns > 500")
+    assert first[1] == pytest.approx(page.js("HD.live.stats().ends[1]"), abs=5)
 
 
 def test_history_is_let_go(page):
@@ -338,14 +354,15 @@ def test_hold_average(page):
 def test_settings_are_saved_and_reset(page):
     page.click(".pane[data-k=spectrum] [aria-label='Settings of the live view']")
     assert page.js("[...document.querySelectorAll('#looks [data-k]')].map(e => e.dataset.k).sort()") == sorted(LOOK)
-    for key, value in {"colours": "Magma", "scale": "log", "top": "8000", "levels": "90", "curve": "line", "channels": "ms", "speed": "60", "detail": "balanced", "fall": "200"}.items():
+    for key, value in {"colours": "Magma", "scale": "log", "top": "8000", "levels": "90", "curve": "line", "channels": "ms", "speed": "60", "detail": "balanced", "fall": "200", "contrast": "1.5", "low": "50", "tilt": "4.5", "share": "42", "thick": "0.5", "lines": "2", "axis": "middle"}.items():
         page.set(f"#looks [data-k={key}]", value)
-    for key in ("mirror", "peaks", "average", "labels", "harmonics", "glow", "backdrop"):
+    for key in ("mirror", "peaks", "average", "labels", "harmonics", "glow", "backdrop", "swap", "names"):
         page.click(f"#looks [data-k={key}]")
     play(page, 1, 30)  # and it draws with all of them
     page.reload()
     want = {"colours": "Magma", "scale": "log", "top": 8000, "levels": 90, "curve": "line", "channels": "ms", "mirror": False, "speed": 60, "detail": "balanced",
-            "fall": 200, "peaks": True, "average": True, "labels": False, "harmonics": False, "glow": False, "backdrop": True}
+            "fall": 200, "peaks": True, "average": True, "labels": False, "harmonics": False, "glow": False, "backdrop": True,
+            "view": "split", "contrast": 1.5, "swap": True, "low": 50, "tilt": 4.5, "share": 42, "thick": .5, "lines": 2, "names": False, "axis": "middle"}
     assert page.js("HD.live.look") == want
     page.connect()
     page.tab("Sound")
@@ -443,3 +460,151 @@ def test_boxes_look_the_same_in_full_screen(page):
     assert page.js("getComputedStyle(document.querySelector('#looks')).color === getComputedStyle(document.body).color")
     page.js("document.exitFullscreen()")
     page.wait("!document.fullscreenElement")
+
+
+# ---- views, looks and what they show ----
+SHEET = ".pane[data-k=spectrum] [aria-label='Settings of the live view']"
+
+
+@pytest.mark.parametrize("view", ["history", "curve", "fall", "land", "piano"])
+def test_every_view_draws_and_can_be_read(page, view):
+    """In all sizes and with all channels, and the pointer says the same as in the first view."""
+    page.set(".pane[data-k=spectrum] .way", view)
+    assert page.js("HD.live.look.view") == view and page.js("HD.live.look.scale") == "linear"
+    page.js("HD.live.set({scale: 'log'})")
+    play(page, 1, 200)
+    for more in ({"channels": "ms"}, {"channels": "mix", "peaks": True, "average": True}, {"channels": "lr", "mirror": False}, {"mirror": True, "swap": True}, {"swap": False, "curve": "line"}):
+        page.js(f"HD.live.set({json.dumps(more)})")
+        page.wait("HD.live.stats().columns > 60")
+        shown = page.js("(() => { const d = HD.live.pixels().data, s = new Set(); for (let i = 0; i < d.length; i += 16) s.add(d[i] >> 3 << 10 | d[i + 1] >> 3 << 5 | d[i + 2] >> 3); return s.size })()")
+        assert shown > 5, more
+    plan = page.js("HD.live.plan()")
+    assert [len(plan["panes"]), len(plan["curves"])] == {"history": [2, 0], "curve": [0, 2], "fall": [2, 2], "land": [0, 0], "piano": [1, 0]}[view]
+    if view != "land":
+        place = page.js(f"""(() => {{ const p = HD.live.plan(), q = (p.panes[0] || p.curves[0]), r = document.querySelector('{OVER}').getBoundingClientRect(), a = p.axis, t = Math.log(3000 / a.fmin) / Math.log(a.fmax / a.fmin);
+            return q.turned ? [r.left + (q.x + t * q.w) / p.R, r.top + (q.y + q.h / 2) / p.R] : [r.left + (q.x + q.w / 2) / p.R, r.top + (q.y + q.h * (1 - t)) / p.R] }})()""")
+        hover(page, *place)
+        f = page.wait("(t => t && !document.querySelector('.tip').hidden && +t.split(' Hz')[0].replace(',', ''))(document.querySelector('.tip').textContent)")
+        assert abs(f - 3000) < 60
+    assert page.errors == [] and page.js("said") == []
+
+
+def test_the_newest_is_beside_the_curve_and_above_the_keys(page):
+    """And dragging moves the picture with the pointer, also where time runs up or down."""
+    for view, way in (("fall", 60), ("piano", -60)):
+        page.js(f"HD.live.set({{view: '{view}', speed: 240}})")
+        play(page, 1, 60)
+        page.wait("HD.live.stats().columns > HD.live.plan()?.span + 120", 30)
+        page.js("HD.audio.pause()")
+        settle(page)
+        x, y = page.js(f"(() => {{ const p = HD.live.plan(), q = p.panes[0], r = document.querySelector('{OVER}').getBoundingClientRect(); return [r.left + (q.x + q.w / 2) / p.R, r.top + (q.y + q.h / 2) / p.R] }})()")
+        page.drag_by(x, y, 0, -way)
+        page.wait("HD.live.parked != null")
+        page.js("HD.live.return()")
+        page.drag_by(x, y, 0, way)
+        settle(page)
+        assert page.js("HD.live.parked") is None, view  # towards the newest there is nothing more to see
+    assert page.errors == []
+
+
+def test_the_loudest_tones_have_names(page):
+    page.js("HD.live.set({scale: 'log'})")
+    play(page, 1, 200)  # 3 kHz lies between F#7 and G7
+    assert page.wait("HD.live.tones()[2].length && HD.live.tones()") == [["F#7"], ["F#7"], ["F#7"]]
+    page.js("HD.live.set({names: false})")
+    assert page.js("HD.live.tones()") == [[], [], []]
+    page.js("HD.live.set({names: true}); HD.play(HD.songs, 0)")
+    page.wait("HD.live.tones()[2][0] === 'B5'")
+    page.wait("HD.live.tones()[1].length === 0")  # it is on the left only
+    assert page.js("HD.live.tones()") == [["B5"], [], ["B5"]]
+
+
+def test_the_piano_lights_the_key_that_sounds(page):
+    page.js("HD.live.set({view: 'piano'})")
+    play(page, 0, 300)
+    lit = page.js(f"""(() => {{ const p = HD.live.plan(), k = p.keys, d = document.querySelector('{OVER}').getContext('2d'), o = []; for (let n = 21; n <= 108; n++) {{
+        const c = d.getImageData(Math.round(k.x + (n - 20.5) * k.w / 88), Math.round(k.y + k.h * .3), 1, 1).data; if (Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]) > 40) o.push(n) }} return o }})()""")
+    assert lit == [83]  # B5, at 988 Hz
+
+
+def test_balance_changes_the_picture_and_not_the_levels(page):
+    level = {}
+    for tilt in (0, 4.5):
+        page.js(f"HD.live.set({{tilt: {tilt}, levels: 60, glow: false}})")
+        play(page, 1, 200)
+        level[tilt] = page.wait(LEVEL.format(3000, -14))[0], page.js("""(() => { const d = HD.live.pixels(), p = HD.live.plan(), q = p.curves[1], y = Math.round(p.tall * (1 - 3000 / 22050)); let far = 0;
+            for (let k = -6; k < 7; k++) for (let x = 0; x < q.w; x++) { const i = 4 * ((y + k) * d.width + q.x + x); if (d.data[i] + d.data[i + 1] + d.data[i + 2] > 200) far = Math.max(far, x / q.w) } return far })()""")
+    assert level[0][0] == pytest.approx(level[4.5][0], abs=.6)
+    assert level[4.5][1] - level[0][1] == pytest.approx(4.5 * 1.585 / 60, abs=.04)  # 3 kHz is 1.585 octaves above 1 kHz
+
+
+def test_glow_leaves_bright_places_alone(page):
+    page.js("HD.live.set({colours: 'Grey', levels: 60, tilt: 0, scale: 'log', view: 'history'})")
+    play(page, 1, 250)
+    page.wait("HD.live.stats().columns > HD.live.plan()?.span + 60")
+    page.key("z")
+    read = """(() => { const d = HD.live.pixels(), p = HD.live.plan(), q = p.panes[1], at = f => { const y = Math.round(p.tall * (1 - Math.log(f / 20) / Math.log(22050 / 20))), i = 4 * (y * d.width + Math.round(q.x + q.w / 2)), row = 4 * d.width; return Math.max(d.data[i - row], d.data[i], d.data[i + row]) }; return [at(3000), at(3600)] })()"""
+    page.js("HD.live.set({glow: false})")
+    bright, dark = page.js(read)
+    page.js("HD.live.set({glow: true})")
+    bright_, dark_ = page.js(read)
+    assert bright > 170 and abs(bright_ - bright) <= 3 and dark_ > dark
+
+
+def test_looks_are_saved_by_name(page):
+    page.click(SHEET)
+    pick = "document.querySelector('#looks select')"
+    assert page.js(f"{pick}.value") == "set:As at first"
+    page.set("#looks select", "set:Night piano")
+    assert page.js("[HD.live.look.view, HD.live.look.colours]") == ["piano", "Inferno"] and page.js("document.querySelector('.way').value") == "piano"
+    assert page.js("[...document.querySelectorAll('#looks [data-k]:disabled')].map(e => e.dataset.k)").count("scale") == 1  # the piano has its own
+    page.set("#looks [data-k=colours]", "Ocean")
+    assert page.js(f"{pick}.selectedOptions[0].text") == "Your settings"
+    page.js("[...document.querySelectorAll('#looks .btn')].find(b => b.textContent === 'Save as…').click()")
+    page.wait("document.querySelector('#dlg').open")
+    page.js("document.querySelector('#dlg input').value = 'Deep <b>water</b>'; document.querySelector('#dlg .go').click()")
+    page.wait(f"{pick}?.value === 'own:Deep <b>water</b>'")
+    page.set("#looks select", "set:As at first")
+    assert page.js("HD.live.look") == LOOK
+    page.reload()
+    page.connect()
+    page.tab("Sound")
+    page.click(SHEET)
+    page.set("#looks select", "own:Deep <b>water</b>")
+    assert page.js("[HD.live.look.view, HD.live.look.colours]") == ["piano", "Ocean"]
+    page.js("[...document.querySelectorAll('#looks .btn')].find(b => b.textContent === 'Delete').click()")
+    assert page.js("[...document.querySelectorAll('#looks optgroup')].map(g => g.label)") == ["Ready-made"] and page.errors == []
+
+
+def test_a_look_that_is_no_look(page):
+    """What is saved may come from an older Oli, or from a file."""
+    page.js("HD.live.set({view: 'constructor', contrast: 'toString', tilt: 7, colours: 'Magma'})")
+    assert page.js("HD.live.look") == {**LOOK, "colours": "Magma"}
+
+
+def test_a_bar_with_the_frequencies_parts_the_sides(page):
+    """It lies between them in each view with two sides. The sides are equally wide, and it says the frequency under the pointer."""
+    play(page, 1, 60)
+    for view in ("split", "history", "curve"):
+        for axis, bar, edge in (("both", True, True), ("middle", True, False), ("edges", False, True)):
+            for mirror in (True, False):
+                page.js(f"HD.live.set({{view: '{view}', axis: '{axis}', mirror: {json.dumps(mirror)}}})")
+                page.wait("HD.live.stats().columns && HD.live.plan()")
+                plan = page.js("HD.live.plan()")
+                boxes = plan["panes"] + plan["curves"]
+                sides = [[b for b in boxes if b["side"] == n] for n in (0, 1)]
+                left, right = [(min(b["x"] for b in s), max(b["x"] + b["w"] for b in s)) for s in sides]
+                assert left[1] - left[0] == right[1] - right[0] and (left[0] > 0) == edge and plan["w"] - right[1] == left[0]
+                assert (plan["mid"] is not None) == bar
+                if bar:
+                    assert (plan["mid"]["x"], plan["mid"]["x"] + plan["mid"]["w"]) == (left[1], right[0])
+    page.js("HD.live.set({view: 'split', axis: 'both', mirror: true, scale: 'log'})")
+    page.wait("HD.live.stats().columns && HD.live.plan()")
+    ink = f"""(() => {{ const p = HD.live.plan(), q = p.mid, d = document.querySelector('{OVER}').getContext('2d').getImageData(q.x + 8, Math.round(p.tall * .5) - 7, q.w - 16, 14).data; let n = 0; for (let i = 0; i < d.length; i += 4) n += d[i] > 200; return n }})()"""
+    before = page.js(ink)
+    x, y = page.js(f"(() => {{ const p = HD.live.plan(), q = p.panes[0], r = document.querySelector('{OVER}').getBoundingClientRect(); return [r.left + q.x + 30, r.top + p.tall * .5] }})()")
+    hover(page, x, y)
+    page.wait(f"{ink} > {before + 100}")
+    page.js("HD.live.set({channels: 'mix'})")
+    assert page.wait("(p => p?.one && [p.mid])(HD.live.plan())") == [None]  # there is one side only
+    assert page.errors == []

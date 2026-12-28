@@ -55,13 +55,13 @@ def test_skipped_songs_are_not_in_the_log(page):
     assert page.js("HD.store.get('log',[])") == []
 
 
-def test_log_limit(page):
+def test_the_log_has_no_limit(page):
     ids = songs(page)
     page.js(f"HD.store.change('log',()=>Array.from({{length:20000}},(_,n)=>[n+1,'{ids['Meenamma']}',5]));HD.enough=()=>.3;HD.play([{AASAI}[0]],0)")
     page.wait(f"HD.store.get('plays',{{}})['{ids['Pulveli']}']")
     page.wait("HD.audio.ended")
     log = page.js("(l=>[l.length,l[0][0],l.at(-1)[1]])(HD.store.get('log'))")
-    assert log == [20000, 2, ids["Pulveli"]] and page.js("Object.values(HD.store.get('plays'))[0][0]") == 1
+    assert log == [20001, 1, ids["Pulveli"]] and page.js("Object.values(HD.store.get('plays'))[0][0]") == 1
 
 
 def local(page, days, hour):

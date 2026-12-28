@@ -549,7 +549,7 @@ def test_no_word_about_versions_without_a_connection(app, site):
 PUBLISHED = """window.asked = []; { const real = fetch; window.fetch = async (u, ...a) => { u = String(u); asked.push(u); if (u.startsWith('https://nifraz.github.io/oli/version.json')) return new Response(JSON.stringify({version: %s, build: 'x'})); return real(u, ...a) } }"""
 
 
-@pytest.mark.parametrize("online,says", [("3.0.0", "newest"), ("2.9.0", "newest"), ("3.1.10", "Oli 3.1.10 is out"), ("10.0.0", "Oli 10.0.0 is out")])
+@pytest.mark.parametrize("online,says", [("3.0.0", "newest"), ("2.9.0", "newest"), ("3.2.10", "Oli 3.2.10 is out"), ("10.0.0", "Oli 10.0.0 is out")])
 def test_player_html_looks_only_when_asked(library, open_page, monkeypatch, online, says):
     """The page in the music folder needs no internet, and does not go there by itself."""
     page = open_page(library)

@@ -3,6 +3,44 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.2.0
+
+A server for everyone at home:
+
+- **Profiles.** With `--profiles`, the server asks who is listening. Each listener has favourites, ratings, playlists and plays of their own, the same
+  on all their devices, with a PIN if they like. What this browser had before can come along.
+- **Shared playlists.** Private at first. The one who made it chooses who sees it, and whether they may change it.
+- **A remote.** Another device with your profile shows what plays, controls it, and takes the queue over.
+- **An owner.** Looking for new songs now needs the code that the server prints when it starts. The plays from before Oli (`heard.json`) go to the
+  owner only.
+- **New songs show up by themselves:** `--rescan MINUTES` looks for them, and open pages offer to show them.
+- **Quieter:** only some songs are transcoded at once, and two listeners of one song share the work.
+
+For the eyes:
+
+- **Five skins:** Record, Cinema, Lamps, Signboard and Palm leaf.
+- **What plays, in large** (G): the object of the skin on the whole screen. Radio has one now too. They are also in the mini player.
+- **Home in two columns** in a wide window, with *Your week*.
+- **More views of the sound** in the live view: history only, curve only, waterfall, mountains and piano. With nine ready-made looks, looks of your
+  own, and new settings for contrast, balance, lowest frequency, the size of the curve, lines and grid.
+  A bar with the frequencies parts the left side from the right.
+- **Both sides on a phone.** In a narrow place, the live view showed the left side only.
+- **A clearer live view:** the glow no longer washes out what is bright, the bass is drawn finely, the loudest tones have their names, and the levels
+  settle at once when the music begins.
+
+For the ears:
+
+- **Levelling without tags.** Songs without ReplayGain are measured, and levelled from then on.
+- **Filters for headphones** in the equaliser, from AutoEq or your own.
+- **Joining without a gap** also for MP3, AAC and Opus.
+
+And:
+
+- **The history has no limit any more.** It was cut after 20,000 plays. It moves to the browser's database by itself.
+- **Import of `.m3u8` playlists.** The ones that Oli writes no longer hold the token of the server.
+- **A check-up of the library:** songs that are there twice, and covers, years and names that are missing.
+- **ListenBrainz,** off until you give it your token.
+
 ## 3.1.2
 
 - **Lyrics from the film database come in the script of the song's language tag:** Tamil script if the tag says Tamil, else English letters. If the

@@ -195,13 +195,13 @@ def slow(tmp_path, monkeypatch):
     monkeypatch.setenv("OLI_SERVE_QUIET", "1")
     running = []
 
-    def start(script, cache_mb=50):
+    def start(script, cache_mb=50, jobs=0):
         (tmp_path / "music").mkdir()
         (tmp_path / "music/a.flac").write_bytes(b"x")
         program = tmp_path / "ffmpeg.py"
         program.write_text(f"#!{sys.executable}\nimport sys, time\nopen({str(tmp_path / 'runs')!r}, 'a').write('x')\nout = sys.stdout.buffer\n{script}\n")
         program.chmod(0o755)
-        srv = serve.make_server(tmp_path / "music", port=0, cache_dir=tmp_path / "cache", cache_mb=cache_mb, ffmpeg_bin=str(program))
+        srv = serve.make_server(tmp_path / "music", port=0, cache_dir=tmp_path / "cache", cache_mb=cache_mb, ffmpeg_bin=str(program), jobs=jobs)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         running.append(srv)
         return f"http://127.0.0.1:{srv.server_address[1]}/stream/a.flac?format=opus", tmp_path / "runs", tmp_path / "cache"
@@ -227,6 +227,38 @@ def test_a_slow_listener_keeps_nobody_waiting(slow):
     assert len(data) == 30_000_000 and time.time() - start < 8
     assert 10 + len(first.read()) == 30_000_000 and runs.read_text() == "x"
     first.close()
+
+
+@needs_script
+def test_only_so_many_songs_are_made_at_once(slow, tmp_path):
+    """Several people start different songs. All of them get theirs, one after the other."""
+    url, runs, _ = slow(f"""
+import os
+os.mkdir({str(tmp_path / 'busy')!r})  # there may be only one
+out.write(b'a' * 1000); out.flush(); time.sleep(.2)
+os.rmdir({str(tmp_path / 'busy')!r})""", jobs=1)
+    for name in "bcd":
+        (tmp_path / f"music/{name}.flac").write_bytes(b"x")
+    got = []
+    jobs = [threading.Thread(target=lambda u=url.replace("a.flac", f"{name}.flac"): got.append(_raw(u)[2])) for name in "abcd"]
+    [j.start() for j in jobs]
+    [j.join() for j in jobs]
+    assert got == [b"a" * 1000] * 4 and runs.read_text() == "xxxx"
+
+
+@needs_script
+def test_who_leaves_the_line_keeps_no_place(slow, tmp_path):
+    url, runs, cache = slow("while True:\n    out.write(b'a' * 100_000); out.flush(); time.sleep(.01)", jobs=1)
+    (tmp_path / "music/b.flac").write_bytes(b"x")
+    first = _get(url)
+    first.read(10)
+    port = int(url.split(":")[2].split("/")[0])
+    with socket.create_connection(("127.0.0.1", port)) as s:  # wants another song, and goes
+        s.sendall(b"GET /stream/b.flac?format=opus HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        time.sleep(.3)
+    assert runs.read_text() == "x"  # it had to wait
+    first.close()
+    _until(lambda: not list(cache.iterdir()), 10)  # nothing goes on for nobody
 
 
 @needs_script
@@ -482,6 +514,7 @@ def open_server(tmp_path, monkeypatch):
         srv = serve.make_server(tmp_path / "m", port=0, cache_dir=tmp_path / "c", **options)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         running.append(srv)
+        start.server = srv
         return srv.server_address[1], scans
     yield start
     for srv in running:
@@ -489,9 +522,14 @@ def open_server(tmp_path, monkeypatch):
         srv.server_close()
 
 
-def _ask(port, method, path, origin=None, host=None):
+def _owner(server):
+    """The key of a device whose user typed the code."""
+    return server.people.own(None, server.people.code)[0]
+
+
+def _ask(port, method, path, origin=None, host=None, key=None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-    c.request(method, path, headers={**({"Origin": origin} if origin else {}), **({"Host": host} if host else {})})
+    c.request(method, path, headers={**({"Origin": origin} if origin else {}), **({"Host": host} if host else {}), **({"X-Oli-Key": key} if key else {})})
     r = c.getresponse()
     r.read()
     c.close()
@@ -516,17 +554,19 @@ def test_oli_itself_can_ask_without_a_token(open_server, origin):
     port, scans = open_server()
     host = "192.168.1.5:8080"
     assert _ask(port, "GET", "/_Player/library.js", origin, host)[:2] == (200, origin)
-    assert _ask(port, "POST", "/api/scan", origin, host)[:2] == (202, origin) and scans == [1]
-    assert _ask(port, "POST", "/api/scan")[0] in (200, 202)  # not from a browser
+    key = _owner(open_server.server)
+    assert _ask(port, "POST", "/api/scan", origin, host, key)[:2] == (202, origin) and scans == [1]
+    assert _ask(port, "POST", "/api/scan", key=key)[0] in (200, 202)  # not from a browser
 
 
 @pytest.mark.parametrize("options", [{"cors_origin": "*"}, {"cors_origin": "https://my.example"}])
 def test_other_addresses_can_be_let_in(open_server, options):
     port, _ = open_server(**options)
     assert _ask(port, "GET", "/_Player/library.js", "https://my.example")[1] == "https://my.example"
-    assert _ask(port, "POST", "/api/scan", "https://my.example")[0] == 202
+    key = _owner(open_server.server)
+    assert _ask(port, "POST", "/api/scan", "https://my.example", key=key)[0] == 202
     if options["cors_origin"] != "*":
-        assert _ask(port, "POST", "/api/scan", "https://evil.example")[0] == 403
+        assert _ask(port, "POST", "/api/scan", "https://evil.example", key=key)[0] == 403
 
 
 def test_a_foreign_name_for_this_computer_gets_nothing(open_server):
@@ -550,7 +590,7 @@ def test_ones_own_name_can_be_used(open_server, options):
 def test_its_own_page_can_scan_whatever_else_is_let_in(open_server, token):
     port, _ = open_server(cors_origin="https://my.example", token=token)
     for host in ("127.0.0.1:8080", "192.168.1.5:8080"):
-        assert _ask(port, "POST", "/api/scan?token=abc", f"http://{host}", host)[0] in (200, 202), host
+        assert _ask(port, "POST", "/api/scan?token=abc", f"http://{host}", host, _owner(open_server.server))[0] in (200, 202), host
 
 
 def test_one_address_let_in_is_not_every_name(open_server):
@@ -595,7 +635,7 @@ def terminal(tmp_path):
         env = {k: v for k, v in os.environ.items() if k not in ("OLI_SERVE_QUIET", "OLI_TOKEN")}
         out = (tmp_path / "printed").open("w+b")
         run = subprocess.Popen([sys.executable, serve.__file__, str(tmp_path / "m"), "--port", "0", "--cache-dir", str(tmp_path / "c"),
-                                "--web-dir", str(tmp_path / "none"), *options],
+                                "--web-dir", str(tmp_path / "none"), "--data-dir", str(tmp_path / "data"), *options],
                                stdout=out, stderr=subprocess.STDOUT, env={**env, "PYTHONIOENCODING": "utf-8", **environment})
         running.append((run, out))
 
@@ -663,9 +703,10 @@ def test_the_terminal_says_why_a_name_is_refused(terminal):
 def test_the_terminal_tells_of_a_scan(open_server, monkeypatch, capsys):
     monkeypatch.delenv("OLI_SERVE_QUIET")
     port, _ = open_server()
+    key = _owner(open_server.server)
 
     def scan():
-        _until(lambda: _ask(port, "POST", "/api/scan")[0] == 202)
+        _until(lambda: _ask(port, "POST", "/api/scan", key=key)[0] == 202)
     scan()
     said = []
     _until(lambda: said.append(capsys.readouterr().out) or "0 songs, 0 albums" in "".join(said))
@@ -691,3 +732,162 @@ def test_colours_only_in_a_terminal(monkeypatch):
     assert serve.has_colours(Screen()) and not serve.has_colours(io.StringIO())
     monkeypatch.setenv("NO_COLOR", "1")
     assert not serve.has_colours(Screen())
+
+
+# ---- a server for several people
+def _post(port, path, said=None, key=None, headers=None):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    c.request("POST", path, body=json.dumps(said or {}), headers={"Content-Type": "application/json", **({"X-Oli-Key": key} if key else {}), **(headers or {})})
+    r = c.getresponse()
+    out = r.status, json.loads(r.read())
+    c.close()
+    return out
+
+
+def _json(port, path, key=None):
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    c.request("GET", path, headers={"X-Oli-Key": key} if key else {})
+    r = c.getresponse()
+    out = r.status, json.loads(r.read())
+    c.close()
+    return out
+
+
+def test_only_the_owner_starts_a_scan(open_server):
+    port, scans = open_server()
+    assert _ask(port, "POST", "/api/scan")[0] == 403 and scans == []
+    assert _post(port, "/api/people/own", {"code": "WRONG"})[0] == 401
+    status, said = _post(port, "/api/people/own", {"code": open_server.server.people.code.lower(), "device": "Desk"})
+    assert status == 200 and said["me"] is None
+    assert _ask(port, "POST", "/api/scan", key=said["key"])[0] == 202 and scans == [1]
+    assert _json(port, "/api/meta")[1]["owner"] is False and _json(port, "/api/meta", said["key"])[1]["owner"] is True
+
+
+def test_the_plays_from_before_oli_are_the_owners(open_server, tmp_path):
+    """Else everyone's Home and year would count what one of them played."""
+    port, _ = open_server()
+    file = tmp_path / "m/_Player/info.js"
+    file.write_text(info.handed("INFO", {"v": 1, "presets": {"Mine": [1] * 10}, "heard": {"song": [1700000000]}, "lost": {"2024": 3}}), "utf-8")
+    for path in ("/_Player/info.js", "/_Player//info.js", "/./_Player/info.js", "/_Player/info.js?v=1"):
+        status, headers, body = _raw(f"http://127.0.0.1:{port}{path}")
+        if status == 200:
+            assert b"heard" not in body and b"1700000000" not in body and b"Mine" in body
+            assert headers["cross-origin-resource-policy"] == "same-origin"
+    status, headers, body = _raw(f"http://127.0.0.1:{port}/_Player/info.js", Range="bytes=0-9999")
+    assert b"heard" not in body
+    packed = _raw(f"http://127.0.0.1:{port}/_Player/info.js", **{"Accept-Encoding": "gzip"})
+    assert b"heard" not in gzip.decompress(packed[2])
+    assert _raw(f"http://127.0.0.1:{port}/_Player/info.js", **{"If-None-Match": packed[1]["etag"]})[0] == 304
+    assert _ask(port, "HEAD", "/_Player/info.js")[0] == 200
+    assert _ask(port, "GET", "/api/heard")[0] == 403
+    assert _json(port, "/api/heard", _owner(open_server.server)) == (200, {"heard": {"song": [1700000000]}, "lost": {"2024": 3}})
+    file.write_text(info.handed("INFO", {"v": 1, "presets": {}}), "utf-8")
+    assert _raw(f"http://127.0.0.1:{port}/_Player/info.js")[2] == file.read_bytes()
+
+
+def test_profiles_are_off_unless_asked_for(open_server):
+    port, _ = open_server()
+    meta = _json(port, "/api/meta")[1]
+    assert meta["profiles"] is False and meta["me"] is None
+    assert _json(port, "/api/people")[0] == 404 and _post(port, "/api/people/add", {"name": "Anna"})[0] == 404
+
+
+def test_a_profile_over_the_network(open_server):
+    port, _ = open_server(profiles=True)
+    status, anna = _post(port, "/api/people/add", {"name": "Anna", "pin": "1234", "device": "Phone"})
+    assert status == 200 and _json(port, "/api/people")[1]["people"] == [anna["me"]]
+    assert _json(port, "/api/meta", anna["key"])[1]["me"]["name"] == "Anna"
+    assert _post(port, "/api/people/enter", {"id": anna["me"]["id"], "pin": "4321"})[0] == 401
+    desk = _post(port, "/api/people/enter", {"id": anna["me"]["id"], "pin": "1234", "device": "Desk"})[1]["key"]
+    assert _post(port, "/api/people/sync", {"since": 0, "changes": [["fav", "\u0b95", 1, 5]]}, anna["key"])[1]["done"]
+    assert _post(port, "/api/people/sync", {"since": 0, "changes": []}, desk)[1]["changes"] == [["fav", "\u0b95", 1, 5]]
+    assert [d["label"] for d in _post(port, "/api/people/me", {}, desk)[1]["devices"]] == ["Desk", "Phone"]
+    assert _post(port, "/api/people/me", {"name": "Annie"}, desk)[1]["me"]["name"] == "Annie"
+    assert _post(port, "/api/people/leave", {}, desk)[0] == 200
+    assert _post(port, "/api/people/sync", {"since": 0, "changes": []}, desk)[0] == 403
+    assert _post(port, "/api/people/sync", {"since": 0, "changes": []})[0] == 403
+    assert _post(port, "/api/people/nonsense", {}, anna["key"])[0] == 404
+
+
+def test_a_key_in_an_address_opens_nothing(open_server):
+    """It would be in the history of the browser and in the log of a proxy."""
+    port, _ = open_server(profiles=True)
+    key = _post(port, "/api/people/add", {"name": "Anna"})[1]["key"]
+    assert _post(port, f"/api/people/me?key={key}&X-Oli-Key={key}")[0] == 403
+
+
+def test_other_websites_do_not_reach_the_profiles(open_server):
+    port, _ = open_server(profiles=True)
+    assert _post(port, "/api/people/add", {"name": "Evil"}, headers={"Origin": "https://evil.example"})[0] == 403
+    assert _ask(port, "GET", "/api/people", "https://evil.example")[1] is None
+    assert _json(port, "/api/people")[1]["people"] == []
+
+
+def test_with_a_token_the_profiles_need_it_too(open_server):
+    port, _ = open_server(profiles=True, token="abc")
+    assert _post(port, "/api/people/add", {"name": "Anna"})[0] == 401
+    assert _json(port, "/api/people")[0] == 401
+    assert _post(port, "/api/people/add?token=abc", {"name": "Anna"})[0] == 200
+
+
+@pytest.mark.parametrize("body,length,want", [(b"{", None, 400), (b"[]", None, 400), (b"[" * 9000, None, 400), (b"{}", "x", 400), (b"{}", "-5", 400), (b"", "999999999", 413)])
+def test_what_nobody_can_read(open_server, body, length, want):
+    port, _ = open_server(profiles=True)
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    c.putrequest("POST", "/api/people/add")
+    c.putheader("Content-Length", length or str(len(body)))
+    c.endheaders(body)
+    assert c.getresponse().status == want
+    c.close()
+
+
+def test_a_page_can_ask_from_another_address(open_server):
+    port, _ = open_server(profiles=True)
+    assert "X-Oli-Key" in _ask(port, "OPTIONS", "/api/people/add", "https://nifraz.github.io")[2].headers["Access-Control-Allow-Headers"]
+
+
+def test_the_library_is_the_same_until_a_song_changes(open_server, tmp_path):
+    port, _ = open_server()
+    file, ids_ = tmp_path / "m/_Player/library.js", []
+    for built, title in (("2026-01-01T10:00:00", "One"), ("2026-01-02T10:00:00", "One"), ("2026-01-03T10:00:00", "Two and more")):
+        file.write_text(info.handed("LIBRARY", {"v": 1, "built": built, "albums": [{"t": title}]}), "utf-8")
+        os.utime(file, ns=(len(ids_) * 10**9, len(ids_) * 10**9))
+        ids_.append(_json(port, "/api/meta")[1]["library"])
+    assert ids_[0] == ids_[1] != ids_[2]
+
+
+def test_it_looks_for_new_songs_by_itself(make_flac, tmp_path, monkeypatch):
+    monkeypatch.setenv("OLI_SERVE_QUIET", "1")
+    music = tmp_path / "music"
+    make_flac(music / "A/1.flac", TITLE="One")
+    build_player.build(music, progress=lambda *_: None)
+    built, build = [], build_player.build
+    monkeypatch.setattr(build_player, "build", lambda *a, **k: built.append(1) or build(*a, **k))
+    srv = serve.make_server(music, port=0, cache_dir=tmp_path / "c", rescan=.005)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        before = _json(srv.server_address[1], "/api/meta")[1]["library"]
+        time.sleep(1)
+        assert built == []  # nothing is new
+        make_flac(tmp_path / "2.flac", TITLE="Two", freq=600).rename(music / "A/2.flac")  # whole at once
+        _until(lambda: _json(srv.server_address[1], "/api/meta")[1]["library"] != before, 15)
+        count = len(built)
+        time.sleep(1)
+        assert len(built) == count
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_profiles_from_the_command_line(terminal, tmp_path):
+    port, stop = terminal("--profiles", "--data-dir", str(tmp_path / "data"))
+    key = _post(port, "/api/people/add", {"name": "Anna"})[1]["key"]
+    _ask(port, "GET", ONE)
+    printed = stop()
+    assert "Profiles  on" in printed and "Alai (2003)" not in printed.split("Ctrl+C to stop")[1]  # who listens to what is their own affair
+    code = printed.split("Owner     ")[1].split()[0]
+    port, stop = terminal("--profiles", "--data-dir", str(tmp_path / "data"), "--show-songs")
+    assert _json(port, "/api/meta", key)[1]["me"]["name"] == "Anna"
+    assert _post(port, "/api/people/own", {"code": code}, key)[0] == 401  # a new one at each start
+    _ask(port, "GET", ONE)
+    assert "One, Alai (2003)" in stop()

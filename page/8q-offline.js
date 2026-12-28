@@ -25,7 +25,7 @@ const offline=HD.offline={
   async _saveIndex(){await offDb('meta','readwrite',t=>t.objectStore('meta').put(Object.fromEntries(offIndex),'index')).catch(()=>{})},
   async saveSnapshot(library,infoObj){if(IS_FILE||!library)return;
     const slim={v:library.v,built:library.built,albums:library.albums.map(a=>({p:a.p,t:a.t,y:a.y,o:a.o,by:a.by,c:a.c,v:a.v,h:a.h,q:a.q,m:a.m,s:a.s.map(s=>({i:s.i,f:s.f,t:s.t,a:s.a,c:s.c,l:s.l,g:s.g,n:s.n,k:s.k,d:s.d,rt:s.rt,ra:s.ra,b:s.b,m:s.m,ly:s.ly,x:s.x}))}))};
-    await offDb('meta','readwrite',t=>t.objectStore('meta').put({library:slim,info:infoObj||{}},'snapshot')).catch(()=>{})},
+    await offDb('meta','readwrite',t=>t.objectStore('meta').put({library:slim,info:{...infoObj,heard:undefined,lost:undefined}},'snapshot')).catch(()=>{})},
   async loadSnapshot(){try{const snap=await offDb('meta','readonly',t=>t.objectStore('meta').get('snapshot'));
     const lyr=await offDb('meta','readonly',t=>t.objectStore('meta').get('lyrics')).catch(()=>null);
     return snap?{...snap,lyrics:lyr||{}}:null}catch(e){return null}},

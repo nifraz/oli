@@ -4,7 +4,8 @@
 
 Serves _Player/* and audio files with HTTP Range (206) and CORS headers, plus
 optional ffmpeg transcoding (/stream/<path>?format=opus&bitrate=160) for mobile
-bandwidth savings and for what a browser does not play, such as ALAC in Chrome. Zero database required.
+bandwidth savings and for what a browser does not play, such as ALAC in Chrome. With --profiles each listener has
+favourites, ratings, playlists and plays of their own on all their devices (people.py).
 """
 import argparse
 import contextlib
@@ -31,7 +32,8 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import build_player
 import info
-from scan import AUDIO
+import people
+from scan import AUDIO, ScanStopped, changed
 
 HERE = Path(__file__).resolve().parent
 AUDIO_EXTS = set(AUDIO)
@@ -50,6 +52,8 @@ HOSTED = "https://nifraz.github.io"  # the published Oli
 LOCAL_NAMES = (".localhost", ".local", ".lan", ".home", ".home.arpa", ".internal", ".test", ".ts.net")
 WEB_PUBLIC = {"", "index.html", "manifest.webmanifest", "sw.js", "version.json", "presets-pack.json"}
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
+SMALL, LARGE = 20_000, 40_000_000  # bytes that may be sent to the server: for most things, and for what a profile saves
+BUILT = re.compile(rb'"built":\s*"[^"]*",?')
 
 mimetypes.add_type("audio/flac", ".flac")
 mimetypes.add_type("audio/mp4", ".m4a")
@@ -88,6 +92,7 @@ class Terminal:
     def __init__(self, music_root):
         self.library = music_root / "_Player" / "library.js"
         self.lock, self.seen, self.names, self.read = threading.Lock(), {}, {}, None
+        self.tells_songs = True
         self.colours = has_colours(sys.stdout)
 
     def paint(self, text, code):
@@ -136,7 +141,7 @@ class Terminal:
             self.once(f"{why or HTTPStatus(status).phrase}: /{path}", who, 31)
         elif path == "api/meta":  # the first thing that Oli asks
             self.once("connected", who, 32)
-        elif method == "GET" and Path(path).suffix.lower() in AUDIO_EXTS:
+        elif self.tells_songs and method == "GET" and Path(path).suffix.lower() in AUDIO_EXTS:
             path = path.removeprefix("stream/")
             self.once(self.songs().get(path) or Path(path).stem, who)
 
@@ -202,26 +207,45 @@ class TranscodeCache:
 
 class Transcode:
     """One run of ffmpeg into a file of its own. Everyone who asks for that song meanwhile reads the file as it grows,
-    so that nobody has to wait for the slowest listener."""
+    so that nobody has to wait for the slowest listener. It begins when one of the places is free."""
 
-    def __init__(self, cmd, path):
-        self.path, self.changed = path, threading.Condition()
+    def __init__(self, cmd, path, places):
+        self.cmd, self.path, self.changed = cmd, path, threading.Condition()
         self.size, self.ended, self.error, self.listeners = 0, False, "", 0
+        self.process, self.dropped = None, False
         self.errors = tempfile.TemporaryFile()  # a pipe that nobody reads would stop ffmpeg when it is full
         path.parent.mkdir(parents=True, exist_ok=True)
         self.out = path.open("wb")
-        try:
-            self.process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=self.errors)
-        except OSError:
-            self.out.close()
-            path.unlink(missing_ok=True)
-            raise
-        self.writer = threading.Thread(target=self._write, daemon=True)
+        self.writer = threading.Thread(target=self._write, args=(places,), daemon=True)
         self.writer.start()
 
-    def _write(self):
+    def _start(self):
+        with self.changed:  # not when the last listener has just left
+            if not self.dropped:
+                self.process = subprocess.Popen(self.cmd, stdout=subprocess.PIPE, stderr=self.errors)
+        return self.process
+
+    def _write(self, places):
+        error = "Nobody waits for it any more"
+        while not self.dropped:
+            if places.acquire(timeout=.25):
+                try:
+                    error = self._run()
+                finally:
+                    places.release()
+                break
+        self.out.close()
+        self.errors.close()
+        with self.changed:
+            self.ended, self.error = True, error
+            self.changed.notify_all()
+
+    def _run(self):
+        """Gives what went wrong."""
         error = ""
         try:
+            if not self._start():
+                return "Nobody waits for it any more"
             with self.out:
                 while chunk := self.process.stdout.read1(65536):
                     self.out.write(chunk)
@@ -229,17 +253,16 @@ class Transcode:
                     with self.changed:
                         self.size += len(chunk)
                         self.changed.notify_all()
-        except OSError as e:  # such as a full disk
+        except OSError as e:  # such as a full disk, or no ffmpeg
             error = str(e)
+            if not self.process:
+                return error
             self.process.kill()
         failed = self.process.wait() != 0 or not self.size
         if failed and not error:
             self.errors.seek(0)
             error = self.errors.read(8192).decode("utf-8", "replace").strip() or "Transcoding failed"
-        self.errors.close()
-        with self.changed:
-            self.ended, self.error = True, error
-            self.changed.notify_all()
+        return error
 
     def wait(self, whole):
         """For the first bytes, or for the whole file. False when it can't be had."""
@@ -263,8 +286,10 @@ class Transcode:
 
     def close(self, keep_as):
         """After the last listener. A whole file is kept for the next time, and anything else goes."""
-        if not self.ended:
-            self.process.kill()
+        with self.changed:
+            self.dropped = True
+            if self.process and not self.ended:
+                self.process.kill()
         self.writer.join()
         if keep_as and not self.error:
             for tries_left in range(9, -1, -1):
@@ -277,6 +302,52 @@ class Transcode:
                         time.sleep(.05)
         with contextlib.suppress(PermissionError):  # then it goes a day later, see TranscodeCache
             self.path.unlink(missing_ok=True)
+
+
+class Loudness:
+    """How loud a song is, in LUFS, for songs without ReplayGain tags. Measured when somebody plays it, once for everybody, and kept
+    in a file. One at a time and with little of the processor, since a song may be playing from the same computer."""
+
+    def __init__(self, file, ffmpeg):
+        self.file, self.ffmpeg = file, ffmpeg
+        self.nice = [shutil.which("nice"), "-n", "15"] if os.name == "posix" and shutil.which("nice") else []
+        self.lock, self.one = threading.Lock(), threading.Lock()
+        self.known = {}  # {path in the library: [time, size, LUFS or None]}
+        if file:
+            with contextlib.suppress(OSError, ValueError):
+                found = json.loads(file.read_text("utf-8"))
+                self.known = {k: v for k, v in found.items() if isinstance(v, list) and len(v) == 3} if isinstance(found, dict) else {}
+
+    def of(self, name, path):
+        st = path.stat()
+        key = [st.st_mtime_ns, st.st_size]
+        with self.one:
+            with self.lock:
+                had = self.known.get(name)
+            if had and had[:2] == key:
+                return had[2]
+            if not self.ffmpeg:
+                return None
+            try:
+                ran = subprocess.run([*self.nice, self.ffmpeg, "-hide_banner", "-nostdin", "-i", str(path), "-vn", "-map", "0:a:0", "-af", "ebur128=framelog=verbose", "-f", "null", "-"],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=180)
+            except (OSError, subprocess.TimeoutExpired):
+                return None  # it may go better the next time
+            said = re.findall(rb"I:\s+(-?[\d.]+) LUFS", ran.stderr)
+            lufs = float(said[-1]) if said and not ran.returncode else None
+            with self.lock:
+                self.known[name] = [*key, lufs]
+                self._save()
+            return lufs
+
+    def _save(self):
+        if not self.file:
+            return
+        with contextlib.suppress(OSError):  # it is measured again then
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            fresh = self.file.with_name(self.file.name + ".tmp")
+            fresh.write_text(json.dumps(self.known, ensure_ascii=False, separators=(",", ":")), "utf-8", errors="surrogatepass")
+            os.replace(fresh, self.file)
 
 
 def safe_resolve(root, rel_path):
@@ -314,16 +385,23 @@ def is_local_name(host):
 
 
 def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="", cors_origin="",
-                cache_dir=None, cache_mb=2048, ffmpeg_bin=None, verbose=False):
+                cache_dir=None, cache_mb=2048, ffmpeg_bin=None, verbose=False, jobs=0, rescan=0,
+                profiles=False, people_file=None, show_songs=None, loud_file=None):
+    """people_file: where the profiles and the owner's devices are kept. Without it they are gone when the server stops."""
     music_root = Path(music_root).resolve()
     terminal = Terminal(music_root)
+    terminal.tells_songs = not profiles if show_songs is None else show_songs
+    listeners, links = people.People(people_file), people.Links()
     web_root = Path(web_dir).resolve() if web_dir and Path(web_dir).is_dir() else None
     ffmpeg = ffmpeg_bin or shutil.which("ffmpeg")
     if cache_dir is None:
         cache_dir = Path(tempfile.gettempdir()) / "oli-transcode-cache"
     cache = TranscodeCache(cache_dir, cache_mb)
+    loudness = Loudness(loud_file, ffmpeg)
     packed, packed_locks = {}, {}  # {file: ((time, size), packed)}
     running, running_lock = {}, threading.Lock()  # {(file, format, bitrate): Transcode}
+    places = threading.BoundedSemaphore(jobs or max(2, (os.cpu_count() or 2) // 2))  # for ffmpeg. The others wait: one song takes seconds
+    read, read_lock = {}, threading.Lock()  # {name: ((time, size) of its file, what was made of it)}
     scan_lock = threading.Lock()
     scan_state = {"running": False, "last": None, "error": ""}
 
@@ -345,6 +423,40 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
         threading.Thread(target=worker, daemon=True).start()
         return True
 
+    def look_again():
+        """Now and then, for new songs. The library is only written anew when there are some, so that nobody is told of nothing."""
+        while not server.stopped.wait(rescan * 60):
+            try:
+                if changed(music_root, music_root / "_Player" / "cache.json"):
+                    run_scan()
+            except (ScanStopped, OSError) as e:
+                terminal.once(f"Did not look for new songs: {e}", "", 31)
+
+    def once_for(name, path, make):
+        """make(path), kept until the file changes. None without the file."""
+        with read_lock:
+            try:
+                st = path.stat()
+                key = st.st_mtime_ns, st.st_size
+                if read.get(name, (None,))[0] != key:
+                    read[name] = key, make(path)
+            except OSError:
+                return None
+            return read[name][1]
+
+    def library_id():
+        """Changes with the songs, and not with the time of the build."""
+        return once_for("library", music_root / "_Player" / "library.js", lambda p: hashlib.sha256(BUILT.sub(b"", p.read_bytes(), count=1)).hexdigest()[:16])
+
+    def split_info(path):
+        """info.js without the plays from before Oli, which are the owner's, and those plays. The first is None when the file has none and can go as it is."""
+        about = info.last(path)
+        plays = {k: about.pop(k) for k in ("heard", "lost") if k in about}
+        return info.handed("INFO", about).encode() if any(plays.values()) else None, plays
+
+    def shared_info():
+        return once_for("info", music_root / "_Player" / "info.js", split_info) or (None, {})
+
     @contextlib.contextmanager
     def transcoding(src, fmt, bitrate, cached_path):
         """The run of ffmpeg that makes this file, shared with whoever else listens to it. Or the file, if it was finished just now."""
@@ -355,7 +467,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             if not hit and (job is None or job.error):
                 cmd = [ffmpeg, "-v", "error", "-nostdin", "-i", str(src), "-vn", *FORMATS[fmt][2](bitrate), "pipe:1"]
                 folder = cached_path.parent if cached_path else Path(tempfile.gettempdir())
-                job = running[key] = Transcode(cmd, folder / f"oli-{os.getpid()}-{secrets.token_hex(8)}.tmp")
+                job = running[key] = Transcode(cmd, folder / f"oli-{os.getpid()}-{secrets.token_hex(8)}.tmp", places)
             if not hit:
                 job.listeners += 1
         if hit:
@@ -430,7 +542,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 return
             self.send_header("Access-Control-Allow-Origin", allow)
             self.send_header("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Authorization, Range, Content-Type")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Range, Content-Type, X-Oli-Key")
             self.send_header("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges, ETag")
 
         def _authed(self, qs):
@@ -440,11 +552,24 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             cand = hdr[7:].strip() if hdr.startswith("Bearer ") else (qs.get("token", [""])[0] or "")
             return hmac.compare_digest(cand, token)
 
+        def _who(self):
+            """Whose device asks: it says so with a key in a header, and never in an address, where others may read it."""
+            return listeners.who(self.headers.get("X-Oli-Key", ""))
+
+        def _takes_gzip(self):
+            takes = {k.strip().lower(): q.strip().replace(" ", "") for k, _, q in (part.partition(";") for part in self.headers.get("Accept-Encoding", "").split(","))}
+            return takes.get("gzip", "q=0") not in ("q=0", "q=0.0", "q=0.00", "q=0.000")
+
         def _send_json(self, status, payload):
-            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8", "replace")
+            packed_ = len(body) > 4096 and self._takes_gzip()
+            if packed_:
+                body = gzip.compress(body, 3, mtime=0)
             self.send_response(status)
             self._cors()
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            if packed_:
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -457,8 +582,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
 
         def _packed(self, path, st):
             """The text files packed, for whoever takes them so: the lyrics are then a sixth. Kept until the file changes."""
-            takes = {k.strip().lower(): q.strip().replace(" ", "") for k, _, q in (part.partition(";") for part in self.headers.get("Accept-Encoding", "").split(","))}
-            if path.suffix.lower() not in TEXT_EXTS or st.st_size < 1024 or takes.get("gzip", "q=0") in ("q=0", "q=0.0", "q=0.00", "q=0.000"):
+            if path.suffix.lower() not in TEXT_EXTS or st.st_size < 1024 or not self._takes_gzip():
                 return None
             key = (st.st_mtime_ns, st.st_size)
             with packed_locks.setdefault(path, threading.Lock()):  # two who ask at once wait for one packing, and others for none
@@ -567,6 +691,108 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             except ConnectionError:  # the listener left
                 pass
 
+        def _send_info(self, path, head_only):
+            """What goes with the library, but for the plays from before Oli."""
+            body = shared_info()[0]
+            if body is None:
+                return self._send_file(path, head_only=head_only)
+            etag = f'W/"{hashlib.sha256(body).hexdigest()[:24]}"'
+            if self.headers.get("If-None-Match") == etag:
+                self.send_response(HTTPStatus.NOT_MODIFIED)
+                self._cors()
+                self.send_header("ETag", etag)
+                self.end_headers()
+                return
+            self.send_response(HTTPStatus.OK)
+            self._cors()
+            self.send_header("Content-Type", (mimetypes.guess_type(path.name)[0] or "text/javascript") + "; charset=utf-8")
+            if self._takes_gzip():
+                body = gzip.compress(body, 6, mtime=0)
+                self.send_header("Content-Encoding", "gzip")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            if not head_only:
+                with contextlib.suppress(ConnectionError):
+                    self.wfile.write(body)
+
+        def _body(self, most):
+            """The JSON that came along, or {} without any."""
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                size = -1
+            if size < 0 or size > most:
+                self.close_connection = True  # what comes is not read
+                raise people.Refused(413 if size > 0 else 400, "That is too much at once" if size > 0 else "That can't be read")
+            raw = self.rfile.read(size)
+            try:
+                found = json.loads(raw) if raw else {}
+            except (ValueError, RecursionError):
+                found = None
+            if not isinstance(found, dict):
+                raise people.Refused(400, "That can't be read")
+            return found
+
+        def _people(self, what, said):
+            """What a page asks about profiles. Gives the answer, or raises Refused."""
+            who, get = self._who(), said.get
+            if what == "own":
+                key, me = listeners.own(who, get("code"), get("device", ""))
+                terminal.say("is an owner of this server now", self.client_address[0], 32)
+                return {"key": key, "me": me}
+            if not profiles:
+                raise people.Refused(404, "This server has no profiles")
+            if what == "add":
+                key, me = listeners.add(get("name"), get("pin", ""), get("device", ""), self.client_address[0])
+                return {"key": key, "me": me}
+            if what == "enter":
+                key, me = listeners.enter(get("id"), get("pin", ""), get("device", ""))
+                return {"key": key, "me": me}
+            if not who:
+                raise people.Refused(403, "This device is signed out")
+            if what == "sync":
+                return listeners.sync(who, get("since"), get("changes"))
+            if what == "shared":
+                return listeners.shared(who, get("known", {}))
+            if what == "share":
+                return listeners.share(who, get("name"), get("songs"), get("everyone"), get("with", []), get("edit"), get("id"))
+            if what == "edit":
+                return listeners.edit(who, get("id"), get("rev"), get("name"), get("songs"))
+            if what == "unshare":
+                listeners.unshare(who, get("id"))
+                return {}
+            if what in ("here", "others", "tell") and not who.profile:
+                raise people.Refused(403, "Only for a profile")
+            if what == "here":
+                label = next((d["label"] for d in listeners.devices(who) if d["here"]), "")
+                return links.here(who, label, get("tab"), get("state"), get("wait"))
+            if what == "others":
+                return links.others(who, get("tab"), get("known"), get("wait"))
+            if what == "tell":
+                links.tell(who, get("to"), get("what"))
+                return {}
+            if what == "me":
+                if "name" in said or "pin" in said:
+                    listeners.change(who, get("name"), get("pin"))
+                return {"me": listeners.about(who.profile), "devices": listeners.devices(who) if who.profile else []}
+            if what == "leave":
+                listeners.leave(who, get("device"))
+                links.forget(who, get("device") or who.device)
+            elif what == "remove":
+                listeners.remove(who, get("id"))
+            elif what == "unpin":
+                listeners.unpin(who, get("id"))
+            else:
+                raise people.Refused(404, "Not found")
+            return {}
+
+        def _refused(self, e):
+            self._send_json(e.status, {"error": str(e), **({"wait": e.wait} if e.wait else {})})
+
         def _handle_stream(self, rel_path, qs, head_only=False):
             src = safe_resolve(music_root, rel_path)
             if not src or not src.is_file() or src.suffix.lower() not in AUDIO_EXTS:
@@ -639,7 +865,16 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             origin = self.headers.get("Origin")
             if origin and not self._welcome(origin):
                 return self._send_error(HTTPStatus.FORBIDDEN, "Not from this website. Start serve.py with --token or --cors-origin to let it in")
+            if parsed.path.startswith("/api/people/"):
+                what = parsed.path.removeprefix("/api/people/")
+                try:
+                    return self._send_json(HTTPStatus.OK, self._people(what, self._body(LARGE if what == "sync" and self._who() else SMALL)))
+                except people.Refused as e:
+                    return self._refused(e)
             if parsed.path == "/api/scan":
+                who = self._who()
+                if not (who and who.owner):
+                    return self._send_error(HTTPStatus.FORBIDDEN, "Only the owner of the server can look for new songs. The code for it is in the terminal")
                 started = run_scan()
                 return self._send_json(HTTPStatus.ACCEPTED if started else HTTPStatus.OK,
                                        {"started": started, **scan_state})
@@ -668,6 +903,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 return self._send_error(HTTPStatus.UNAUTHORIZED, "Invalid or missing token")
 
             if raw_path == "api/meta":
+                who = self._who()
                 return self._send_json(HTTPStatus.OK, {
                     "app": "oli",
                     "v": 1,
@@ -675,7 +911,27 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                     "can_scan": True,
                     "formats": list(FORMATS) if ffmpeg else [],
                     "scan": scan_state,
+                    "library": library_id(),
+                    "profiles": profiles,
+                    "owner": bool(who and who.owner),
+                    "me": listeners.about(who.profile) if profiles and who and who.profile else None,
                 })
+
+            if raw_path == "api/people" and profiles:
+                return self._send_json(HTTPStatus.OK, {"people": listeners.everyone()})
+
+            if raw_path == "api/heard":  # the songs that the owner played before Oli
+                who = self._who()
+                if not (who and who.owner):
+                    return self._send_error(HTTPStatus.FORBIDDEN, "Only for the owner of the server")
+                return self._send_json(HTTPStatus.OK, shared_info()[1])
+
+            if raw_path.startswith("api/loudness/"):
+                name = raw_path[len("api/loudness/"):]
+                song = safe_resolve(music_root, name)
+                if not song or not song.is_file() or song.suffix.lower() not in AUDIO_EXTS:
+                    return self._send_error(HTTPStatus.NOT_FOUND, "Audio file not found")
+                return self._send_json(HTTPStatus.OK, {"lufs": loudness.of(song.relative_to(music_root).as_posix(), song)})
 
             if raw_path.startswith("stream/"):
                 return self._handle_stream(raw_path[len("stream/"):], qs, head_only=head_only)
@@ -683,13 +939,26 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             target = safe_resolve(music_root, raw_path)
             if not target or not target.is_file() or not is_allowed_music_path(raw_path, target):
                 return self._send_error(HTTPStatus.NOT_FOUND, "Not found")
+            if target == music_root / "_Player" / "info.js":
+                return self._send_info(target, head_only)
             # the player asks for covers with the time of the build
             immutable = raw_path.startswith("_Player/covers/") and raw_path.endswith(".webp") or "v" in qs and target.suffix.lower() in IMAGE_EXTS
             self._send_file(target, head_only=head_only, immutable=immutable)
 
-    server = ThreadingHTTPServer((host, port), Handler)
-    server.daemon_threads = True
-    server.terminal = terminal
+    class Server(ThreadingHTTPServer):
+        daemon_threads = True
+
+        def server_close(self):
+            self.stopped.set()
+            links.close()
+            super().server_close()
+            listeners.close()
+
+    server = Server((host, port), Handler)
+    server.stopped = threading.Event()
+    server.terminal, server.people = terminal, listeners
+    if rescan:
+        threading.Thread(target=look_again, daemon=True).start()
     return server
 
 
@@ -703,7 +972,16 @@ def lan_ip():
         return "127.0.0.1"
 
 
-def greet(server, folder, host, web_dir, token):
+def data_folder():
+    """Where programs of this system keep what is theirs."""
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "Oli"
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Application Support/Oli"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "oli"
+
+
+def greet(server, folder, host, web_dir, token, profiles=False):
     """The first lines: what is served, and the addresses to open."""
     paint, port, everywhere = server.terminal.paint, server.server_address[1], host in ("0.0.0.0", "::")
     songs = server.terminal.songs()
@@ -714,6 +992,8 @@ def greet(server, folder, host, web_dir, token):
     if everywhere:
         print(f"  Network   {paint(f'http://{lan_ip()}:{port}/', 36)}")
     print(f"  Smaller streams {'on' if shutil.which('ffmpeg') else 'off (ffmpeg not found)'}, {'access token needed' if token else 'no access token'}")
+    print(f"  Profiles  {'on' if profiles else 'off (--profiles gives each listener favourites and playlists of their own)'}")
+    print(f"  Owner     {paint(server.people.code, 1)}  (Oli asks for this code when you look for new songs{' or manage the profiles' if profiles else ''})")
     if not web_dir:
         print("  These addresses have no page yet. Make it with: python3 build_web.py --out dist")
     print("  Ctrl+C to stop\n", flush=True)
@@ -735,6 +1015,14 @@ def main():
     parser.add_argument("--cache-dir", type=Path, default=None, help="transcode cache directory")
     parser.add_argument("--cache-mb", type=int, default=2048, help="max transcode cache size in MB (default: 2048)")
     parser.add_argument("--build", action="store_true", help="run build_player.py before starting")
+    parser.add_argument("--profiles", action="store_true", default=os.environ.get("OLI_PROFILES", "") not in ("", "0"),
+                        help="each listener has a profile, with favourites, ratings, playlists and plays on all their devices (or OLI_PROFILES=1)")
+    parser.add_argument("--data-dir", type=Path, default=Path(os.environ["OLI_DATA"]) if os.environ.get("OLI_DATA") else data_folder(),
+                        help="where the profiles are kept (or OLI_DATA; default: %(default)s)")
+    parser.add_argument("--jobs", type=int, default=0, help="how many songs ffmpeg makes at once (default: half of the processors, and at least 2)")
+    parser.add_argument("--rescan", type=float, default=0, metavar="MINUTES", help="look for new songs every so many minutes (default: only when asked)")
+    parser.add_argument("--show-songs", action=argparse.BooleanOptionalAction, default=None,
+                        help="print which songs are loaded, and by which address (default: yes, and with --profiles no)")
     parser.add_argument("--verbose", action="store_true", help="also print every request")
     args = parser.parse_args()
     if sys.stdout:
@@ -749,8 +1037,9 @@ def main():
     web_dir = args.web_dir if args.web_dir and args.web_dir.is_dir() else None
     server = make_server(args.folder, host=args.host, port=args.port, web_dir=web_dir,
                          token=args.token, cors_origin=args.cors_origin,
-                         cache_dir=args.cache_dir, cache_mb=args.cache_mb, verbose=args.verbose)
-    greet(server, args.folder.resolve(), args.host, web_dir, args.token)
+                         cache_dir=args.cache_dir, cache_mb=args.cache_mb, verbose=args.verbose, jobs=max(0, args.jobs), rescan=max(0, args.rescan),
+                         profiles=args.profiles, people_file=args.data_dir / "people.db", loud_file=args.data_dir / "loudness.json", show_songs=args.show_songs)
+    greet(server, args.folder.resolve(), args.host, web_dir, args.token, args.profiles)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

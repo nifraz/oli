@@ -63,6 +63,15 @@ def scan(root, cache_file, accept_removals=False, progress=print, known=None):
     return [entry["song"] for entry in current.values()]
 
 
+def changed(root, cache_file):
+    """Is there something for a scan to do? Only the names, sizes and dates of the files are looked at."""
+    old = _load(Path(cache_file))
+    found = _files(Path(root))
+    return len(found) != len(old) or any(
+        (entry := old.get(path)) is None or (entry["size"], entry["mtime"], entry["song"].get("cover")) != (stat.st_size, stat.st_mtime_ns, cover)
+        for path, stat, cover in found)
+
+
 def created(stat):
     return int(getattr(stat, "st_birthtime", stat.st_ctime))
 

@@ -9,7 +9,8 @@ const parseAssign=t=>{t=(t||'').trim();if(!t)return null;let s=t[0]==='{'||t[0]=
 const PLAIN_HTTP=!IS_FILE&&!window.isSecureContext;
 const cleanBase=u=>String(u||'').trim().replace(/\/+$/,'');
 const withToken=(u,tok)=>!tok?u:u+(u.includes('?')?'&':'?')+'token='+encodeURIComponent(tok);
-const fetchHeaders=tok=>tok?{Authorization:'Bearer '+tok}:{};
+/* key: of this device, for a profile or for the owner of the server. It goes only in a header, never in an address, where others could read it */
+const fetchHeaders=(tok,key)=>({...tok?{Authorization:'Bearer '+tok}:{},...key?{'X-Oli-Key':key}:{}}),keyAt=base=>whos()[base||'']?.key||'';
 const canPlay=(()=>{const known={};return kind=>known[kind]??=(()=>{try{return!!document.createElement('audio').canPlayType(kind)}catch(e){return false}})()})();
 const OPUS='audio/ogg; codecs="opus"',PLAYED_AS={mp3:'audio/mpeg',aac:'audio/aac',wav:'audio/wav',ogg:'audio/ogg; codecs="vorbis"',oga:'audio/ogg; codecs="vorbis"',opus:OPUS};
 const endOf=s=>/\.(\w+)$/.exec(s?.f||'')?.[1].toLowerCase()||'',mimeOf=s=>({flac:'audio/flac',m4a:'audio/mp4'})[endOf(s)]||PLAYED_AS[endOf(s)]?.split(';')[0]||'audio/flac';
@@ -88,7 +89,7 @@ function httpSource(base,opts={}){
   /* with the time of the build the browser may keep it, and doesn't ask for each place that shows it */
   const coverAt=a=>{const u=rawUrl(within(a,a.c));return LIB?.built?u+(u.includes('?')?'&':'?')+'v='+encodeURIComponent(LIB.built):u};
   const fetchText=async path=>{const r=await fetch(withToken((root?root+'/':'')+path,tok),{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.text()};
-  return{kind:'http',label:root||'This server',base:root,token:tok,usesCors:true,directStream:true,supportsDirectAudio:true,hasPlayerDir:true,transcodes,canScan,
+  return{kind:'http',label:root||'This server',base:root,token:tok,profiles:!!opts.profiles,owner:!!opts.owner,me:opts.me||null,libraryId:opts.libraryId||'',usesCors:true,directStream:true,supportsDirectAudio:true,hasPlayerDir:true,transcodes,canScan,
     isCompact:()=>transcodes&&quality()!=='orig',
     rawUrl,streamUrl,
     /* a song that the server is still making has no length and can't be searched. This asks for it when it is ready */
@@ -103,7 +104,10 @@ function httpSource(base,opts={}){
     async loadLyrics(){try{return parseAssign(await fetchText('_Player/lyrics.js'))||{}}catch(e){return{}}},
     async loadStory(){try{return parseAssign(await fetchText('_Player/story.js'))||{}}catch(e){return{}}},
     async checkAvailable(){try{const r=await fetch(withToken((root?root+'/':'')+'_Player/library.js',tok),{method:'HEAD',headers:fetchHeaders(tok)});return r.ok}catch(e){return false}},
-    async rescan(){const r=await fetch(withToken((root?root:'')+'/api/scan',tok),{method:'POST',headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.json()},
+    async rescan(){const r=await fetch(withToken((root?root:'')+'/api/scan',tok),{method:'POST',headers:fetchHeaders(tok,keyAt(root))});if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status});return r.json()},
+    async meta(){const r=await fetch(withToken((root?root:'')+'/api/meta',tok),{headers:fetchHeaders(tok,keyAt(root))});if(!r.ok)throw Error('HTTP '+r.status);return r.json()},
+    /* how loud a song without ReplayGain tags is, measured by the server once for everybody. Without ffmpeg it can't */
+    async loudness(s){if(!transcodes)return null;const r=await fetch(withToken((root?root:'')+'/api/loudness/'+enc(rel(s)),tok),{headers:fetchHeaders(tok)});return r.ok?(await r.json()).lufs??null:null},
     dispose(){}}}
 
 function offlineSource(snap){
@@ -144,21 +148,26 @@ let recentFolder=null,recentSaved=null;async function rememberFolder(h,songs){re
     if(!id){id=crypto.randomUUID();try{await handleStore('dir:'+id,h)}catch(e){return}}}
   dirIds.set(h,id);HD.store.put('lastdir',id);rememberSource({kind:'folder',id,name:h.name,songs})}
 
+/* another person's data, because another library opens that has a profile of its own, or none. What plays now stops first, or it would be noted down for the wrong one */
+async function switchTo(id){if(PROFILE===id)return;note();if(saveTimer)saveQueue();savePlace();for(const a of A)a.pause();cur=null;queue=[];base=[];pos=-1;want=false;await logs.saved;PROFILE=id;HD.sync.ready=false;await logs.load();for(const k of KEEP)watchers.forEach(f=>f(k));HD.paintWho?.()}
+
 async function probeServer(base,token){
   const root=cleanBase(base);let meta={};
-  try{const r=await fetch(withToken((root?root:'')+'/api/meta',token),{headers:fetchHeaders(token)});if(r.ok)meta=await r.json()}catch(e){}
+  try{const r=await fetch(withToken((root?root:'')+'/api/meta',token),{headers:fetchHeaders(token,keyAt(root))});if(r.ok)meta=await r.json()}catch(e){}
   const get=async p=>{const r=await fetch(withToken((root?root+'/':'')+p,token),{headers:fetchHeaders(token)});if(!r.ok)throw Error('Could not load '+p+' (HTTP '+r.status+')');return parseAssign(await r.text())};
   const library=await get('_Player/library.js');let infoObj={};
   try{infoObj=(await get('_Player/info.js'))||{}}catch(e){}
+  /* the plays from before Oli are the owner's, and nobody else gets them */
+  if(meta.owner)try{const r=await fetch(withToken((root?root:'')+'/api/heard',token),{headers:fetchHeaders(token,keyAt(root))});if(r.ok)Object.assign(infoObj,await r.json())}catch(e){}
   return{library,infoObj,meta}}
 
 HD.connectServer=async(base,token='',quiet=false)=>{
   const root=cleanBase(base);
   const{library,infoObj,meta}=await probeServer(root,token);
-  const src=httpSource(root,{token,transcodes:!!meta.transcode,canScan:!!meta.can_scan});
+  const src=httpSource(root,{token,transcodes:!!meta.transcode,canScan:!!meta.can_scan,profiles:meta.profiles,owner:meta.owner,me:meta.me,libraryId:meta.library});
   HD.setSourceBackend(src);
-  saveSourceCfg({kind:'http',base:root,token});
-  HD.mountLibrary(library,infoObj);
+  saveSourceCfg({kind:'http',base:root,token});await switchTo(whoAt(sourceCfg()));
+  HD.mountLibrary(library,infoObj);HD.welcome();
   HD.offline?.saveSnapshot?.(library,infoObj);if(root)rememberSource({kind:'http',base:root,token,songs:HD.songs.length});
   if(!quiet)HD.say('Connected to '+(root||'this server')+(meta.transcode?' (transcoding ready)':'')+'.');
   return src};
@@ -174,7 +183,7 @@ HD.connectFolder=async(handle,quiet)=>{
   catch(e){scanned=await HD.scanFolder(handle);library=scanned.library;infoObj={}}
   const src=folderSource(handle,scanned);
   HD.setSourceBackend(src);
-  saveSourceCfg({kind:'folder',name:handle.name});
+  saveSourceCfg({kind:'folder',name:handle.name});await switchTo('');
   HD.mountLibrary(library,infoObj);recentSaved=rememberFolder(handle,HD.songs.length);
   if(typeof snd!=='undefined')await snd.connect(handle,true);
   if(!quiet)HD.say(opened(handle.name,scanned));
@@ -189,7 +198,7 @@ HD.connectFiles=async fileList=>{
   if(libFile){library=parseAssign(await libFile.text());const inf=map.get('_Player/info.js');if(inf)try{infoObj=parseAssign(await inf.text())||{}}catch(e){}}
   else{scanned=await HD.scanFileMap(map,top||'this folder');library=scanned.library;infoObj={}}
   const src=filesSource(map,top||'Selected folder',scanned);
-  HD.setSourceBackend(src);
+  HD.setSourceBackend(src);await switchTo('');
   HD.mountLibrary(library,infoObj);
   HD.say(opened(top||'folder',scanned));
   return src};

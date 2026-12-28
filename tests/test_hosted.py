@@ -394,7 +394,8 @@ def line(heavy, server, open_page):
                 self.wfile = Line(self.wfile)
 
             def do_GET(self):
-                asked.append([time.time(), self.path.split("?")[0].rsplit("/", 1)[-1], self.headers.get("Range")])
+                if not self.path.startswith("/api/"):  # what is asked about a song is not the song
+                    asked.append([time.time(), self.path.split("?")[0].rsplit("/", 1)[-1], self.headers.get("Range")])
                 super().do_GET()
         return Slowed
     page = open_page(server(root=heavy, handler=slowed))

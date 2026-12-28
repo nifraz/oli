@@ -63,8 +63,11 @@ echo "Starting Oli LAN server for: ${MUSIC_DIR}"
 echo "Tip: if another device on Wi-Fi cannot connect, allow port ${PORT} in your firewall."
 echo ""
 
+# each listener has a profile. The "Owner code" that is printed below makes the one who types it in Oli the owner of the server
 exec python3 "${HERE}/serve.py" "$MUSIC_DIR" \
     --host 0.0.0.0 \
+    --profiles \
+    --rescan 60 \
     --port "$PORT" \
     --web-dir "${HERE}/dist" \
     --cache-dir "${HOME}/.cache/oli-transcode"

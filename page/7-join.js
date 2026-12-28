@@ -18,8 +18,9 @@ async function*frames(s,at){let b=new Uint8Array(0),off=at,cur=-1,h=null;for(;;)
     for(;i+16<b.length;i++){if(b[i]!==255)continue;const g=frameAt(b,i);if(!g||h&&startOf(s,g)!==startOf(s,h)+h.size)continue;if(h)yield{data:b.slice(cur,i),n:startOf(s,h),size:h.size};cur=i;h=g;i+=g.len-1}
     if(!more.length){if(h)yield{data:b.slice(cur),n:startOf(s,h),size:h.size};return}if(cur>0){b=b.slice(cur);cur=0}}}
 /* the decoded sound from byte "at" on: {t: first sample, n: how many, p: one array for each channel}. It stays only a little ahead of whoever takes it */
-async function*sound(s,at){const out=[];let bad=null,done=false,stop=false,wake=()=>{};const nudge=()=>wake(),d=new AudioDecoder({output:x=>{out.push(x);nudge()},error:e=>{bad=e;nudge()}});d.configure(s.config);
-  (async()=>{for await(const f of frames(s,at)){while(!stop&&!bad&&d.decodeQueueSize+out.length>24)await new Promise(r=>setTimeout(r,20));if(stop||bad)return;d.decode(new EncodedAudioChunk({type:'key',timestamp:Math.round(f.n/s.rate*1e6),data:f.data}))}await d.flush();done=true;nudge()})().catch(e=>{bad??=e;nudge()});
+const sound=(s,at)=>decoded(s,frames(s,at));
+async function*decoded(s,packets){const out=[];let bad=null,done=false,stop=false,wake=()=>{};const nudge=()=>wake(),d=new AudioDecoder({output:x=>{out.push(x);nudge()},error:e=>{bad=e;nudge()}});d.configure(s.config);
+  (async()=>{for await(const f of packets){while(!stop&&!bad&&d.decodeQueueSize+out.length>24)await new Promise(r=>setTimeout(r,20));if(stop||bad)return;d.decode(new EncodedAudioChunk({type:'key',timestamp:Math.round(f.n/s.rate*1e6),data:f.data}))}await d.flush();done=true;nudge()})().catch(e=>{bad??=e;nudge()});
   try{for(;;){while(out.length){const x=out.shift(),n=x.numberOfFrames,p=[];for(let c=0;c<x.numberOfChannels;c++){const f=new Float32Array(n);x.copyTo(f,{planeIndex:c,format:'f32-planar'});p.push(f)}const t=Math.round(x.timestamp*s.rate/1e6);x.close();yield{t,n,p}}
       if(bad)throw bad;if(done)return;await new Promise(r=>{wake=r;if(out.length||bad||done)r()})}}finally{stop=true;for(const x of out)x.close();if(d.state!=='closed')d.close()}}
 /* a byte at or a little before a sample, by halving the file */
@@ -37,7 +38,7 @@ function resampler(from,to,channels){const g=((a,b)=>{while(b)[a,b]=[b,a%b];retu
   return{from,channels,push,end:()=>push(Array.from({length:channels},()=>new Float32Array(H)))}}
 HD.flac={open:openFlac,frames,sound,byteOf,resampler};
 
-/* a player for FLAC songs that can be used like an <audio> element */
+/* a player for songs that the page decodes itself. It can be used like an <audio> element */
 const AHEAD=8; // seconds of sound that are lined up
 function flow(){const c=snd.context,sr=c.sampleRate,out=c.createGain();out.connect(snd.input);
   let s=null,turn=0,pos=0,clock=null,next=0,nodes=new Set(),res=null,stash=[],held=0,done=false,shut=false,seeking=false,timer=null,level=1; // next: the sample of the sound clock where the next piece goes
@@ -45,7 +46,10 @@ function flow(){const c=snd.context,sr=c.sampleRate,out=c.createGain();out.conne
   const silence=()=>{for(const n of nodes){n.onended=null;n.stop();n.disconnect()}nodes.clear();clearInterval(timer);timer=null;clock=null;res=null;shut=false};
   const line=p=>{const n=p?.[0].length;if(!n)return;const soon=Math.ceil((c.currentTime+.02)*sr);if(next<soon){clock.at+=(soon-next)/sr;next=soon} // too late, so the rest moves up
     const b=c.createBuffer(p.length,n,sr),node=c.createBufferSource();p.forEach((f,k)=>b.copyToChannel(f,k));node.buffer=b;node.connect(out);node.start(next/sr);next+=n;nodes.add(node);node.onended=()=>{nodes.delete(node);check()}};
-  const pump=()=>{if(!s||a.paused&&!a.armed||!stash.length&&!done)return;if(!clock){next=Math.ceil((c.currentTime+.04)*sr);clock={at:next/sr,pos};if(!timer)timer=setInterval(tick,200);fire('playing')}
+  const pump=()=>{if(!s||a.paused&&!a.armed||!stash.length&&!done)return;if(!clock){if(!done&&held<s.rate*.1)return;
+    /* the first piece of an MP3 is only a millisecond long, and the next one would be ready too late. So the first of them go as one */
+    let k=0,n=0;while(k<stash.length&&n<s.rate*.1)n+=stash[k++][0].length;if(k>1)stash.splice(0,k,stash[0].map((_,c)=>{const j=new Float32Array(n);let at=0;for(const p of stash.slice(0,k)){j.set(p[c],at);at+=p[c].length}return j}));
+    next=Math.ceil((c.currentTime+.04)*sr);clock={at:next/sr,pos};if(!timer)timer=setInterval(tick,200);fire('playing')}
     res??=resampler(s.rate,sr,s.channels);while(stash.length&&left()<AHEAD){const p=stash.shift();held-=p[0].length;line(res.push(p))}};
   /* the last piece waits for a song that may follow. Without one, the song ends in silence */
   const close=()=>{if(shut)return;shut=true;line(res?.end())},all=()=>done&&!stash.length;
@@ -53,10 +57,10 @@ function flow(){const c=snd.context,sr=c.sampleRate,out=c.createGain();out.conne
   const tick=()=>{pump();if(a.armed)return;fire('timeupdate');check()};
   const oops=e=>{silence();a.error=e;a.readyState=0;fire('error')};
   /* decodes from a place on */
-  const fill=async()=>{const mine=++turn,from=Math.min(s.total,Math.round(pos*s.rate));stash=[];held=0;done=from>=s.total;try{if(!done)for await(const x of sound(s,from?await byteOf(s,from):s.start)){if(mine!==turn)return;const cut=from-x.t;if(cut<x.n){stash.push(cut>0?x.p.map(f=>f.slice(cut)):x.p);held+=x.n-Math.max(0,cut);if(seeking){seeking=false;fire('seeked')}pump()}
+  const fill=async()=>{const mine=++turn,from=Math.min(s.total,Math.round(pos*s.rate));stash=[];held=0;done=from>=s.total;try{if(!done)for await(const x of s.from?onlySong(s,from):sound(s,from?await byteOf(s,from):s.start)){if(mine!==turn)return;const cut=from-x.t;if(cut<x.n){stash.push(cut>0?x.p.map(f=>f.slice(cut)):x.p);held+=x.n-Math.max(0,cut);if(seeking){seeking=false;fire('seeked')}pump()}
         while(mine===turn&&held>s.rate*2)await new Promise(r=>setTimeout(r,50));if(mine!==turn)return}if(mine!==turn)return;done=true;if(seeking){seeking=false;fire('seeked')}pump();check()}catch(e){if(mine===turn)oops(e)}};
   const a=Object.assign(new EventTarget(),{flow:true,armed:false,error:null,paused:true,ended:false,readyState:0,duration:NaN,muted:false,
-    async open(file){const mine=++turn;try{const x=await openFlac(file);if(mine!==turn)return;if(!x.total||x.channels>2)throw Error('This song needs the ordinary player.');s=x;a.duration=s.total/s.rate;a.readyState=4;const now=turn;fire('loadedmetadata');fire('durationchange');if(turn===now)fill()}catch(e){if(mine===turn)oops(e)}},
+    async open(file){const mine=++turn;try{const x=await openSound(file);if(mine!==turn)return;if(!x.total||x.channels>2)throw Error('This song needs the ordinary player.');s=x;a.duration=s.total/s.rate;a.readyState=4;const now=turn;fire('loadedmetadata');fire('durationchange');if(turn===now)fill()}catch(e){if(mine===turn)oops(e)}},
     play(){if(a.armed){a.armed=a.paused=false;fire('play');fire('playing');check();return Promise.resolve()}if(!a.paused)return Promise.resolve();if(a.ended){a.ended=false;pos=0;if(s)fill()}a.paused=false;fire('play');pump();return Promise.resolve()},
     pause(){if(a.armed)a.disarm();if(a.paused)return;pos=a.currentTime;silence();a.paused=true;if(s)fill();fire('pause')},
     /* lines up the first sound of b right after the last sound of this song */
@@ -70,7 +74,7 @@ function flow(){const c=snd.context,sr=c.sampleRate,out=c.createGain();out.conne
 
 /* ---- which player a song gets ---- */
 let joining=setting('join',false);const ordinary=new Set(); // songs that only the ordinary player can play
-const joinable=s=>joining&&snd.on&&!!window.AudioDecoder&&/\.flac$/i.test(s?.f||'')&&!ordinary.has(s.i)&&!HD.source.isCompact?.();
+const joinable=s=>joining&&snd.on&&!!window.AudioDecoder&&/\.(flac|mp3|m4a|opus|ogg)$/i.test(s?.f||'')&&!ordinary.has(s.i)&&!HD.source.isCompact?.();
 function fitting(a,s){const want=joinable(s);if(!snd.on||want===!!a.flow)return a;for(const e of EVENTS)a[e]=null;a.pause();a.removeAttribute('src');a.load();const b=want?flow():element();A[A.indexOf(a)]=b;wire(b);return b}
 /* the ordinary player takes over a song that this one can't play */
 function otherwise(a){ordinary.add(a.what.i);const t=a.currentTime,b=attach(a,a.u,a.what,t);b.song=a.song;volume();if(b===A[live]&&want)start(b)}

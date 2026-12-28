@@ -69,7 +69,7 @@ function load(p,go,at=0,fade=false){stopWaiting();rescued=null;note();entry=null
   else if(u&&a.u===u&&!broken(a)&&!a.opening)a.currentTime=at||a.from||0;
   else a=attach(a,u,cur,at);
   const old=A[1-live];if(HD.source.directStream&&!fade&&!old.flow&&old.u){old.u='';old.opening=null;letGo(old);old.removeAttribute('src');old.load()} // it would go on loading
-  a.song=cur;tried='';volume();showNow();if(cur)tell('song',cur);if(cur&&!u){if(go)HD.step(way,true)}else if(go)start(a);changed()}
+  a.song=cur;a.levelled=null;tried='';volume();showNow();if(cur)tell('song',cur);if(cur&&!u){if(go)HD.step(way,true)}else if(go)start(a);changed()}
 /* is it the song, or is the whole drive gone? */
 function fail(){const s=cur,t=last||A[live].at||0;if(rescue(t))return;if(!want)return giveUp();const mine=broke={};HD.driveGone().then(gone=>{if(broke!==mine||cur!==s)return;broke=null;if(!want)return giveUp();if(gone)waitForDrive(t);else giveUp()})}
 let broke=null;
@@ -86,7 +86,7 @@ const calm=()=>!HD.source.directStream||A[live].flow||ahead(A[live])>=10;
 /* and pictures and words once it sounds, or after 4 seconds */
 const afterStart=f=>{const a=A[live];if(!HD.source.directStream||!cur||!want||a.readyState>2)return f();let t;const go=()=>{clearTimeout(t);a.removeEventListener('playing',go);f()};t=setTimeout(go,4000);a.addEventListener('playing',go)};
 /* the next song is loaded early into the other player, which keeps the gap short */
-let tried='';function prepare(a){const near=a.duration-a.currentTime<=15+fadeFor;if(fading||!near&&!(HD.source.directStream&&heard>=5&&calm()))return;if(near&&follows()<0)topUp();const e=repeat==='one'?null:queue[follows()],u=e?url(e.s):'';if(!u||tried===u||a.u===u)return;tried=u;attach(A[1-live],u,e.s)}
+let tried='';function prepare(a){const near=a.duration-a.currentTime<=15+fadeFor;if(fading||!near&&!(HD.source.directStream&&heard>=5&&calm()))return;if(near&&follows()<0)topUp();const e=repeat==='one'?null:queue[follows()],u=e?url(e.s):'';if(!u||tried===u||a.u===u)return;tried=u;attach(A[1-live],u,e.s);if(level&&!e.s.gone)levelOf(e.s)}
 HD.enough=d=>Math.min(d/2,240);
 function listen(a){const d=a.currentTime-last;last=a.currentTime;if(d>0&&d<1.5){heard||(startedAt=Date.now());heard+=d}if(!counted&&a.duration&&heard>=HD.enough(a.duration)){counted=true;tell('played',cur)}}
 let dragging=false,savedAt=0;
@@ -109,8 +109,17 @@ const wire=a=>{if(!a.flow)growing(a);a.preload='auto';const mine=f=>()=>{if(a===
   a.onended=mine(()=>{listen(a);note();if(!tooEarly(a))return over();const s=cur,t=a.currentTime;if(!rescue(t))HD.driveGone().then(gone=>{if(cur===s&&want)gone?waitForDrive(t):over()})});a.onerror=()=>{if(!a.u)return;if(a.flow&&!a.lost)return otherwise(a);if(a===A[live])fail();else a.u=''}};A.forEach(wire);
 /* volume = slider x levelling x crossfade. The page can only turn songs down, so a positive gain counts as 1. */
 let volume_=setting('volume',100),muted=false,level=setting('level','ra'),fadeFor=setting('fade',0),fading=null;
+/* a song without tags is levelled by its measured loudness, to the -18 LUFS that ReplayGain aims at. The figure comes from this browser or from the server */
+const askedLoud=new Map(),lufsOf=s=>{const k=whole.of(s),i=k&&typeof k.i==='number'?k.i:askedLoud.get(s.i);
+  if(i===undefined&&HD.source.loudness&&s.al&&!s.file){askedLoud.set(s.i,null);HD.source.loudness(s).then(v=>{askedLoud.set(s.i,v);volume()},()=>{})}return i??null};
+const levelOf=s=>{const tagged=s[level]??s[level==='ra'?'rt':'ra'];if(tagged!=null)return tagged;let i=lufsOf(s);if(i==null||i<=-70)return null;
+  /* by album: all its songs by the same amount, once each of them is known */
+  if(level==='ra'&&s.al?.s.length>1){let power=0,time=0;for(const x of s.al.s){const v=x===s?i:whole.known.get(x.i)?.i??askedLoud.get(x.i);if(typeof v!=='number'){time=0;break}power+=(x.d||1)*10**(v/10);time+=x.d||1}if(time)i=10*Math.log10(power/time)}return-18-i};
+/* what is learnt while a song plays counts from the next time on, or the sound would jump in the middle of it */
+const gainNow=a=>{const s=a.song;if(!level||!s||s.gone)return 0;const had=a.levelled,now=performance.now();if(had?.s===s&&had.level===level&&(had.gain!=null||now-had.at>3000))return had.gain||0;
+  a.levelled={s,level,gain:levelOf(s),at:had?.s===s&&had.level===level?had.at:now};return a.levelled.gain||0};
 function volume(){const x=fading?Math.min(1,(performance.now()-fading.at)/fading.ms):1;
-  for(const a of A){const gain=level&&a.song?.[level]||0,part=!fading?1:a===A[live]?Math.sin(x*Math.PI/2):Math.cos(x*Math.PI/2);a.volume=Math.min(1,Math.max(0,(snd.on?1:hush*(volume_/100)**2)*Math.min(1,10**(gain/20))*part));a.muted=muted&&!snd.on}
+  for(const a of A){const gain=gainNow(a),part=!fading?1:a===A[live]?Math.sin(x*Math.PI/2):Math.cos(x*Math.PI/2);a.volume=Math.min(1,Math.max(0,(snd.on?1:hush*(volume_/100)**2)*Math.min(1,10**(gain/20))*part));a.muted=muted&&!snd.on}
   if(snd.on)snd.master.gain.setTargetAtTime(muted?0:hush*(volume_/100)**2,snd.context.currentTime,.02);
   if(fading&&x>=1)endFade()}
 function endFade(){if(!fading)return;clearInterval(fading.timer);fading=null;const b=A[1-live];b.pause();b.u='';volume()}

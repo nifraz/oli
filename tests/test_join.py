@@ -177,7 +177,7 @@ def test_seeking_is_exact(album):
 
 
 def not_flac(folder):
-    ffmpeg("-i", folder / "02.flac", "-f", "mp3", folder / "02.mp3")
+    ffmpeg("-i", folder / "02.flac", "-f", "mp3", "-write_xing", "0", folder / "02.mp3")  # and that says nothing of its beginning
     (folder / "02.mp3").replace(folder / "02.flac")
 
 
@@ -213,3 +213,90 @@ def test_off_and_on(album):
     page.js("HD.setJoin(true)")
     page.reload()
     assert page.js("document.querySelector('#join').checked")
+
+
+# ---- MP3, AAC and Opus ----
+
+KINDS = {"mp3": ("mp3", "-c:a", "libmp3lame", "-b:a", "192k"), "vbr": ("mp3", "-c:a", "libmp3lame", "-q:a", "4"), "m4a": ("m4a", "-c:a", "aac", "-b:a", "192k"),
+         "late": ("m4a", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"), "opus": ("opus", "-c:a", "libopus", "-b:a", "160k")}
+
+
+def packed(kind):
+    """Makes the songs of the album anew, each by itself, as somebody would who has them as lossy files."""
+    def prepare(folder):
+        end, *how = KINDS[kind]
+        for f in sorted(folder.glob("*.flac")):
+            ffmpeg("-i", f, "-map_metadata", "0", *how, f.with_suffix("." + end))
+            f.unlink()
+    return prepare
+
+
+# what comes out of a file from second "from" on: [samples, how many follow each other, the biggest difference from the tone at the start, in the middle and at the end]
+READ = """(async(name,start,from)=>{const s=await HD.flac.openSound(await %s(name)),first=Math.round(from*s.rate),got=[];let gaps=0,next=-1;
+    for await(const x of HD.flac.bare(s,first)){if(next>=0&&x.t!==next)gaps++;next=x.t+x.n;const cut=Math.max(0,first-x.t);if(cut<x.n)got.push(...x.p[0].subarray(cut))}
+    const tone=i=>Math.sin(2*Math.PI*443*(start+from+i/s.rate))*.125*Math.SQRT1_2,far=(a,b)=>{let w=0;for(let i=a;i<b;i++)w=Math.max(w,Math.abs(got[i]-tone(i)));return w};
+    /* by how many samples it is moved, if at all */
+    let lag=0,least=1/0;for(let l=-54;l<=54;l++){let q=0;for(let i=5000;i<12000;i++)q+=(got[i]-tone(i+l))**2;if(q<least){least=q;lag=l}}
+    return{lag,rate:s.rate,total:s.total,got:got.length,gaps,start:far(0,300),middle:far(3000,got.length-3000),end:far(got.length-300,got.length)}})""" % FILE
+
+
+@pytest.mark.parametrize("rate", [44100, 48000])
+@pytest.mark.parametrize("kind", KINDS)
+def test_lossy_songs_begin_and_end_where_they_did(album, kind, rate):
+    page = album(prepare=packed(kind), rate=rate, start=False)
+    marks = [0, int(5.123 * rate), int(9.777 * rate), 15 * rate]
+    for n in (1, 2, 3):
+        a, b = marks[n - 1], marks[n]
+        want = (b - a) if kind != "opus" else round((b - a) * 48000 / rate)
+        r = page.js(f"{READ}('x/0{n}.{KINDS[kind][0]}',{a / rate},0)")
+        assert abs(r["got"] - want) <= (0 if kind != "opus" or rate == 48000 else 1) and r["got"] == r["total"] and r["gaps"] == 0, (n, want, r)
+        assert r["lag"] == 0 and r["middle"] < .008 and r["start"] < .03 and r["end"] < .03, (n, r)
+        # and the same from the middle of it
+        r = page.js(f"{READ}('x/0{n}.{KINDS[kind][0]}',{a / rate},2.5)")
+        assert abs(r["got"] - (want - round(2.5 * r["rate"]))) <= 1 and r["gaps"] == 0 and r["lag"] == 0 and r["middle"] < .008 and r["start"] < .008, (n, r)
+
+
+@pytest.mark.parametrize("kind", ["mp3", "m4a", "opus"])
+def test_a_cut_tone_of_lossy_songs_is_whole_again(album, kind):
+    page = album(prepare=packed(kind), start=False)
+    page.js(RECORD)
+    page.js("window.order=[];HD.on('song',s=>order.push(s.t));HD.play(HD.songs.filter(s=>s.al.t==='Live').sort((p,q)=>p.f<q.f?-1:1),0)")
+    page.wait("order.length===3&&HD.audio.ended", 40)
+    t = timeline(page, 0)
+    assert page.js("order") == ["L1", "L2", "L3"] and (t["holes"], t["over"]) == (0, 0)
+    assert abs(t["got"] - t["want"]) <= 3 and t["worst"] < .035 and t["off"] < .01, t
+
+
+def test_a_song_of_any_kind_after_another(album):
+    """An MP3 without the figures plays in the ordinary way, and the next one joins in again."""
+    def mixed(folder):
+        packed("mp3")(folder)
+        ffmpeg("-i", folder / "02.mp3", "-c", "copy", "-write_xing", "0", folder / "x.mp3")
+        (folder / "x.mp3").replace(folder / "02.mp3")
+    page = album(prepare=mixed, start=False)
+    page.js("HD.play(HD.songs.filter(s=>s.al.t==='Live').sort((p,q)=>p.f<q.f?-1:1),0)")
+    page.wait("HD.audio.currentTime>.2&&HD.audio.flow")
+    page.js("HD.audio.currentTime=HD.audio.duration-1")
+    page.wait("HD.state.pos===1&&HD.audio.currentTime>.2")
+    assert page.js("[!!HD.audio.flow,HD.audio.error]") == [False, None]
+    page.js("HD.step(1)")
+    page.wait("HD.state.pos===2&&HD.audio.currentTime>.2&&HD.audio.flow")
+    assert page.js("said") == [] and page.errors == []
+
+
+def test_damaged_lossy_files(album):
+    """Nothing hangs, and nothing but an ordinary error comes out."""
+    def broken(folder):
+        for kind in ("mp3", "m4a", "opus"):
+            end, *how = KINDS[kind]
+            ffmpeg("-i", folder / "01.flac", *how, folder / f"b.{end}")
+            data = (folder / f"b.{end}").read_bytes()
+            (folder / f"b.{end}").unlink()
+            root = folder.parents[1]
+            (root / f"half.{end}").write_bytes(data[:len(data) // 2])
+            (root / f"holes.{end}").write_bytes(bytes(0 if 4000 < i % 9000 < 4400 else x for i, x in enumerate(data)))
+            (root / f"head.{end}").write_bytes(data[:60])
+    page = album(prepare=broken, start=False)
+    for name in (f"{a}.{b}" for a in ("half", "holes", "head") for b in ("mp3", "m4a", "opus")):
+        got = page.js(f"""Promise.race([new Promise(r=>setTimeout(()=>r('hangs'),8000)),(async()=>{{try{{const s=await HD.flac.openSound(await {FILE}('{name}'));let n=0;for await(const x of HD.flac.bare(s,0))n+=x.n;return n<=s.total?'read':'too long'}}catch(e){{return e instanceof Error?'error':String(e)}}}})()])""")
+        assert got in ("read", "error"), (name, got)

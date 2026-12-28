@@ -2,6 +2,11 @@ const inOrder=(p,q)=>(p.al.y||9999)-(q.al.y||9999)||compare(p.al.t,q.al.t)||p.al
 const newest=(p,q)=>(q.m||0)-(p.m||0)||inOrder(p,q),played=()=>{const p=plays;return{p,list:HD.songs.filter(s=>p[s.i])}};
 const SMART={'Favourites':()=>HD.songs.filter(s=>fav.has(s.i)).sort(inOrder),'Recently added':()=>[...HD.songs].sort(newest).slice(0,100),'Recently played':()=>{const{p,list}=played();return list.sort((a,b)=>p[b.i][1]-p[a.i][1]).slice(0,100)},
   'Most played':()=>{const{p,list}=played();return list.sort((a,b)=>p[b.i][0]-p[a.i][0]||p[b.i][1]-p[a.i][1]).slice(0,25)},'Never played':()=>HD.songs.filter(s=>!plays[s.i]).sort(inOrder),'Often skipped':()=>HD.songs.filter(s=>skips[s.i]>1).sort((p,q)=>skips[q.i]-skips[p.i]||inOrder(p,q)),'With bookmarks or notes':()=>HD.songs.filter(s=>marks[s.i]).sort(inOrder),'Downloaded':()=>HD.songs.filter(s=>HD.offline?.has(s.i)).sort(inOrder)};
+/* ---- a check-up ---- what is missing in the tags, or there twice. Lists as well, that only the check-up opens */
+const twice=()=>{const by=new Map();for(const s of HD.songs){const k=HD.fold(s.t)+'|'+s.a.map(HD.fold).sort().join();(by.get(k)||by.set(k,[]).get(k)).push(s)}const out=[];
+  for(const l of by.values()){if(l.length<2)continue;l.sort((p,q)=>(p.d||0)-(q.d||0));let run=[l[0]];const end=()=>{if(run.length>1)out.push(...run)};for(const s of l.slice(1)){if(s.d&&Math.abs(s.d-run.at(-1).d)<=2)run.push(s);else{end();run=[s]}}end()}return out};
+const CHECKS={'There twice':twice,'Without a cover':()=>HD.songs.filter(s=>!s.al.c&&!s.al.pic).sort(inOrder),'Without a year':()=>HD.songs.filter(s=>!s.al.y).sort(inOrder),'Without a composer':()=>HD.songs.filter(s=>!s.c?.length).sort(inOrder),
+  'Without a singer':()=>HD.songs.filter(s=>!s.a?.length).sort(inOrder),'Without ReplayGain':()=>HD.songs.filter(s=>s.ra==null&&s.rt==null).sort(inOrder)};
 const smartNames=()=>Object.keys(SMART).filter(n=>n!=='Downloaded'||!IS_FILE||HD.offline?.count()>0);
 const SKIPPED='Often skipped';
 
@@ -35,7 +40,7 @@ let ownRows=null,near=null,orders={},seen=null,hits=0,found=0;
 function forget(){ownRows=near=seen=null;orders={}}
 /* a value that one column shows has changed. What is on screen keeps its order until the next click */
 const spoil=k=>{delete orders[k+1];delete orders[k+-1]},reread=keep=>{const had=keep&&new Set(HD.selected().map(r=>r.s));forget();if(had){sel.clear();for(const r of rows())if(had.has(r.s))sel.add(r.n)}requery()};
-const rows=()=>ownRows??=(()=>{const{kind,name}=HD.query.source;const ss=kind==='smart'?SMART[name]?.()||[]:kind==='rule'?ruleSongs(name):kind==='list'?(HD.store.get('lists',[]).find(l=>l.name===name)?.songs||[]).map(back):HD.songs;return ss.map((s,n)=>({s,n}))})();
+const rows=()=>ownRows??=(()=>{const{kind,name}=HD.query.source;const ss=kind==='smart'?(SMART[name]||CHECKS[name])?.()||[]:kind==='rule'?ruleSongs(name):kind==='list'?(HD.store.get('lists',[]).find(l=>l.name===name)?.songs||[]).map(back):HD.songs;return ss.map((s,n)=>({s,n}))})();
 /* the rows in one order. Rows with the same value stay in album order, and rows without a value come last, both ways */
 function ordered(){const sort=HD.query.sort;if(!sort)return rows();const[k,dir]=sort;return orders[k+dir]??=(()=>{near??=[...rows()].sort((p,q)=>(p.s.r_??1e9)-(q.s.r_??1e9));const C=COLUMNS[k],v=near.map(C.by||C.of);let rank; // the plain sort first leaves far less for the slow one
   if(C.by)rank=v;else{const all=[...new Set(v)].filter(Boolean).sort().sort(compare),at=new Map(all.map((x,i)=>[x,i+1]));rank=v.map(x=>at.get(x)||0)}
@@ -79,7 +84,7 @@ HD.setOnly=(k,key)=>setQuery({kind:'library'},'',{[k]:new Set([key])});HD.only=(
 HD.sortBy=k=>{const C=COLUMNS[k],q=HD.query,first=C.down?-1:1;if(q.sort?.[0]!==k)q.sort=[k,first];else if(q.source.kind!=='library'&&q.sort[1]!==first)q.sort=null;else q.sort=[k,-q.sort[1]];if(q.source.kind==='library'){UI.sort=q.sort;saveUI()}requery()};
 /* saved searches keep the words and the filters. The present player reads the same list, so view and sort stay */
 $('savesearch').onclick=async()=>{const{words,pick,not}=HD.query,q=words.trim(),plain=o=>Object.fromEntries(Object.entries(o).map(([k,x])=>[k,[...x]])),picked=plain(pick),left=plain(not),first=Object.keys(picked).map(k=>nameOf(k,picked[k][0]))[0],name=await askName('Save this search as',q||first||'All but '+Object.keys(left).map(k=>nameOf(k,left[k][0]))[0]);if(!name)return;
-  HD.store.change('smart',ls=>[...ls,{name:free(name,[...ls,...Object.keys(SMART).map(name=>({name}))]),view:'songs',sort:'0',q,...Object.keys(picked).length?{pick:picked}:{},...Object.keys(left).length?{not:left}:{}}],[]);HD.say('Saved in the Playlists panel.')};
+  HD.store.change('smart',ls=>[...ls,{name:free(name,[...ls,...Object.keys({...SMART,...CHECKS}).map(name=>({name}))]),view:'songs',sort:'0',q,...Object.keys(picked).length?{pick:picked}:{},...Object.keys(left).length?{not:left}:{}}],[]);HD.say('Saved in the Playlists panel.')};
 HD.openSearch=l=>{const sets=o=>Object.fromEntries(Object.entries(o||{}).filter(([k,x])=>FILTERS[k]&&x.length).map(([k,x])=>[k,new Set(x)]));setQuery({kind:'library'},l.q,sets(l.pick),sets(l.not))};
 watchers.push(k=>{const src=HD.query.source;if(k==='lists'&&src.kind==='list'||k==='rules'&&src.kind==='rule'){if(!HD.store.get(k,[]).some(l=>l.name===src.name)){sel.clear();HD.query.source={kind:'library'};HD.query.sort=UI.sort}reread()}else if(k==='lists'||k==='smart'||k==='rules')HD.refresh('lists')});
 $('q').oninput=()=>HD.setWords($('q').value);

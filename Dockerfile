@@ -10,6 +10,9 @@ COPY . /app
 RUN python3 build_web.py --out /app/dist
 
 ENV OLI_TOKEN=""
+# the profiles of the listeners are in /data, which needs a volume to outlive the container. OLI_PROFILES=0 turns them off
+ENV OLI_PROFILES="1" OLI_DATA="/data"
+VOLUME /data
 EXPOSE 8080
 
 # Mount your music library at /music (read-only is fine if _Player/ is already built)

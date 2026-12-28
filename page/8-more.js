@@ -78,9 +78,9 @@ document.addEventListener('fullscreenchange',()=>{P.spectrum?.root?.classList.re
 wholeScreen.onchange=paintFull;paintFull();$('full').onclick=()=>HD.full();
 
 /* ---- statistics ---- "log" holds [when it started, song, seconds heard] for each song that counted as played. The last one grows while it plays */
-const LOGSIZE=20000;let entry=null;
-HD.on('played',s=>{entry=[Math.floor(startedAt/1000),s.i,Math.round(heard)];HD.store.change('log',l=>[...l,entry].slice(-LOGSIZE),[])});
-function note(){const n=Math.round(heard);if(!entry||entry[2]===n)return;const was=entry;entry=[was[0],was[1],n];HD.store.change('log',l=>{const i=l.findLastIndex(e=>e[0]===was[0]&&e[1]===was[1]);return i<0?l:l.with(i,entry)},[])}
+let entry=null;
+HD.on('played',s=>{entry=[Math.floor(startedAt/1000),s.i,Math.round(heard)];const e=entry;HD.store.change('log',l=>[...l,e],[])});
+function note(){const n=Math.round(heard);if(!entry||entry[2]===n)return;const was=entry,e=entry=[was[0],was[1],n];HD.store.change('log',l=>{const i=l.findLastIndex(e=>e[0]===was[0]&&e[1]===was[1]);return i<0?l:l.with(i,e)},[])}
 addEventListener('pagehide',note);
 /* the last so many days, or null for all time. That takes in the plays from before there was a log */
 HD.stats=days=>{const from=days==null?-1/0:Date.now()/1000-days*86400,log=HD.store.get('log',[]).filter(e=>e[0]>=from),n=new Map(),time=new Map(),hours=Array(24).fill(0);let seconds=0;const more=(m,k,x)=>m.set(k,(m.get(k)||0)+x);
