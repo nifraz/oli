@@ -448,9 +448,12 @@ def test_two_columns(at_home):
     assert at["continue"][1] == at["day"][1] < at["start"][1] == at["week"][1] < at["new"][1]
     assert at["new"][2] > at["continue"][2] + at["day"][2] and len(tiles(page, "new")) >= 8
     assert page.js("document.querySelector('#home').scrollWidth <= document.querySelector('#home').clientWidth")
+    # a long name stays above its own cover, as in one column
+    page.js("document.querySelector('#home .al .t').textContent = 'A very long name of an album that goes on and on'")
+    assert page.js("(() => { const e = document.querySelector('#home .al'), t = e.querySelector('.t'); return [t.offsetWidth <= e.offsetWidth, getComputedStyle(e).display] })()") == [True, "block"]
     # narrow, it is one column again, and nothing is left of the places
     page.size(800, 850)
-    page.wait("!document.querySelector('#home.two')")
+    page.wait("!document.querySelector('#home.halves')")
     at = places(page)
     assert len({x for x, _, _ in at.values()}) == 1 and [y for _, y, _ in at.values()] == sorted(y for _, y, _ in at.values())
 

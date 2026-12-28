@@ -256,6 +256,19 @@ def test_windows_over_the_page_leave_the_buttons_of_the_window_free(titled, cont
         page.js("document.querySelector('#set').hidden = true")
 
 
+def test_a_picture_on_the_whole_screen_does_not_move_the_window(titled):
+    """The row is under it then, and still an area that moves the window. The browser would take the clicks on the buttons at the top for itself."""
+    page = titled()
+    page.tab("Sound")
+    page.connect()
+    page.js("HD.picture()")
+    page.wait("document.fullscreenElement?.dataset.k === 'spectrum'")
+    assert page.js("getComputedStyle(document.querySelector('#top')).webkitAppRegion") == "drag"
+    assert page.js("getComputedStyle(document.fullscreenElement).webkitAppRegion") == "no-drag"
+    seen = page.js("[...document.fullscreenElement.querySelectorAll('header button')].filter(b => b.checkVisibility()).map(b => b.ariaLabel)")
+    assert len(seen) == 4 and "full screen" in seen[-1]  # and none that enlarges what is as large as can be
+
+
 def test_the_tip_goes_when_it_was_followed(titled):
     page = titled(visible=False, before=INSTALLED)
     page.wait("said.some(t => t.includes('title bar'))")

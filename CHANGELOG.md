@@ -3,6 +3,12 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.2.1
+
+- **The buttons of the live view work in full screen** in an installed Oli whose top row is in the title bar. The window took the clicks for
+  itself, as if somebody wanted to move it. The button that enlarges a panel is not there in full screen, where it had nothing to do.
+- **Long names on Home** no longer run into the album beside them in a wide window.
+
 ## 3.2.0
 
 A server for everyone at home:
