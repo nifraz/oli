@@ -50,7 +50,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 ## Discover
 
-![Home, with the albums played last, the films released on this day and albums that were never played](screens/home.webp)
+![Home, with the albums played last, a film of this time of the year, how much was played this week, and albums that were never played](screens/home.webp)
 
 - **Home** brings back what you forgot: films released on this day, albums you like and haven't played for a long time, and
   albums you never played. *Your week* counts what you played on each day. A wide window has two columns.
@@ -77,20 +77,23 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 ## Lyrics
 
-![Now playing: the cover, the lyrics and the queue](screens/playing.webp)
+![Now playing: the cover, the lyrics, the live view and the queue](screens/playing.webp)
 
 **Lyrics** follow the song. Tamil can be shown in English letters, or both. Tap along once to give each line its time, save that as an
 `.lrc` file, and *Sing along* with the words big on the whole screen.
 
 ## Sound
 
-![The live view: a spectrogram that scrolls while the song plays, with the equaliser below it](screens/sound.webp)
+![The live view: the left and the right side of the sound, with a bar of frequencies between them, and the equaliser below](screens/sound.webp)
 
 - **A live picture of the sound:** a scrolling spectrogram with 13 colour sets. Point at it for the frequency, the note and the levels,
   drag back through the last five minutes, and double-click to play from there. Or see the whole song at once.
 - **Six views of it:** the curve beside its history, either of them alone, a waterfall, mountains, and a piano whose keys light up with the
   notes. A bar with the frequencies parts the left side from the right. The loudest tones have their names beside the curve. Colours, contrast, scale, range, lines and more can be set. Start from one of nine
   ready-made looks, or save your own.
+
+![The six views: curve and history, history only, curve only, waterfall, mountains and piano](screens/views.webp)
+
 - **Balance:** music has much more bass than treble, so the picture lifts the treble by 3 dB an octave from 1 kHz. That can be changed or turned
   off. The levels that you read by pointing are always the real ones.
 - **Visuals:** six moving pictures made from the music. They look best on the full screen.
@@ -107,10 +110,14 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 ## Make it yours
 
-![Nine of the skins: Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text and Nineties](screens/skins.webp)
+![Oli as it starts, and the skins Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text, Nineties, Record, Cinema, Lamps, Signboard and Palm leaf](screens/skins.webp)
 
 - **Fifteen skins:** Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text, Nineties, Record, Cinema, Lamps, Signboard, Palm leaf, and one that you mix yourself. Each has a light and a
   dark form and draws the song's progress in its own way, from the needle of a dial to the reels of a tape. Cassette also puts album covers in plastic cases (or on a shelf of spines), splits albums into Side A and Side B, marks the playing song with a pen stroke, and turns the mini player into a cassette. Radio, Record, Cinema, Lamps, Signboard and Palm leaf have an object of their own too. Panels and buttons stay where they are.
+- **What plays, in large:** press `G`, and the object of the skin fills the window or the whole screen, to be seen from across the room.
+
+![A record, a radio, oil lamps and a cinema in large, each with the song that plays](screens/stage.webp)
+
 - **A look of your own:** light, dark or black, your own colour or the colour of the cover, its light along the edges or behind the whole
   page, density and corners.
 
@@ -209,6 +216,8 @@ quality you chose comes as it is.
 Both scripts start the server with `--profiles`: Oli then asks who is listening. Anyone who can open the server may make a profile, with a name
 and, if they like, a PIN of 4 to 8 digits.
 
+<p align="center"><img src="screens/who.webp" width="560" alt="Who is listening? Asha, Living room, Ravi, or a new profile"></p>
+
 - **The same on all your devices:** favourites, ratings, playlists, plays, bookmarks and notes. What you change without the server goes along later.
 - **Shared playlists:** a playlist is yours alone until you choose *Share*. You say who sees it, and whether they may change it.
 - **A remote:** your phone shows what plays on your computer, controls it and can take the queue over. Only devices of one profile see each other.
@@ -223,7 +232,7 @@ that folder to keep them safe. In Docker it is `/data`, so give the container a 
 
 ### On a phone
 
-<p align="center"><img src="screens/phone.webp" width="920" alt="Oli on a phone: Home, the songs, Now playing with the waveform and the buttons that play at the bottom, and the spectrum in the place of the cover"></p>
+<p align="center"><img src="screens/phone.webp" width="920" alt="Oli on a phone: Home, the songs, Now playing with the waveform and the buttons that play at the bottom, and the spectrum of both sides in the place of the cover"></p>
 
 - **One panel at a time:** Home, Library, Albums, Queue and Playlists are at the bottom of the screen, or at the left when the phone is held
   sideways. The menu beside the search box opens Filter, Details, Lyrics and the sound tools.
