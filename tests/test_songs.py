@@ -51,6 +51,15 @@ def test_opens(page):
     assert page.text(".pane[data-k=songs] .info") == ["8 songs · 0 min"] and page.errors == []
 
 
+@pytest.mark.parametrize("minutes,says", [
+    (59, "59 min"), (60, "1 h 0 min"), (23 * 60 + 59, "23 h 59 min"), (24 * 60, "1 d"), (27 * 60 + 5, "1 d 3 h"), (7 * 24 * 60, "1 w"),
+    (7 * 24 * 60 + 90, "1 w 1 h"), (1007 * 60 + 55, "5 w 6 d 23 h"), (1000 * 7 * 24 * 60, "1,000 w")])
+def test_how_long_a_library_is(page, minutes, says):
+    """From a day on in weeks, days and hours, without those that are none."""
+    page.js(f"HD.songs.forEach((s, i) => {{ s.d = i ? 0 : {minutes * 60} }}); HD.refresh()")
+    page.wait(f"document.querySelector('.pane[data-k=songs] .info').textContent === {json.dumps('8 songs · ' + says, ensure_ascii=False)}", 5)
+
+
 def test_double_click_plays_the_view(page):
     page.js("HD.setPick('c', 'deva')")
     page.tap(ROW, 1, clicks=2)

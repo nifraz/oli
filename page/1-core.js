@@ -32,7 +32,8 @@ const orderList=(box,kind,{all,name,has,set,move})=>{let shown='';const type='te
   for(const c of box.querySelectorAll('input'))c.checked=has(c.dataset.k)}};
 const fmt=s=>{s=Math.max(0,Math.round(s||0));const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
 const many=(n,w)=>n.toLocaleString('en')+' '+w+(n===1?'':'s'),sum=ss=>ss.reduce((n,s)=>n+(s.d||0),0);
-const long=s=>{const m=Math.round(s/60);return m<60?m+' min':Math.floor(m/60).toLocaleString('en')+' h '+m%60+' min'};
+/* from a day on in weeks, days and hours, without those that are none: 5 w 6 d 23 h */
+const long=s=>{const m=Math.round(s/60),h=Math.floor(m/60);return m<60?m+' min':h<24?h+' h '+m%60+' min':[[Math.floor(h/168),'w'],[Math.floor(h/24)%7,'d'],[h%24,'h']].filter(([n])=>n).map(([n,u])=>n.toLocaleString('en')+' '+u).join(' ')};
 const compare=new Intl.Collator('en',{sensitivity:'base',numeric:true}).compare;
 const enc=p=>p.split('/').map(encodeURIComponent).join('/'),within=(a,file)=>a.p?a.p+'/'+file:file,TOP='Top folder';
 /* lower case, no accents, no punctuation. Tamil vowel signs are marks too, so only Latin accents go. */
