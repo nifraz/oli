@@ -138,8 +138,9 @@ const SOURCES=6,recentAll=()=>{const l=HD.store.get('sources',[]);return Array.i
 const keepSources=all=>{const last=HD.store.get('lastdir',''),l=all.filter((r,i)=>i<SOURCES||r.id===last);for(const r of recentAll())if(r.id&&!l.some(k=>k.id===r.id))handleStore('dir:'+r.id,null).catch(()=>{});HD.store.put('sources',l)};
 const forgetSource=one=>keepSources(recentAll().filter(r=>!sameSource(r,one)));
 const rememberSource=one=>keepSources([{...one,at:Date.now()},...recentAll().filter(r=>!sameSource(r,one))]);
-/* the ID of a folder that came from the list, or that is the one of last time. Another one is compared with those of the same name */
-const dirIds=new WeakMap(),lastFolder=async()=>{const id=HD.store.get('lastdir',''),h=id&&await handleStore('dir:'+id)||await folderStore();if(h)dirIds.set(h,id);return h};
+/* the ID of a folder that came from the list, or that is the one of last time. Another one is compared with those of the same name.
+   One that has just opened may still be on its way into the browser's database, so lastFolder waits for it */
+const dirIds=new WeakMap(),lastFolder=async()=>{await recentSaved;const id=HD.store.get('lastdir',''),h=id&&await handleStore('dir:'+id)||await folderStore();if(h)dirIds.set(h,id);return h};
 /* a folder that only the sound tools read is not in the list */
 const saveFolder=h=>{if(IS_FILE)return folderStore(h);if(h===recentFolder)return recentSaved;HD.store.put('lastdir','');return folderStore(h)};
 let recentFolder=null,recentSaved=null;async function rememberFolder(h,songs){recentFolder=h;let id=dirIds.get(h);
