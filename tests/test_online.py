@@ -4,6 +4,7 @@ import http.client
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -340,6 +341,32 @@ def test_lan_server_builds_the_page_again_when_it_is_older(tmp_path):
     later = time.time() + 5
     os.utime(oli / "page/2-play.js", (later, later))
     assert run() is True
+
+
+def test_both_start_scripts_start_the_same_server():
+    here = Path(__file__).resolve().parent.parent
+    raw = (here / "lan-server.cmd").read_bytes()
+    assert raw.isascii() and raw.count(b"\n") == raw.count(b"\r\n")  # else cmd.exe can miss a label
+    options = [set(re.findall(r" (--(?:host [\d.]+|rescan \d+|[a-z-]+))", (here / name).read_text("utf-8").split("serve.py", 1)[1]))
+               for name in ("lan-server.sh", "lan-server.cmd")]
+    assert options[0] - {"--cache-dir"} == options[1] and {"--profiles", "--host 0.0.0.0", "--port", "--web-dir"} <= options[1]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a batch file")
+def test_the_start_script_of_windows(tmp_path):
+    here, oli, music = Path(__file__).resolve().parent.parent, tmp_path / "oli (a) & b", tmp_path / "music (x) & y"
+    shutil.copytree(here, oli, ignore=shutil.ignore_patterns(".git", "dist", "tests", "__pycache__", ".pytest_cache"))
+    (oli / "serve.py").write_text("import sys; print('SERVE', sys.argv[1:])")
+    music.mkdir()
+
+    def run(folder):
+        return subprocess.run(f'"{oli / "lan-server.cmd"}" "{folder}" 8091', shell=True, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, timeout=100)
+    for folder in (music, f"{music}\\"):
+        done = run(folder)
+        assert done.returncode == 0 and "music (x) & y" in done.stdout and "'--port', '8091'" in done.stdout, done.stdout + done.stderr
+    assert (oli / "dist/index.html").is_file()
+    done = run(tmp_path / "nothing")
+    assert done.returncode == 1 and "There is no folder" in done.stdout and "SERVE" not in done.stdout
 
 
 @pytest.fixture

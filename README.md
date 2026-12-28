@@ -189,8 +189,13 @@ To stream your library to a phone, unlock zero-prompt Web Audio sound tools acro
 
     python3 serve.py "/path/to/music" --host 0.0.0.0 --port 8080 --web-dir dist
 
-On Linux and macOS, `./lan-server.sh "/path/to/music"` does all of it: it builds the page, looks for new songs and starts the server. The other
-devices open the address that it prints.
+A script does all of it: it builds the page, looks for new songs and starts the server. The other devices open the address that it prints.
+
+- **Windows:** double-click `lan-server.cmd`, or run `lan-server.cmd "D:\Music"`.
+- **Linux and macOS:** `./lan-server.sh "/path/to/music"`.
+
+Without a folder, both look for one that has a library already. A port can follow the folder. The first time, Windows asks if Python may use the
+network: allow it for private networks.
 
 While it runs, the server says which devices connect, the songs that they load, and what goes wrong. A browser loads the next song a little before
 this one ends. `--verbose` prints every request too.
@@ -201,7 +206,7 @@ quality you chose comes as it is.
 
 #### More than one listener
 
-`lan-server.sh` starts the server with `--profiles`: Oli then asks who is listening. Anyone who can open the server may make a profile, with a name
+Both scripts start the server with `--profiles`: Oli then asks who is listening. Anyone who can open the server may make a profile, with a name
 and, if they like, a PIN of 4 to 8 digits.
 
 - **The same on all your devices:** favourites, ratings, playlists, plays, bookmarks and notes. What you change without the server goes along later.
@@ -312,7 +317,7 @@ If the database has only one of the two, you get that one. It is only read. It n
 | `desktop.py`, `oli.ico` | `Update Oli.cmd` and the shortcut |
 | `eq_presets.py`, `presets/` | the equaliser presets, and the program that collects them |
 | `build_web.py` | writes the web page that can be installed: its manifest, icons and offline part |
-| `serve.py`, `lan-server.sh`, `Dockerfile` | the companion server |
+| `serve.py`, `lan-server.sh`, `lan-server.cmd`, `Dockerfile` | the companion server |
 | `people.py` | the profiles of the server: PINs, devices, what they save, shared playlists and the remote |
 | `screens/` | the pictures on this page and in the window that installs Oli |
 | `page/` | the page. The build joins `page.html`, `style.css` and the numbered scripts into one file |

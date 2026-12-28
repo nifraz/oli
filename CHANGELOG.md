@@ -15,6 +15,7 @@ A server for everyone at home:
   owner only.
 - **New songs show up by themselves:** `--rescan MINUTES` looks for them, and open pages offer to show them.
 - **Quieter:** only some songs are transcoded at once, and two listeners of one song share the work.
+- **A start script for Windows:** `lan-server.cmd` does what `lan-server.sh` does on Linux and macOS. A double-click is enough.
 
 For the eyes:
 
@@ -40,6 +41,7 @@ And:
 - **Import of `.m3u8` playlists.** The ones that Oli writes no longer hold the token of the server.
 - **A check-up of the library:** songs that are there twice, and covers, years and names that are missing.
 - **ListenBrainz,** off until you give it your token.
+- The button that opens the folder of last time again was missing when the window for folders and servers was opened right after that folder.
 
 ## 3.1.2
 
