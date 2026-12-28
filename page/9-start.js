@@ -193,7 +193,7 @@ swiped(msheet,()=>[...mpage.querySelectorAll('.mtop,.mmeta,.msmall')],'down');sw
 /* what happens is said on this screen, or in a message when it is not there. Only the last thing that was tried has a say */
 let openTurn=0;
 const connectSay=(t,bad=false)=>{const s=$('cstatus');if(s){s.textContent=t;s.classList.toggle('bad_',bad)}return!!s};
-const tryOpen=async(word,f,name='')=>{const n=++openTurn;connectSay(word);
+const tryOpen=async(word,f,name='')=>{const n=++openTurn;stopCall();connectSay(word);
   try{await f();return true}catch(e){if(n!==openTurn)return false;const why=e.name==='AbortError'?'':e.name==='NotFoundError'?(name?'“'+name+'”':'The folder')+' is not where it was. Is the drive connected?':e.message;if(!connectSay(why,!!why)&&why)HD.say(why);return false}};
 const openFolder=(h,quiet)=>tryOpen('Opening “'+h.name+'”…',()=>HD.connectFolder(h,quiet),h.name);
 const timeLeft=ms=>ms===null?'':ms<8000?'A few seconds left':ms<55000?'About '+Math.ceil(ms/5000)*5+' s left':'About '+Math.max(1,Math.round(ms/60000))+' min left';
@@ -300,16 +300,21 @@ else if(IS_FILE){document.body.classList.add('connecting');for(const i of CONNEC
 else{(async()=>{
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   const qp=new URLSearchParams(location.search),srvParam=qp.get('server'),tokParam=qp.get('token')||'',saved=sourceCfg();
-  if(srvParam){try{return await HD.connectServer(srvParam,tokParam,true)}catch(e){}}
+  /* a server may take long to answer, or say nothing. After a moment the first screen is there, and what is opened on it counts, not the server that answers later */
+  const turn=openTurn,taken=()=>LIB||openTurn!==turn;let there=false,word='',why='';
+  const screen=()=>{if(there||taken())return;there=true;showConnect(false);paintSource();connectSay(word)},soon=setTimeout(screen,1500);
+  const meet=async(base,tok)=>{if(taken())return true;word='Connecting to '+(base||'this server')+'…';if(there)connectSay(word);
+    try{await HD.connectServer(base,tok,true);return true}catch(e){why=e.message;word='';return taken()}};
+  if(srvParam&&await meet(srvParam,tokParam))return clearTimeout(soon),filesGo();
   /* if hosted directly by serve.py --web-dir dist, auto-connect to same-origin library, with the token of the link or the one of last time.
      HEAD is never answered from the cache of the service worker, so a server that is off is seen as off */
   for(const tok of new Set([tokParam,saved?.kind==='http'&&!saved.base&&saved.token||'']))
-    try{const r=await fetch(withToken('_Player/library.js',tok),{method:'HEAD',headers:fetchHeaders(tok)});if(r.ok)return await HD.connectServer('',tok,true)}catch(e){}
-  if(saved?.kind==='http'&&saved.base){try{return await HD.connectServer(saved.base,saved.token||'',true)}catch(e){}}
+    try{const r=await fetch(withToken('_Player/library.js',tok),{method:'HEAD',headers:fetchHeaders(tok),signal:AbortSignal.timeout(HD.patience)});if(r.ok&&await meet('',tok))return clearTimeout(soon),filesGo()}catch(e){}
+  if(saved?.kind==='http'&&saved.base&&await meet(saved.base,saved.token||''))return clearTimeout(soon),filesGo();
   /* offline fallback when user has downloads and is offline */
   await HD.offline?.readyPromise?.catch(()=>{});
-  if(!navigator.onLine&&HD.offline?.count()>0){try{return await HD.connectOffline()}catch(e){}}
-  showConnect(false);paintSource();
+  if(!taken()&&!navigator.onLine&&HD.offline?.count()>0){try{return await HD.connectOffline()}catch(e){}}
+  clearTimeout(soon);screen();if(!taken())connectSay(why,!!why);
   /* the folder of last time opens by itself when the browser still allows it. An installed Oli has that for good, and a page after "Allow on every visit" */
-  if(saved?.kind==='folder')try{const h=await lastFolder();if(h&&await h.queryPermission({mode:'read'})==='granted'&&await openFolder(h,true))return}catch(e){}
+  if(!taken()&&saved?.kind==='folder')try{const h=await lastFolder();if(h&&!taken()&&await h.queryPermission({mode:'read'})==='granted'&&await openFolder(h,true))return}catch(e){}
   filesGo()})()}

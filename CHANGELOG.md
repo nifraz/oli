@@ -3,6 +3,14 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.2.2
+
+- **A server that can't be reached keeps nobody waiting.** Away from home, Oli stayed empty for minutes while it waited for the server of last
+  time, also without *Change library…* in Settings. Now the first screen is there after a moment and says what Oli is connecting to. What you open
+  meanwhile stays, and after 15 seconds without an answer Oli says so.
+- **The title of the window** of an installed Oli has its name once: *Oli - Song*, and no longer *Oli - Song – Oli*.
+- **Long durations** are in weeks, days and hours: a library of 1,007 hours says *5 w 6 d 23 h*.
+
 ## 3.2.1
 
 - **The buttons of the live view work in full screen** in an installed Oli whose top row is in the title bar. The window took the clicks for

@@ -126,7 +126,7 @@ function offlineSource(snap){
 
 HD.source=fileSource();
 /* the library that opens now is the one that was asked for last, so no scan may come after it */
-HD.setSourceBackend=next=>{HD.stopScan();HD.source?.dispose?.();HD.source=next;HD.onSourceChange?.(next)};
+HD.setSourceBackend=next=>{HD.stopScan();stopCall();HD.source?.dispose?.();HD.source=next;HD.onSourceChange?.(next)};
 
 /* ---- connecting to a library in online / static web mode ---- */
 const sourceCfg=()=>HD.store.get('source',null),saveSourceCfg=c=>HD.store.put('source',c);
@@ -152,19 +152,24 @@ let recentFolder=null,recentSaved=null;async function rememberFolder(h,songs){re
 /* another person's data, because another library opens that has a profile of its own, or none. What plays now stops first, or it would be noted down for the wrong one */
 async function switchTo(id){if(PROFILE===id)return;note();if(saveTimer)saveQueue();savePlace();for(const a of A)a.pause();cur=null;queue=[];base=[];pos=-1;want=false;await logs.saved;PROFILE=id;HD.sync.ready=false;await logs.load();for(const k of KEEP)watchers.forEach(f=>f(k));HD.paintWho?.()}
 
-async function probeServer(base,token){
-  const root=cleanBase(base);let meta={};
-  try{const r=await fetch(withToken((root?root:'')+'/api/meta',token),{headers:fetchHeaders(token,keyAt(root))});if(r.ok)meta=await r.json()}catch(e){}
-  const get=async p=>{const r=await fetch(withToken((root?root+'/':'')+p,token),{headers:fetchHeaders(token)});if(!r.ok)throw Error('Could not load '+p+' (HTTP '+r.status+')');return parseAssign(await r.text())};
+/* A server in another network, such as the one at home while you are away, doesn't refuse: it says nothing, and the browser would wait for minutes. So its first answers may take HD.patience ms.
+   Whatever is opened meanwhile was asked for later, so it ends the asking */
+HD.patience=15e3;let calling=null;const stopCall=()=>{calling?.abort();calling=null};
+async function probeServer(base,token,ctl){
+  const root=cleanBase(base),{signal}=ctl;let meta={};
+  const none=()=>Error('No answer from '+(root||'this server')+'. Is it on, and is this device in the same network?');
+  const ask=async(u,headers)=>{const t=setTimeout(()=>ctl.abort(none()),HD.patience);try{return await fetch(u,{headers,signal})}catch(e){throw e instanceof TypeError?none():e}finally{clearTimeout(t)}};
+  try{const r=await ask(withToken((root?root:'')+'/api/meta',token),fetchHeaders(token,keyAt(root)));if(r.ok)meta=await r.json()}catch(e){}
+  const get=async p=>{const r=await ask(withToken((root?root+'/':'')+p,token),fetchHeaders(token));if(!r.ok)throw Error('Could not load '+p+' (HTTP '+r.status+')');return parseAssign(await r.text())};
   const library=await get('_Player/library.js');let infoObj={};
   try{infoObj=(await get('_Player/info.js'))||{}}catch(e){}
   /* the plays from before Oli are the owner's, and nobody else gets them */
-  if(meta.owner)try{const r=await fetch(withToken((root?root:'')+'/api/heard',token),{headers:fetchHeaders(token,keyAt(root))});if(r.ok)Object.assign(infoObj,await r.json())}catch(e){}
-  return{library,infoObj,meta}}
+  if(meta.owner)try{const r=await fetch(withToken((root?root:'')+'/api/heard',token),{headers:fetchHeaders(token,keyAt(root)),signal});if(r.ok)Object.assign(infoObj,await r.json())}catch(e){}
+  signal.throwIfAborted();return{library,infoObj,meta}}
 
 HD.connectServer=async(base,token='',quiet=false)=>{
   const root=cleanBase(base);
-  const{library,infoObj,meta}=await probeServer(root,token);
+  stopCall();const{library,infoObj,meta}=await probeServer(root,token,calling=new AbortController());
   const src=httpSource(root,{token,transcodes:!!meta.transcode,canScan:!!meta.can_scan,profiles:meta.profiles,owner:meta.owner,me:meta.me,libraryId:meta.library});
   HD.setSourceBackend(src);
   saveSourceCfg({kind:'http',base:root,token});await switchTo(whoAt(sourceCfg()));

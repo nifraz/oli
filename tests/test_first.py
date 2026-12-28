@@ -1,4 +1,5 @@
 """The first screen of the hosted Oli: one button for the music folder, a server below it, and why nothing plays when nothing can."""
+import contextlib
 import functools
 import http.server
 import json
@@ -102,6 +103,69 @@ def test_the_folder_of_last_time_comes_first(first, make_flac, tmp_path):
     assert first.text(".connect .btn.go") == ["Open \u201cMusic\u201d again"] and "Choose another folder" in first.js(BUTTONS)
     first.click(".connect .btn.go")
     first.wait("HD.songs?.length === 1")
+
+
+@pytest.fixture
+def silent():
+    """A server that takes every call and says nothing, as one seems to be that is in another network. `silent.speak()` lets it answer."""
+    answer, song = threading.Event(), {"i": "s1", "f": "1.flac", "t": "At home", "a": [], "d": 60}
+    library = "window.LIB=" + json.dumps({"v": 1, "built": "1", "albums": [{"p": "A", "t": "A", "s": [song]}]})
+
+    class Silent(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            answer.wait(60)
+            body = library.encode() if self.path.endswith("library.js") else b"{}"
+            with contextlib.suppress(OSError):  # the page no longer wants it
+                self.send_response(200)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Silent)
+    srv.daemon_threads, srv.block_on_close, srv.speak = True, False, answer.set
+    srv.address = f"http://127.0.0.1:{srv.server_address[1]}"
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield srv
+    answer.set()
+    srv.shutdown()
+    srv.server_close()
+
+
+def away(page, server):
+    """Oli starts, and the server of last time says nothing."""
+    page.js(f"HD.store.put('source', {{kind: 'http', base: '{server.address}', token: ''}}); 1")
+    page.reload()
+    page.wait("!!document.querySelector('.connect h1')", 5)
+
+
+def test_a_silent_server_keeps_nobody_waiting(first, silent, make_flac, tmp_path):
+    """Away from home: the first screen is there, says what Oli waits for, and what is opened on it stays."""
+    away(first, silent)
+    assert silent.address in first.js(STATUS) and first.js("document.querySelector('#srcset').hidden") is False
+    assert first.js("document.querySelector('#bar').hidden") is True
+    folder(first, "A/1.flac", song=make_flac(tmp_path / "1.flac", TITLE="Here"))
+    first.wait("HD.songs?.length === 1")
+    silent.speak()
+    first.js("new Promise(r => setTimeout(r, 700))")
+    assert first.js("[HD.source.kind, HD.songs[0].t]") == ["folder", "Here"] and first.errors == []
+
+
+def test_a_server_that_answers_late_still_opens(first, silent):
+    away(first, silent)
+    silent.speak()
+    first.wait("HD.songs?.length === 1 && !document.querySelector('.connect')")
+    assert first.js("[HD.source.kind, HD.songs[0].t, document.querySelector('#bar').hidden]") == ["http", "At home", False] and first.errors == []
+
+
+def test_oli_gives_up_on_a_silent_server(first, silent):
+    first.js("HD.patience = 300; document.querySelector('.connect details').open = true; 1")
+    first.set(".connect form input[type=url]", silent.address)
+    first.js("document.querySelector('.connect form').requestSubmit(); 1")
+    first.wait(f"{STATUS}.startsWith('No answer from {silent.address}')", 5)
+    assert first.js("document.querySelector('.connect form button').disabled") is False
 
 
 @pytest.mark.parametrize("size", [(360, 732), (320, 568), (820, 1180)])
