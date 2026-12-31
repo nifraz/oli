@@ -80,6 +80,14 @@ def test_the_panel(songs):  # noqa: F811
     assert page.errors == []
 
 
+def test_the_box_and_its_words_stand_apart(songs):  # noqa: F811
+    page = songs({"1 a": [(440, 2)]})
+    page.js("HD.ui.show('eq'); 1")
+    gap, off = page.js(f"""(() => {{ const l = document.querySelector('{EQ} .peq .c'), i = l.querySelector('input').getBoundingClientRect(), t = l.querySelector('span').getBoundingClientRect();
+        return [t.left - i.right, Math.abs((t.top + t.bottom) / 2 - (i.top + i.bottom) / 2)] }})()""")
+    assert 6 <= gap <= 10 and off <= 1
+
+
 def test_damaged_data_is_left_out(page):
     page.js("HD.store.put('eq', {on: true, name: 'Flat', bands: Array(10).fill(0), phones: {on: true, name: 'x', filters: [{k: 'PK', f: 1e9, g: 1, q: 1}]}}); 1")
     page.reload()
