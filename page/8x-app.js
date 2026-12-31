@@ -34,21 +34,35 @@ $('install').onclick=()=>HD.install();
 const installCard=par=>{const c=el('section',null,par,'ccard');c.id='instcard';c.hidden=!offer;el('h2','Oli as an app',c);el('p','A window of its own, songs that open from the file manager, and Play and Next in the menu of its icon.',c,'m s');el('button','Install Oli',el('div',null,c,'row'),'btn').onclick=()=>HD.install()};
 
 /* ---- new versions ---- HD.version is this one, and HD.build what it was built from, if it comes from an address. version.json beside the page tells what is there now. Nothing changes until the user says so.
-   Player.html in a music folder needs no internet and never goes there by itself: only the button in Settings asks the published Oli */
+   Player.html in a music folder needs no internet and never goes there by itself: only the button in Settings and in About asks the published Oli */
 const SITE='https://nifraz.github.io/oli/',CODE='https://github.com/nifraz/oli/',metaOf=k=>document.querySelector('meta[name='+k+']')?.content||'';HD.version=metaOf('version');HD.build=metaOf('build');
-const LOOKAGAIN=3600e3;let lookedAt=0,later='',ready_='';
+const LOOKAGAIN=3600e3;let lookedAt=0,later='',ready_='',newer=false;
 const versionAt=async base=>{const r=await fetch(base+'version.json',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const v=await r.json();if(!/^\d+(\.\d+){0,2}$/.test(v?.version))throw Error('Not a version');return v};
 const isNewer=(a,b)=>{const p=a.split('.'),q=b.split('.');for(let i=0;i<3;i++){const d=(+p[i]||0)-(+q[i]||0);if(d)return d>0}return false};
 /* the song goes on after it, where the browser allows sound without a click */
 const restart=()=>{try{if(sounding())sessionStorage.setItem('hdplayer:go',1)}catch(e){}location.reload()};
+/* by itself: at the start and every hour, unless the user turned it off */
+const looksItself=()=>!!HD.build&&setting('verauto',true)!==false;
+/* what the last look found, for the row in Settings and the one in About: '' is nothing yet. Their button looks, and opens the version that it found. It stays so after “Later” */
+let found_='',outThere='';
+const HOWNEW={looking:['Looking…','looking…'],ready:['A new version is ready. It opens where you are now','a new version is ready'],lost:['No connection to look with','no connection to look with'],newest:['This is the newest version','the newest']};
+const paintVersion=()=>{const how=newer&&found_!=='looking'?'ready':found_,does=how==='ready'?'Restart':'Look for a new version',
+    tell=(say,start,none,i)=>{say.textContent=start+(how==='out'?'Oli '+outThere+' is out: ':HOWNEW[how]?.[i]||none);if(how==='out'){const a=el('a','get it from GitHub',say);a.href=CODE+'releases';a.target='_blank';a.rel='noopener noreferrer'}},
+    press=(b,t)=>{b.textContent=t;b.disabled=how==='looking';b.onclick=()=>newer?restart():lookNow()};
+  tell($('verinfo'),'',HD.build?looksItself()?'It looks for a new version by itself, and tells you':'It looks only when you ask':'This page never goes online by itself. The button asks nifraz.github.io for the newest version',0);press($('verlook'),does);$('verauto').checked=looksItself();
+  const d=$('verabout');if(!d)return;d.querySelector('.lamp')?.remove();if(['newest','ready','out'].includes(how)){const l=el('i',null,null,'lamp'+(how==='newest'?'':' no'));d.prepend(l)}
+  tell(d.querySelector('span'),HD.version+(how?', ':''),'',1);press(d.querySelector('button'),how==='newest'?'Look again':does)};
+/* the first line of About */
+const versionLine=dl=>{el('dt','Version',dl);const d=el('dd',null,dl);d.id='verabout';el('span',null,d).setAttribute('role','status');el('button',null,d,'btn');paintVersion()};
 /* gives the other version, null when this is the one that is there, and false without a connection */
 HD.lookForVersion=async()=>{if(!HD.build)return null;lookedAt=Date.now();let v;try{v=await versionAt('')}catch(e){return false}
-  if(v.build===HD.build){ready_='';HD.notice('fresh');return null}
+  newer=v.build!==HD.build;if(found_!=='looking')found_=!newer&&location.href.startsWith(SITE)?'newest':!newer&&found_==='out'?'out':'';paintVersion();if(!newer){ready_='';HD.notice('fresh');return null}
   if(v.build!==later&&v.build!==ready_){ready_=v.build;HD.notice('fresh',(v.version===HD.version?'A newer build of Oli ':'Oli '+v.version)+' is ready. It opens where you are now.',['Restart',restart],['Later',()=>{later=v.build;ready_=''}])}return v};
-if(HD.build){const again=()=>{if(!document.hidden&&Date.now()-lookedAt>LOOKAGAIN)HD.lookForVersion()};setTimeout(HD.lookForVersion,3000);lookedAt=Date.now();document.addEventListener('visibilitychange',again);setInterval(again,LOOKAGAIN)}
-$('ver').textContent='Oli '+HD.version;$('verinfo').textContent=HD.build?'It looks for a new version by itself, and tells you':'This page never goes online by itself. The button asks nifraz.github.io for the newest version';
-$('verlook').onclick=async()=>{const say=$('verinfo'),b=$('verlook');b.disabled=true;say.textContent='Looking…';later='';const here=await HD.lookForVersion();
-  try{if(here===false)throw 0;if(here)say.textContent='A new version is ready. “Restart” is above the player';
-    else{const v=location.href.startsWith(SITE)?null:await versionAt(SITE);if(v&&isNewer(v.version,HD.version)){say.textContent='Oli '+v.version+' is out: ';const a=el('a','get it from GitHub',say);a.href=CODE+'releases';a.target='_blank';a.rel='noopener noreferrer'}else say.textContent='This is the newest version'}}
-  catch(e){say.textContent='No connection to look with'}b.disabled=false};
+if(HD.build){const again=()=>{if(looksItself()&&!document.hidden&&Date.now()-lookedAt>LOOKAGAIN)HD.lookForVersion()};setTimeout(()=>looksItself()&&HD.lookForVersion(),3000);lookedAt=Date.now();document.addEventListener('visibilitychange',again);setInterval(again,LOOKAGAIN);
+  $('verautoln').hidden=false;$('verauto').onchange=()=>{setSetting('verauto',$('verauto').checked);paintVersion();if(looksItself())HD.lookForVersion()}}
+$('ver').textContent='Oli '+HD.version;paintVersion();
+/* an Oli from another address than the published one may be the newest there, and still be old */
+const lookNow=async()=>{found_='looking';later='';paintVersion();const here=await HD.lookForVersion();let now='newest';
+  try{if(here===false)throw 0;if(!here&&!location.href.startsWith(SITE)){const v=await versionAt(SITE);if(isNewer(v.version,HD.version)){now='out';outThere=v.version}}}catch(e){now='lost'}
+  found_=here?'':now;paintVersion()};
 dressTitle();paintInstall();paintStays();

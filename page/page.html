@@ -76,7 +76,8 @@ let done=false;window.BOOTED=()=>{if(done)return;done=true;r.classList.remove('b
 <div class="ln"><span>Keys</span><button class="btn" id="keysb">Keyboard shortcuts…</button></div></section>
 <section data-s="app"><div class="ln" id="instset" hidden><span>Install<br><span class="m s">A window of its own, songs that open from the file manager, and a menu on its icon</span></span><button class="btn" id="install">Install Oli</button></div>
 <div class="ln" id="titleset" hidden><span>Title bar<br><span class="m s" id="titleinfo"></span></span></div>
-<div class="ln"><span><span id="ver"></span><br><span class="m s" id="verinfo" role="status"></span></span><button class="btn" id="verlook">Look for a new version</button></div></section></div></div>
+<div class="ln"><span><span id="ver"></span><br><span class="m s" id="verinfo" role="status"></span></span><button class="btn" id="verlook"></button></div>
+<label class="c" id="verautoln" hidden><input type="checkbox" id="verauto"><span>Look for a new version by itself<br><span class="m s">When Oli starts, and every hour while it is open. It changes nothing until you choose “Restart”</span></span></label></section></div></div>
 <dialog id="bigcover" aria-label="Cover"><button aria-label="Make it small again"><img alt=""></button><p><b></b><span></span></p></dialog>
 <dialog id="dlg"><form method="dialog"><h2></h2><input type="text" maxlength="100"><div class="row"></div></form></dialog>
 <dialog id="pal" aria-label="Find or do anything"><input type="text" placeholder="A song, an album, a person, or what to do" aria-label="Find or do anything" role="combobox" aria-expanded="true" aria-controls="palres" autocomplete="off" spellcheck="false"><div class="res" id="palres" role="listbox"></div></dialog>

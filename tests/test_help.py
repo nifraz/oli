@@ -243,10 +243,11 @@ def test_picture_of_the_keyboard(page):
 def test_about(page):
     page.click("#app")
     assert opened(page) == ["help"] and title(page) == "About Oli"
-    assert page.text(".points dt") == ["Song list", "Sound tools", "Your data", "Your music", "Author", "Source code", "License"]
+    assert page.text(".points dt") == ["Version", "Song list", "Sound tools", "Your data", "Your music", "Author", "Source code", "License"]
     links = page.js("[...document.querySelectorAll('#help .page a')].map(a => [new URL(a.href).protocol, a.target, a.rel])")
     assert links == [["mailto:", "", ""], ["https:", "_blank", "noopener noreferrer"], ["https:", "_blank", "noopener noreferrer"]]
-    assert "Nifraz Navahz" in page.text(".points dd")[4] and f"Version {build_player.VERSION}" in page.text("#help .page .row")[0]
+    assert "Nifraz Navahz" in page.text(".points dd")[5] and page.text(".points dd span")[0] == build_player.VERSION
+    assert "Version" not in page.text("#help .page .row")[0] and "© 2026" in page.text("#help .page .row")[0]
     figures = page.js("[...document.querySelectorAll('.figures > *')].map(d => [d.children[1].textContent, d.children[0].textContent])")
     songs, albums = page.js("[HD.songs.length, HD.albums.length]")
     assert figures[:2] == [["Songs", str(songs)], ["Albums", str(albums)]] and figures[2][0] == "Hours" and figures[3] == ["Years", "1995–2000"]
@@ -266,12 +267,12 @@ def test_figures_lead_somewhere(page):
 def test_how_things_are(page):
     page.click("#app")
     lamps = "[...document.querySelectorAll('.lamp')].map(l => !l.classList.contains('no'))"
-    assert page.js(lamps) == [True, False, False] and page.text(".points .btn") == ["Turn on", "Keep a copy"]
-    page.click(".points .btn", 1)
+    assert page.js(lamps) == [True, False, False] and page.text(".points .btn") == ["Look for a new version", "Turn on", "Keep a copy"]
+    page.click(".points .btn", 2)
     assert opened(page) == [] and page.js("!document.querySelector('#set [data-s=data]:not(nav *)').hidden")
     page.js("HD.auto.handle = {name: 'oli.json'}; HD.auto.able = true")
     page.click("#app")
-    assert page.js(lamps) == [True, False, True] and "Copied by itself" in page.text(".points dd")[2]
+    assert page.js(lamps) == [True, False, True] and "Copied by itself" in page.text(".points dd")[3]
 
 
 def test_copied_details_are_not_private(page):

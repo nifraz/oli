@@ -537,8 +537,91 @@ def test_later_is_later(app, site, monkeypatch):
     page.wait(f"{NOTICE}?.includes('3.9.2')")
 
 
+ROW = "[document.querySelector('#verlook').textContent, document.querySelector('#verinfo').textContent]"
+READY = ["Restart", "A new version is ready. It opens where you are now"]
+STRIP = "!!document.querySelector('#fresh')?.checkVisibility()"
+
+
+def test_restart_stands_where_you_looked(app, site, monkeypatch):
+    """The button in Settings that found the new version is the one that opens it. The notice above the player is for when Settings is closed."""
+    page = app()
+    page.wait(CONNECTING)
+    site.publish("3.9.1", monkeypatch)
+    page.js("HD.settings('app'); document.querySelector('#verlook').click()")
+    page.wait(f"{ROW}[0] === 'Restart'")
+    assert page.js(ROW) == READY and page.js(STRIP) is False
+    page.js("HD.settings('look')")
+    assert page.js(STRIP) is True
+    page.js("HD.settings('app'); document.querySelector('#set').hidden = true")
+    assert page.js(STRIP) is True
+    page.js("window.__old = 1; HD.settings('app'); document.querySelector('#verlook').click()")
+    page.wait("!window.__old && window.HD?.version === '3.9.1'")
+    assert page.errors == []
+
+
+def test_restart_stays_in_settings_after_later(app, site, monkeypatch):
+    """Also when Oli found the new version by itself."""
+    page = app()
+    page.wait(CONNECTING)
+    site.publish("3.9.1", monkeypatch)
+    page.js("HD.lookForVersion()")
+    page.wait(f"!!{NOTICE}")
+    page.js(f"{button('Later')}.click(); HD.settings('app')")
+    assert page.js(ROW) == READY and page.js(NOTICE) is None
+
+
+# the row in About: its lamp (true is well, null is not there), the words, the button
+ABOUT = """(d => { const l = d.querySelector('.lamp'); return [l && !l.classList.contains('no'), d.querySelector('span').textContent, d.querySelector('button').textContent] })(document.querySelector('.points dd'))"""
+
+
+def test_about_offers_the_new_version(app, site, songs, monkeypatch):
+    page = opened(app(), songs)
+    now = build_player.VERSION
+    page.click("#app")
+    assert page.js(ABOUT) == [None, now, "Look for a new version"]
+    page.js("window.__wall = document.querySelector('.hero')")
+    site.publish("3.9.1", monkeypatch)
+    page.click(".points .btn")
+    page.wait(f"{ABOUT}[2] === 'Restart'")
+    assert page.js(ABOUT) == [False, f"{now}, a new version is ready", "Restart"]
+    assert page.js("__wall.isConnected") and page.js(STRIP) is False  # only the row changed, and the notice is not there twice
+    assert page.js(ROW) == READY  # Settings knows it too
+    page.js("document.querySelector('#help').close()")
+    assert page.js(STRIP) is True
+    page.click("#app")
+    page.js("window.__old = 1")
+    page.click(".points .btn")
+    page.wait("!window.__old && window.HD?.version === '3.9.1'")
+    assert page.errors == []
+
+
+def test_about_says_when_there_is_no_connection(app, songs):
+    page = opened(app(), songs)
+    page.send("Network.enable")
+    page.send("Network.emulateNetworkConditions", offline=True, latency=0, downloadThroughput=-1, uploadThroughput=-1)
+    page.click("#app")
+    page.click(".points .btn")
+    page.wait(f"{ABOUT}[1].includes('no connection')")
+    assert page.js(ABOUT) == [None, f"{build_player.VERSION}, no connection to look with", "Look for a new version"]
+
+
+def test_looking_from_the_palette_never_restarts(app, site, songs, monkeypatch):
+    page = opened(app(), songs)
+    site.publish("3.9.1", monkeypatch)
+    page.js("HD.lookForVersion()")
+    page.wait(f"!!{NOTICE}")
+    page.js("window.__old = 1; HD.palette('Look for a new version')")
+    page.js("document.querySelector('dialog[open] input').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))")
+    page.wait("!document.querySelector('#set').hidden")
+    page.js("new Promise(r => setTimeout(r, 700))")
+    assert page.js("window.__old") == 1 and page.js(ROW) == READY
+
+
+LOOKED = "window.looked = 0; { const real = fetch; window.fetch = (u, ...a) => { if (String(u).includes('version.json')) looked++; return real(u, ...a) } }"
+
+
 def test_it_looks_when_it_is_seen_again_but_not_all_the_time(app, site, monkeypatch):
-    page = app("window.looked = 0; { const real = fetch; window.fetch = (u, ...a) => { if (String(u).includes('version.json')) looked++; return real(u, ...a) } }")
+    page = app(LOOKED)
     page.wait(CONNECTING + " && looked === 1")
     site.publish("3.9.1", monkeypatch)
     back = "document.dispatchEvent(new Event('visibilitychange'))"
@@ -546,6 +629,28 @@ def test_it_looks_when_it_is_seen_again_but_not_all_the_time(app, site, monkeypa
     assert page.js("looked") == 1
     page.js("{ const real = Date.now; Date.now = () => real() + 3700e3 }" + back)
     page.wait(f"looked === 2 && {NOTICE}?.includes('3.9.1')")
+
+
+def test_it_looks_by_itself_only_if_you_let_it(app, site, monkeypatch):
+    page = app(LOOKED)
+    page.wait(CONNECTING + " && looked === 1")
+    assert page.js("document.querySelector('#verauto').checked")
+    page.js("HD.settings('app'); document.querySelector('#verauto').click()")
+    assert page.js(ROW) == ["Look for a new version", "It looks only when you ask"]
+    page.reload()
+    page.wait(CONNECTING)
+    site.publish("3.9.1", monkeypatch)
+    page.js("{ const real = Date.now; Date.now = () => real() + 3700e3 } document.dispatchEvent(new Event('visibilitychange')); new Promise(r => setTimeout(r, 3500))")
+    assert page.js("[looked, document.querySelector('#verauto').checked]") == [0, False]
+    assert page.js(ROW) == ["Look for a new version", "It looks only when you ask"]
+    page.js("HD.settings('app'); document.querySelector('#verlook').click()")  # the button always looks
+    page.wait(f"{ROW}[0] === 'Restart'")
+    page.reload()
+    page.wait(CONNECTING)
+    site.publish("3.9.2", monkeypatch)
+    page.js("document.querySelector('#verauto').click()")  # and it begins at once when it may again
+    page.wait(f"looked === 1 && {ROW}[0] === 'Restart'")
+    assert page.errors == []
 
 
 def test_no_word_about_versions_without_a_connection(app, site):
@@ -574,9 +679,18 @@ def test_player_html_looks_only_when_asked(library, open_page, monkeypatch, onli
     page.wait(f"document.querySelector('#verinfo').textContent.includes({json.dumps(says)})")
     links = page.js("[...document.querySelectorAll('#verinfo a')].map(a => a.href)")
     assert links == (["https://github.com/nifraz/oli/releases"] if "out" in says else []) and page.errors == []
+    page.js("document.querySelector('#set').hidden = true")
+    page.click("#app")  # About says the same, and does not ask again
+    count = page.js("asked.length")
+    assert page.js(ABOUT)[:2] == ([False, f"{build_player.VERSION}, Oli {online} is out: get it from GitHub"] if links else [True, f"{build_player.VERSION}, the newest"])
+    assert page.js("[...document.querySelectorAll('.points dd')][0].querySelectorAll('a').length") == len(links)
+    page.js("asked.length = 0")
+    page.click(".points .btn")
+    page.wait(f"asked.length === 1 && !document.querySelector('.points .btn').disabled")
+    assert count == 1
 
 
 def test_the_app_section_shows_only_what_there_is(library, open_page):
     page = open_page(library)
     page.js("HD.settings('app')")
-    assert page.js("[...document.querySelectorAll('[data-s=app] .ln')].filter(e => e.checkVisibility()).length") == 1
+    assert page.js("[...document.querySelectorAll('[data-s=app] :is(.ln, label)')].filter(e => e.checkVisibility()).length") == 1

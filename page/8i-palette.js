@@ -15,7 +15,7 @@ const doings=()=>{const icons={play:'play',next:'next',prev:'prev',favourite:'he
     ...Object.entries(BARSTYLES).map(([k,[t]])=>['panels','Player bar: '+t.toLowerCase(),'style look',()=>HD.barStyle(k)]),
     ...Object.entries(SKINS).map(([k,x])=>['rules','Skin: '+x.t,'skins look theme style',()=>HD.skin(k)]),
     ...Object.entries(SECTIONS).map(([k,t])=>['gear','Settings: '+t.toLowerCase(),{look:'skin theme colour accent dark light black corners density text size',panels:'style gap headings lock tabs glass outline calm',bar:'buttons waveform style height progress bitrate',menus:'right-click',library:'start hidden folders reset',sound:'crossfade levelling silence gap',data:'export import backup copy automatic',app:'install window title bar version update'}[k]||'',()=>HD.settings(k)]),
-    ...offer?[['panels','Install Oli','app window',HD.install]]:[],['undo','Look for a new version','update',()=>{HD.settings('app');$('verlook').click()}],
+    ...offer?[['panels','Install Oli','app window',HD.install]]:[],['undo','Look for a new version','update',()=>{HD.settings('app');lookNow()}],
     ['gear','Light or dark page','theme black white',()=>{$('theme').value=isDark()?'light':'dark';$('theme').onchange()}],['gear','Export your data','backup save copy',()=>$('export').click()]]};
 let palSongs=null,palAlbums=null,palPeople=null,palLib=null;
 /* the words must begin words of the text. A title that begins with them comes first */

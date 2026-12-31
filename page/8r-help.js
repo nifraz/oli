@@ -82,7 +82,7 @@ const HELP=[
   ['From the taskbar','A right-click on the icon of the installed Oli has previous, play or pause, next, “Shuffle everything” and “Search”.',null,'taskbar menu icon controls installed shuffle search'],
   ['Songs from elsewhere','Drop music files on the page, or open them with the installed Oli from the file manager. They play next, and are not added to your library.',null,'open with file manager drop download outside'],
   ['Your folder without asking','In a tab, the browser asks for your folder at each visit. Choose “Allow on every visit” when it does, or install Oli.',null,'permission allow every visit folder'],
-  ['New versions','Oli says when there is a new one, and changes only when you choose “Restart”. Player.html looks only when you ask it to.',()=>inSet('app','verlook'),'update version release restart'],
+  ['New versions','Oli looks for a new one when it starts and every hour, unless you turn that off in Settings. It changes only when you choose “Restart”. Player.html looks only when you ask it to.',()=>inSet('app','verlook'),'update version release restart'],
   ['If the drive drops out','The next three songs still play when the sound tools are on. Then Oli waits, and goes on when the drive is back.',null,'usb disconnected'],
   ['Songs that can’t play','Chrome and Edge can’t play .m4a (ALAC) songs. They are marked and skipped, unless they come from your own server. Oli leaves out AIFF, WMA and APE files.',null,'alac m4a aiff wma ape formats mp3'],
   ['A secure address','From another computer, browsers keep some things for addresses that begin with https: the live view, the meters, songs joined without a gap, downloads, and Oli as an app of its own. The README says how to get one.',null,'http https certificate server phone install offline']]]];
@@ -144,10 +144,10 @@ function paintAbout(){const hero=el('div',null,helpPage,'hero'),covers=HD.albums
   const two=el('div',null,hero,'two');for(const[t,said,means,half]of[['ஒலி','oli','sound','waves'],['ஒளி','oḷi','light','sun']]){const b=el('button',null,two),light=on=>{for(const g of sign.querySelectorAll('g'))g.classList.toggle('dim',on&&!g.classList.contains(half))};el('b',t,b).lang='ta';el('i',said,b);el('span',means,b);b.onpointerenter=b.onfocus=()=>light(true);b.onpointerleave=b.onblur=()=>light(false);b.onclick=()=>half==='sun'?shine(sign):sound_(sign)}
   const go=f=>()=>{helpBox.close();f()},f=el('div',null,helpPage,'figures'),ys=HD.albums.map(a=>+(a.y||'').slice(0,4)).filter(y=>y>1000);
   for(const[n,t,act]of[[HD.songs.length,'Songs',()=>{HD.setSource({kind:'library'});need('songs')}],[HD.albums.length,'Albums',()=>need('albums')],[Math.round(sum(HD.songs)/3600),'Hours'],[ys.length?[...new Set([Math.min(...ys),Math.max(...ys)])].join('–'):'–','Years',()=>need('filter')]]){const b=el(act&&LIB?'button':'div',null,f);el('b',LIB?typeof n==='number'?n.toLocaleString('en'):n:'–',b);el('span',t,b);if(act&&LIB)b.onclick=go(act)}
-  const dl=el('dl',null,helpPage,'points');for(const[t,ok,how,act,f]of states()){el('dt',t,dl);const d=el('dd',null,dl);el('i',null,d,'lamp'+(ok?'':' no'));el('span',how,d);if(!ok&&act)el('button',act,d,'btn').onclick=f}
+  const dl=el('dl',null,helpPage,'points');versionLine(dl);for(const[t,ok,how,act,f]of states()){el('dt',t,dl);const d=el('dd',null,dl);el('i',null,d,'lamp'+(ok?'':' no'));el('span',how,d);if(!ok&&act)el('button',act,d,'btn').onclick=f}
   /* what is the same for everyone is in page.html */
   dl.append($('facts').content.cloneNode(true));
-  const foot=el('div',null,helpPage,'row');el('span','Version '+HD.version+' · © 2026 Nifraz Navahz',foot,'m');el('button','Copy details',foot,'btn').onclick=()=>copy(details_(),'Copied the version, the browser and how things are.')}
+  const foot=el('div',null,helpPage,'row');el('span','© 2026 Nifraz Navahz',foot,'m');el('button','Copy details',foot,'btn').onclick=()=>copy(details_(),'Copied the version, the browser and how things are.')}
 HD.on('tools',()=>{if(helpBox.open&&helpAt==='about'&&!helpFind.value)paintHelp(true)});
 
 /* ---- "Show me" ---- the window steps aside, the place in Oli is lit, and what Help says about it stays below */

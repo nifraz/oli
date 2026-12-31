@@ -194,7 +194,8 @@ Open the page in Chrome or Edge and choose *Install Oli*, on the first screen or
 - **Open with Oli:** open music files from the file manager, also songs that are not in your library. They play next, with the cover and the
   lyrics in the file, and then your queue goes on. Dropping them on the page does the same.
 - **The menu of its icon** has *Previous*, *Play or pause*, *Next*, *Shuffle everything* and *Search*. They control the window that is open.
-- **New versions** say so, and wait until you choose *Restart*. The song goes on after it.
+- **New versions** say so, and wait until you choose *Restart*. The song goes on after it. Oli looks for them when it starts and every hour, unless
+  you turn that off in Settings > App.
 
 ### Your own server
 
