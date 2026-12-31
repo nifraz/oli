@@ -3,6 +3,45 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.5.0
+
+Finding:
+
+- **Nearly right is enough.** When nothing has all of your words, Oli shows what is spelled almost like them ("munbey vaa"), or what has the others,
+  and says so in the heading. Words such as "songs", "from" and "movie" no longer stand in the way.
+- **Initials find people:** "spb", "gvp" or "msv".
+- **Names spelled in two ways** can be one. The check-up lists pairs such as Vani Jairam and Vani Jayaram, and you say which are the same person.
+  Your files stay as they are.
+- **One cover for all versions of an album,** the best one, with the number of versions on it. A right-click chooses another. Songs can have one line
+  for all their versions too. The look of each panel has the choice.
+- **Typing is quicker.** The songs and the albums follow at once, and the rest of the page a moment later.
+
+Lyrics:
+
+- **A song without lyrics** shows the story of its film, or offers the words of another version of the song.
+- **Lyrics from LRCLIB,** a free collection. Many come with the time of each line. It is off until you turn it on, because LRCLIB then sees which songs
+  are looked for.
+- **Looking for words that are sung** happens at the server, so a phone no longer loads all lyrics for it.
+
+Sound:
+
+- **Which speaker.** Oli can play through another one than the rest of the computer, and each can keep its own equaliser.
+- **Evened out twice:** when a preset for your headphones and the filters for them do the same work, the equaliser says so and offers to put it right.
+- **Sound cut off early.** The check-up can find FLAC files that end near 16 kHz, most of which were made from an MP3. Measuring takes a few seconds for
+  each song, together with *Calm or lively*, and only when you start it.
+
+Everywhere:
+
+- **Simple,** in Settings > Look: fewer buttons, with words on them.
+- **Large screens:** Oli offers larger text, rows and covers once, and Home fills its right side with films of the same week.
+- **Low windows,** and pages that are enlarged a lot, keep room for the songs.
+- **The keyboard** needs one press of Tab for a list, not one for each row, and screen readers hear the songs as a table.
+- **Narrow albums:** the size of the covers moves into the menu of the panel when there is no room for the slider.
+- **When the server is away,** Oli opens at once with the songs on this device and says when the server is back. A server that does not answer no
+  longer keeps the page empty.
+- ***Shuffle* over the whole library** leaves out karaoke, themes and very short songs, as *Shuffle everything* does.
+- **Jump back in** shows each film once.
+
 ## 3.4.0
 
 The equaliser:
