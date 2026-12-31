@@ -319,7 +319,7 @@ def test_the_equaliser_inside_now_playing(phone):
     assert page.js("[HD.eq.bands[0], slider.isConnected]") == [6, True]  # it is not drawn anew under the finger
     page.js("document.querySelector('#msheet').close(); HD.ui.show('eq')")
     page.wait("!!document.querySelector('#ws #eq')")
-    assert page.js(seen)[:2] == ["Save as…", "Import…"] and page.errors == []
+    assert page.js(seen)[:2] == ["Save as…", "Find…"] and page.errors == []
 
 
 def test_the_download_is_seen_in_now_playing(phone):

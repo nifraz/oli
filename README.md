@@ -106,7 +106,7 @@ colour, and you can pick your part: the lines of the other voice are dimmed.
 - **Meters:** a stereo scope, loudness, balance and correlation of what you hear.
 - **The song's waveform** in the progress bar, coloured by its sound: red is bass, yellow is the middle with the voice, blue
   is high. Its loudness, true peak and tempo are in Details. If the file has a BPM tag, that is the tempo shown.
-- **Sound tools:** an equaliser of 10, 15 or 18 bands with 98 presets, volume levelling, crossfade, skipping silence, and joining songs without a gap.
+- **Sound tools:** an equaliser of 10, 15 or 18 bands with 98 presets, filters for thousands of headphones from [AutoEq](https://github.com/jaakkopasanen/AutoEq), volume levelling, crossfade, skipping silence, and joining songs without a gap.
 
 | Kaleidoscope | Ribbons |
 |---|---|

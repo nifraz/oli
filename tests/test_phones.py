@@ -89,7 +89,7 @@ def test_the_bands_become_filters_for_headphones(songs):  # noqa: F811
     shown = f"document.querySelector('{EQ} .peq .bands_').checkVisibility()"
     assert page.js(shown) is False  # there is nothing to take
     page.js(f"HD.setEq({{on: true, name: 'KZ AS16 Pro', own: false, bands: {kz}}}); HD.refresh('eq'); 1")
-    assert page.js(shown) and "KZ AS16 Pro" in page.text(f"{EQ} .peq p")[0]
+    assert page.js(shown) and "KZ AS16 Pro" in page.text(f"{EQ} .peq > p")[0]
     sound = """(() => { const f = Float32Array.from({length: 60}, (_, i) => 20 * 900 ** (i / 59)), all = new Float32Array(60).fill(1);
         for (const b of [...HD.sound.phones, ...HD.sound.bands]) { const m = new Float32Array(60); b.getFrequencyResponse(f, m, new Float32Array(60)); m.forEach((x, i) => all[i] *= x) } return [...all].map(x => 20 * Math.log10(x)) })()"""
     page.js("new Promise(r => setTimeout(r, 500))")
@@ -144,6 +144,122 @@ def test_the_filters_are_folded(songs):  # noqa: F811
     page.set(f"{EQ} .peq select", "")
     page.set(f"{EQ} .peq select", "new")
     assert page.js(f"[{fold}.textContent, {table}]") == ["1 filter", True] and page.errors == []  # these are there to be written
+
+
+INDEX = """# Index
+This is a list of all equalization profiles. Target is in parentheses if there are results with multiple targets
+from the same source.
+
+- [KZ AS16](./crinacle/711%20in-ear/KZ%20AS16) by crinacle on 711
+- [KZ ZS10 Pro](./crinacle/711%20in-ear/KZ%20ZS10%20Pro) by crinacle on 711
+- [KZ ZS10 Pro](./Super%20Review/in-ear/KZ%20ZS10%20Pro) by Super Review
+- [Moondrop <b>Pro</b> (sample 1)](./x/in-ear/Moondrop%20%3Cb%3EPro%3C%2Fb%3E%20(sample%201)) by x
+- [Sennheiser HD 600](./oratory1990/over-ear/Sennheiser%20HD%20600) by oratory1990
+""" + "".join(f"- [Zen {i}](./x/in-ear/Zen%20{i}) by x\n" for i in range(90))
+FOUND, NOTE = f"{EQ} .peq .found_ button", f"{EQ} .peq .find_ p"
+
+
+@pytest.fixture
+def finder(songs):  # noqa: F811
+    """The panel with the place to find headphones open, and AutoEq made up. "asked" has the addresses that were asked for."""
+    page = songs({"1 a": [(440, 2)]})
+    page.js(f"""window.asked = []; window.down = false; window.fetch = async (url, how) => {{ asked.push([url, how.credentials, how.referrerPolicy]); if (down) throw new TypeError('Failed to fetch');
+        return url.endsWith('/INDEX.md') ? new Response({INDEX!r}) : url.includes('KZ%20AS16/') ? new Response({AUTOEQ!r}) : new Response('404: Not Found', {{status: 404}}) }}; HD.ui.show('eq'); 1""")
+    page.click(f"{EQ} .peq .finder_")
+    return page
+
+
+def look(page, words):
+    page.set(f"{EQ} .peq .find_ input", words)
+    page.wait(f"!document.querySelector('{NOTE}').textContent.startsWith('Loading')")
+    return page.text(FOUND)
+
+
+def test_find_headphones_by_name(finder):
+    page = finder
+    assert page.js("document.activeElement.getAttribute('aria-label')") == "Name of your headphones"
+    assert page.js("asked") == [] and "GitHub" in page.text(NOTE)[0]  # nothing is asked for before anything is typed, and it says who sees what
+    assert look(page, "kz as") == ["KZ AS16by crinacle on 711"]
+    assert look(page, "pro zs10") == ["KZ ZS10 Proby crinacle on 711", "KZ ZS10 Proby Super Review"]
+    assert look(page, "HD600") == look(page, "hd 600") == ["Sennheiser HD 600by oratory1990"]
+    assert look(page, "sample") == ["Moondrop <b>Pro</b> (sample 1)by x"]
+    assert len(look(page, "zen")) == 40 and "50 more" in page.text(NOTE)[0]
+    assert look(page, "") == []
+    # the list came once, and what was typed went nowhere
+    assert page.js("asked") == [["https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/INDEX.md", "omit", "no-referrer"]] and page.errors == []
+
+
+def test_headphones_that_nobody_measured(finder):
+    """The one that is nearest, but not as if it were the same. A brand alone is not near."""
+    page = finder
+    assert look(page, "KZ AS16 Pro") == ["KZ AS16by crinacle on 711"]
+    assert page.text(NOTE) == ["There is no “KZ AS16 Pro”. This is close, but another model can sound different."]
+    assert look(page, "KZ Quux") == [] and page.text(NOTE) == ["AutoEq has no “KZ Quux”."]
+
+
+def test_use_headphones_that_were_found(finder):
+    page = finder
+    page.js("window.said = []; HD.say = (...t) => said.push(t); HD.store.put('phones', [{name: 'KZ AS16', filters: [{k: 'PK', f: 100, g: 1, q: 1}]}]); 1")
+    look(page, "kz as16")
+    page.click(FOUND)
+    page.wait("HD.eq.phones.on")
+    assert page.js("asked.at(-1)[0]") == "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/crinacle/711%20in-ear/KZ%20AS16/KZ%20AS16%20ParametricEQ.txt"
+    assert page.js("[HD.eq.on, HD.eq.phones.name, HD.eq.phones.filters]") == [True, "KZ AS16 (2)", FILTERS]  # one that you have by this name stays
+    assert page.js("HD.store.get('phones').map(p => p.name)") == ["KZ AS16", "KZ AS16 (2)"]
+    assert page.js("said.at(-1)[0]") == "KZ AS16 (2) is on. It is from AutoEq, measured by crinacle." and page.js(f"document.querySelector('{EQ} .peq .find_').hidden")
+    page.js("said.at(-1)[1](); 1")
+    assert page.js("[HD.eq.on, HD.eq.phones.on, HD.store.get('phones').length]") == [False, False, 1]
+    # the same one again is not there twice
+    page.js("HD.store.put('phones', []); 1")
+    for _ in range(2):
+        page.click(f"{EQ} .peq .finder_")
+        look(page, "kz as16")
+        page.click(FOUND)
+        page.wait("HD.eq.phones.on")
+        page.js("HD.setEq({phones: {...HD.eq.phones, on: false}}); 1")
+    assert page.js("HD.store.get('phones').map(p => p.name)") == ["KZ AS16"] and page.errors == []
+
+
+def test_find_headphones_by_keyboard(finder):
+    page = finder
+    look(page, "zs10")
+    page.press("ArrowDown")
+    page.press("ArrowDown")
+    assert page.js("document.activeElement.textContent") == "KZ ZS10 Proby Super Review"
+    page.press("ArrowUp")
+    page.press("ArrowUp")
+    assert page.js("document.activeElement.tagName") == "INPUT"
+    look(page, "as16")
+    page.press("Enter")
+    page.wait("HD.eq.phones.on")
+    page.click(f"{EQ} .peq .finder_")
+    page.press("Escape")
+    assert page.js(f"[document.querySelector('{EQ} .peq .find_').hidden, document.activeElement.textContent]") == [True, "Find…"] and page.errors == []
+
+
+def test_find_headphones_without_a_connection(finder):
+    page = finder
+    page.js("down = true; 1")
+    assert look(page, "kz") == [] and page.text(NOTE) == ["AutoEq could not be reached. Check the connection, and type again."]
+    page.js("down = false; 1")
+    assert len(look(page, "kz ")) == 3  # it is tried again
+    page.click(f"{EQ} .peq .found_ button:nth-child(2)")  # a file that is not there
+    page.wait(f"document.querySelector('{NOTE}').textContent.startsWith('The filters of')")
+    assert page.js("[HD.eq.phones.on, HD.store.get('phones', []).length]") == [False, 0] and page.errors == []
+
+
+def test_a_file_of_filters_is_asked_for_in_the_menu(songs):  # noqa: F811
+    page = songs({"1 a": [(440, 2)]})
+    page.js(f"HD.ui.show('eq'); window.asked = 0; document.querySelector('{EQ} .peq input[type=file]').click = () => asked++; HD.store.put('phones', [{{name: 'HD 600', filters: {FILTERS}}}]); HD.refresh('eq'); 1")
+    page.click(f"{EQ} .more")
+    assert "Import a file of AutoEq…" in page.menu() and "Delete HD 600" not in page.menu()
+    page.choose("Import a file of AutoEq…")
+    page.set(f"{EQ} .peq select", "HD 600")
+    page.click(f"{EQ} .more")
+    page.choose("Delete HD 600")
+    assert page.js("[asked, HD.store.get('phones').length, HD.eq.phones.on]") == [1, 0, False]
+    page.click("#msg button")
+    assert page.js("[HD.store.get('phones').length, HD.eq.phones.on]") == [1, True] and page.errors == []
 
 
 def test_the_box_and_its_words_stand_apart(songs):  # noqa: F811

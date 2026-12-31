@@ -115,7 +115,7 @@ HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('butto
     FREQUENCIES[eq.bands.length].forEach((f,i)=>{const l=el('label',null,bands),v=el('span',eq.bands[i].toFixed(1),l,'num'),r=el('input',null,l);r.type='range';r.min=-LOUDEST;r.max=LOUDEST;r.step=.1;r.dataset.notch=.5;r.value=eq.bands[i];fill(r);r.hint='Double-click for 0';r.setAttribute('aria-label',f+' Hz');el('span',f>=1000?f/1000+'k':f,l,'m');
       r.oninput=()=>{fill(r);const x=+r.value;v.textContent=x.toFixed(1);HD.setEq({...edited(),bands:eq.bands.with(i,x)});named();head();phones.offer()};r.ondblclick=()=>{r.value=0;r.oninput()}});head()};
   const again=()=>{HD.refresh('eq');tell('eq')};watchers.push(k=>(k==='presets'||k==='phones')&&again());HD.onLibrary(again);
-  return{paint,extras:()=>[{t:'Bands',i:'eq',sub:()=>[10,15,18].map(n=>({t:n+' bands',on:eq.bands.length===n,f:()=>count_(n)}))},{t:'Import a preset…',i:'folder',f:()=>feqIn.click()},...eq.own&&presetNow()?[{t:'Delete '+eq.name,i:'bin',f:forget}]:[]]}});
+  return{paint,extras:()=>[{t:'Bands',i:'eq',sub:()=>[10,15,18].map(n=>({t:n+' bands',on:eq.bands.length===n,f:()=>count_(n)}))},{t:'Import a preset…',i:'folder',f:()=>feqIn.click()},...eq.own&&presetNow()?[{t:'Delete '+eq.name,i:'bin',f:forget}]:[],{t:'For headphones',i:'vol',sub:()=>phones.extras()}]}});
 HD.on('tools',()=>HD.refresh('eq','spectrum'));
 
 /* ---- spectrum ---- the live view, or bars or the waveform. It draws only while its panel is on screen and something plays */
