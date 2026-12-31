@@ -40,6 +40,12 @@ def click_row(page, name, section=0, ctrl=False):
             f".querySelector('.cut').dispatchEvent(new MouseEvent('click', {{bubbles: true, ctrlKey: {json.dumps(ctrl)}}}))")
 
 
+def remove_list(page, name):
+    page.click(".pane[data-k=filter] .more")
+    assert "Remove a list" in page.menu()
+    page.choose(name)
+
+
 def test_filters_combine(page):
     pick(page, "c", "deva")
     assert titles(page) == ["Pulveli", "Meenamma", "Shockadikkudhu"]
@@ -160,17 +166,212 @@ def test_filter_lists(page):
     page.js("[...document.querySelectorAll('#menu button')].find(b => b.textContent === 'Singer').click()")
     assert page.js("[...document.querySelectorAll('.sec select')].map(s => s.value)") == ["c", "dec", "a"]
     choose_filter(page, "y", 1)
-    page.click(".sec .rm", 0)
+    remove_list(page, "Composer")
     page.reload()
     assert page.js("[...document.querySelectorAll('.sec select')].map(s => s.value)") == ["y", "a"]
-    page.click(".sec .rm", 0)
-    assert page.js("document.querySelectorAll('.sec .rm').length") == 0
+    remove_list(page, "Year")
+    page.click(".pane[data-k=filter] .more")
+    assert "Remove a list" not in page.menu()  # the last one stays
 
 
 def test_removing_a_filter_list_frees_its_songs(page):
     click_row(page, "Deva")
-    page.click(".sec .rm", 0)
+    remove_list(page, "Composer")
     assert len(titles(page)) == 8
+
+
+ROW = ".sec:first-of-type .fr"  # All, A. R. Rahman, Deva
+PICKED = "Object.fromEntries(Object.entries(HD.query.pick).map(([k, v]) => [k, [...v]]))"
+QUEUE = "HD.state.queue.map(s => s.t)"
+DEVA = ["Pulveli", "Meenamma", "Shockadikkudhu"]
+
+
+def test_a_double_click_filters_and_plays(page):
+    page.tap(ROW, 2, clicks=2)
+    assert page.js(PICKED) == {"c": ["deva"]} and page.js(QUEUE) == DEVA and page.js("HD.state.pos") == 0
+    page.wait("!HD.audio.paused")
+    page.js("new Promise(r => setTimeout(r, 600))")
+    assert page.js(PICKED) == {"c": ["deva"]}  # nothing lets go of it afterwards
+    page.tap(ROW, 1, clicks=2)
+    assert page.js(PICKED) == {"c": ["a r rahman"]} and len(page.js(QUEUE)) == 3 and page.errors == []
+
+
+def test_a_double_click_goes_by_the_other_filters(page):
+    pick(page, "a", "hariharan")
+    page.tap(ROW, 1, clicks=2)
+    assert page.js(PICKED) == {"a": ["hariharan"], "c": ["a r rahman"]} and page.js(QUEUE) == titles(page) and 0 < len(titles(page)) < 3
+
+
+def test_a_double_click_on_what_is_picked_keeps_it(page):
+    click_row(page, "Deva")
+    page.js("window.most = 0; const real = HD.refresh; HD.refresh = (...k) => { most = Math.max(most, HD.view.length); real(...k) }")
+    page.tap(ROW, 2, clicks=2)
+    assert page.js(PICKED) == {"c": ["deva"]} and page.js(QUEUE) == DEVA and page.js("most") <= 3  # the whole library did not flash by
+
+
+def test_one_click_picks_at_once_and_lets_go_a_moment_later(page):
+    page.tap(ROW, 2)
+    assert page.js(PICKED) == {"c": ["deva"]}
+    page.js("new Promise(r => setTimeout(r, 600))")
+    page.tap(ROW, 2)
+    page.wait("!HD.query.pick.c")
+    assert len(titles(page)) == 8 and page.js(QUEUE) == []
+    page.js("new Promise(r => setTimeout(r, 600))")
+    page.tap(ROW, 2)
+    page.tap(ROW, 1)  # quickly after each other, but not the same name
+    assert page.js(PICKED) == {"c": ["a r rahman"]} and page.js(QUEUE) == []
+
+
+def test_a_double_click_on_all_or_on_one_of_several(page):
+    pick(page, "dec", "1990s")
+    click_row(page, "Deva")
+    page.tap(ROW, 0, clicks=2)
+    assert page.js(PICKED) == {"dec": ["1990s"]} and page.js(QUEUE) == titles(page)
+    pick(page, "dec", None)
+    click_row(page, "Deva")
+    click_row(page, "A. R. Rahman", ctrl=True)
+    page.tap(ROW, 2, clicks=2)
+    assert page.js(PICKED) == {"c": ["deva"]} and page.js(QUEUE) == DEVA
+
+
+def test_a_double_click_on_one_that_was_left_out(page):
+    page.js("HD.leaveOut('c', 'deva')")
+    page.tap(ROW, 2, clicks=2)
+    assert page.js("[Object.keys(HD.query.not).length, HD.view.length]") == [0, 3] and page.js(QUEUE) == DEVA
+
+
+def test_a_double_click_with_shuffle_begins_anywhere(page):
+    page.click("#shuf")
+    assert page.js("HD.state.shuffle") == "songs"
+    firsts = set()
+    for r in (.1, .9):
+        page.js(f"Math.random = () => {r}")
+        page.tap(ROW, 2, clicks=2)
+        firsts.add(page.js("HD.state.queue[HD.state.pos].t"))
+        assert sorted(page.js(QUEUE)) == sorted(DEVA) and page.js("HD.state.shuffle") == "songs"
+        page.js("new Promise(r => setTimeout(r, 600))")
+    assert firsts == {"Pulveli", "Shockadikkudhu"}
+
+
+def test_clear_a_filter(page):
+    """The cross in the heading takes the filter off. It took the whole list away before."""
+    seen = "[...document.querySelectorAll('.sec .clear_')].map(b => b.checkVisibility())"
+    name = "(s => s.selectedOptions[0].textContent)(document.querySelector('.sec select'))"
+    page.size(2200, 900)
+    assert page.js(seen) == [False, False] and page.js(name) == "Composer"
+    click_row(page, "Deva")
+    assert page.js(seen) == [True, False] and page.js(name) == "Composer: Deva"
+    click_row(page, "A. R. Rahman", ctrl=True)
+    assert page.js(name) == "Composer: 2 picked"
+    page.click(".sec .clear_")
+    assert len(titles(page)) == 8 and page.js(seen) == [False, False] and page.js(name) == "Composer" and len(page.text(".sec select")) == 2
+    page.js("HD.leaveOut('c', 'deva')")
+    assert page.js(name) == "Composer: not Deva"
+    page.size(1300, 900)
+    page.js("HD.refresh('filter')")
+    assert page.js(name) == "Not Deva"  # where there is no room for both
+    page.tap(".sec select")
+    assert page.js(name) == "Composer"  # in the open menu it is the name of the list
+    page.press("Escape")
+    page.js("document.activeElement.blur()")
+    assert page.js(name) == "Not Deva"
+    page.click(".sec .clear_")
+    assert len(titles(page)) == 8
+    page.set("#q", "90s")  # a word that is a filter goes too
+    page.click(".sec .clear_", 1)
+    assert len(titles(page)) == 8 and page.js("document.querySelector('#q').value") == ""
+
+
+AT = "[document.activeElement.textContent, !!document.activeElement.closest('.fr')]"
+
+
+def test_the_keyboard_in_a_list(page):
+    page.js("[...document.querySelectorAll('.sec:first-of-type > div:first-child button')].filter(b => b.checkVisibility()).at(-1).focus()")
+    page.press("Tab")
+    assert page.js(AT) == ["All", True]
+    volume = page.js("document.querySelector('#vol').value")
+    page.press("ArrowDown")
+    page.press("ArrowDown")
+    assert page.js(AT) == ["Deva", True]
+    page.press("ArrowDown")
+    assert page.js(AT) == ["Deva", True] and page.js("document.querySelector('#vol').value") == volume
+    page.press(" ")
+    assert page.js(PICKED) == {"c": ["deva"]} and page.js(AT) == ["Deva", True] and page.js(QUEUE) == []
+    page.press("Home")
+    assert page.js(AT) == ["All", True]
+    page.press("ArrowDown")
+    page.press("Enter")
+    assert page.js(PICKED) == {"c": ["a r rahman"]} and len(page.js(QUEUE)) == 3 and page.js(AT) == ["A. R. Rahman", True]
+    page.press("Enter")
+    assert page.js(PICKED) == {"c": ["a r rahman"]}  # it never takes the filter off
+    page.press("Tab")  # one stop for the whole list
+    assert not page.js("document.querySelector('.sec').contains(document.activeElement)")
+    page.press("Tab", shift=True)
+    assert page.js(AT) == ["A. R. Rahman", True]
+    page.press("Tab", shift=True)
+    assert page.js("!!document.activeElement.closest('.sec:first-of-type > div:first-child')") and page.errors == []
+
+
+def test_the_keyboard_after_a_click(page):
+    """The arrows go on from the name that was clicked, as in Songs, and Space still belongs to the player."""
+    page.tap(ROW, 1)
+    page.press(" ")
+    assert page.js(PICKED) == {"c": ["a r rahman"]}
+    page.press("ArrowDown")
+    assert page.js(AT) == ["Deva", True]
+
+
+def test_the_keyboard_in_the_folder_tree(page):
+    choose_filter(page, "folder")
+    page.js("[...document.querySelectorAll('.sec:first-of-type > div:first-child button')].filter(b => b.checkVisibility()).at(-1).focus()")
+    page.press("Tab")
+    page.press("ArrowDown")
+    page.press("ArrowRight")
+    assert [r[0] for r in rows(page)] == ["Tamil", "1990s", "2000s", "2010s"] and page.js(AT) == ["Tamil", True]
+    page.press("ArrowDown")
+    assert page.js(AT) == ["1990s", True]
+    page.press("ArrowLeft")
+    if page.js(AT) != ["Tamil", True]:
+        page.press("ArrowLeft")
+    assert page.js(AT) == ["Tamil", True]
+    page.press("ArrowLeft")
+    assert [r[0] for r in rows(page)] == ["Tamil"]
+
+
+def test_down_from_the_search_of_a_list(page):
+    page.click(".sec .find")
+    page.set(".sec input", "dev")
+    page.js("document.querySelector('.sec input').focus()")
+    page.press("ArrowDown")
+    assert page.js(AT) == ["Deva", True]
+
+
+def test_pick_several(page):
+    choose_filter(page, "a")
+    names = [r[0] for r in rows(page)]
+    assert len(names) > 4
+    page.tap(ROW, 1)
+    page.tap(ROW, 3, shift=True)
+    assert page.text(".sec:first-of-type .fr.on .cut") == names[:3]
+    page.tap(ROW, 2, shift=True)  # counted from the same name
+    assert page.text(".sec:first-of-type .fr.on .cut") == names[:2]
+    meta = "document.querySelectorAll('.sec .fr')[4].dispatchEvent(new MouseEvent('click', {bubbles: true, metaKey: true, detail: 1}))"
+    page.js(meta)  # Cmd on a Mac
+    assert page.text(".sec:first-of-type .fr.on .cut") == [names[0], names[1], names[3]]
+
+
+def test_pick_several_from_the_menu(page):
+    """The way for a finger, which has no Ctrl."""
+    page.tap(ROW, 2, button="right")
+    assert not [t for t in page.menu() if t.startswith(("Also", "Unpick"))]
+    page.press("Escape")
+    click_row(page, "A. R. Rahman")
+    page.tap(ROW, 2, button="right")
+    page.choose("Also Deva")
+    assert page.js(PICKED) == {"c": ["a r rahman", "deva"]} and len(titles(page)) == 6
+    page.tap(ROW, 1, button="right")
+    page.choose("Unpick A. R. Rahman")
+    assert page.js(PICKED) == {"c": ["deva"]}
 
 
 def test_chips(page):

@@ -298,7 +298,7 @@ class Page:
         self.drag_by(*a, b[0] - a[0], b[1] - a[1])
 
     KEYS = {"Enter": 13, "Escape": 27, "End": 35, "Home": 36, "PageUp": 33, "PageDown": 34, "ArrowLeft": 37, "ArrowUp": 38, "ArrowRight": 39,
-            "ArrowDown": 40, "Delete": 46, " ": 32}
+            "ArrowDown": 40, "Delete": 46, " ": 32, "Tab": 9}
 
     def drop(self, folder, selector="#ws"):
         """Drop a real folder on the page, as from the file manager."""

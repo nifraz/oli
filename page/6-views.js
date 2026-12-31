@@ -4,36 +4,61 @@ const people=(names,kind,par,cls)=>{const d=el('div',null,par,cls);names.forEach
 const count=n=>n.toLocaleString('en'),rowH=()=>setting('row',28);
 
 /* ---- filter ---- */
-const openedFolders=new Set();
+const openedFolders=new Set(),CTRL=/Mac/.test(navigator.platform)?'Cmd':'Ctrl';
+/* only this value of the filter, beside what the other filters have, and its songs begin. Without a key, all of them */
+HD.playPick=(k,key)=>{absorb(k);const{pick,not}=HD.query,now=pick[k];if(key==null?now||not[k]:now?.size!==1||!now.has(key)||not[k]?.has(key)){if(key==null){delete pick[k];delete not[k]}else{pick[k]=new Set([key]);if(not[k]?.delete(key)&&!not[k].size)delete not[k]}requery()}
+  const ss=present();if(ss.length)HD.play(ss,shuffle?Math.floor(Math.random()*ss.length):0)};
 HD.panel('filter','Filter',(body,tools)=>{let parts=[];const words={},add=action(tools,'right addfilter','plus','Add another filter list');
   add.onclick=()=>menuUnder(add,Object.keys(FILTERS).filter(k=>known(k)&&!UI.facets.includes(k)).map(k=>({t:FILTERS[k].name,f:()=>change(()=>{UI.facets.push(k);UI.facet=k})})));
   const change=f=>{f();saveUI();build();requery()};
-  const line=(k,o)=>{const now=chosen(k),no=HD.query.not[k],on=o.key==null?!now&&!no:now?.has(o.key),r=el('div',null,null,'fr'+(on?' on':'')+(o.key==null?' all':no?.has(o.key)?' out':''));
-    if(k==='folder'&&o.key!=null){r.style.paddingLeft=6+o.depth*14+'px';if(o.kids){const open=openedFolders.has(o.key);put(el('button',null,r,'ic tog'),open?'down':'right',(open?'Close ':'Open ')+o.name).onclick=e=>{e.stopPropagation();open?openedFolders.delete(o.key):openedFolders.add(o.key);paint()}}else el('span',null,r,'nil')}
+  const unlist=i=>change(()=>{const[k]=UI.facets.splice(i,1);delete HD.query.pick[k];delete HD.query.not[k]});
+  /* a click picks at once. Only letting go waits, for it may be the first half of a double click, which plays. "was" is the last click, and p.from where Shift counts from */
+  const LETGO=400;let letGo,was={};
+  const click=(p,key,e)=>{clearTimeout(letGo);const{k}=p,now=chosen(k),again=e.detail>1&&was.k===k&&was.key===key;was={k,key};p.on=key;
+    if(e.shiftKey&&key!=null){const at=x=>p.items.findIndex(o=>o.key===x),a=at(p.from),b=at(key);if(p.from!=null&&a>=0){absorb(k);HD.query.pick[k]=new Set(p.items.slice(Math.min(a,b),Math.max(a,b)+1).map(o=>o.key).filter(x=>x!=null&&!HD.query.not[k]?.has(x)));return requery()}}
+    p.from=key;if(e.ctrlKey||e.metaKey)HD.setPick(k,key,true);else if(again){if(e.detail===2)HD.playPick(k,key)}
+    else if(e.detail&&now?.size===1&&now.has(key))letGo=setTimeout(()=>{const x=chosen(k);if(x?.size===1&&x.has(key))HD.setPick(k,key)},LETGO);else HD.setPick(k,key)};
+  /* the keys. The list is one stop for Tab, and the arrows go from name to name. After a click the list has the keys and not the name, so that Space still belongs to the player */
+  const goTo=(p,i)=>{const o=p.items[i];if(!o)return;p.on=o.key;p.L.show(i);p.L.row(i)?.querySelector('.cut').focus({preventScroll:true})};
+  const place=p=>{const i=p.items.findIndex(o=>o.key===p.on);if(p.on!==undefined&&i>=0)return i;const now=chosen(p.k);return Math.max(0,p.items.findIndex(o=>now?.has(o.key)))};
+  const fold_=(p,key,open)=>{open?openedFolders.add(key):openedFolders.delete(key);paint()};
+  const onKeys=(p,e)=>{if(e.altKey||(e.ctrlKey||e.metaKey)&&e.key!==' ')return;const i=place(p),o=p.items[i],n=p.items.length,page=Math.max(1,Math.floor(p.L.sc.clientHeight/nameH())-1),onRow=e.target!==p.L.sc,to={ArrowDown:i+1,ArrowUp:i-1,PageDown:i+page,PageUp:i-page,Home:0,End:n-1}[e.key];if(!o)return;
+    if(to!=null)goTo(p,Math.max(0,Math.min(n-1,to)));else if(e.key==='Enter'){if(!e.repeat)HD.playPick(p.k,o.key)}else if(e.key===' '&&onRow){if(!e.repeat)click(p,o.key,{ctrlKey:e.ctrlKey,metaKey:e.metaKey,shiftKey:e.shiftKey,detail:0})}
+    else if(p.k==='folder'&&onRow&&e.key==='ArrowRight'){if(o.kids&&!openedFolders.has(o.key))fold_(p,o.key,true);else if(o.kids)goTo(p,i+1)}
+    else if(p.k==='folder'&&onRow&&e.key==='ArrowLeft'){if(o.kids&&openedFolders.has(o.key))fold_(p,o.key,false);else if(o.depth)goTo(p,p.items.findLastIndex((x,j)=>j<i&&x.depth<o.depth))}
+    else return;e.preventDefault();e.stopPropagation()};
+  const keysFor=p=>{const{sc}=p.L;sc.tabIndex=0;sc.setAttribute('role','group');sc.setAttribute('aria-label',FILTERS[p.k].name);sc.onkeydown=e=>onKeys(p,e);sc.onkeyup=e=>{if(e.key===' '&&e.target!==sc)e.preventDefault()};
+    sc.onfocus=()=>{if(sc.matches(':focus-visible'))goTo(p,place(p))};sc.addEventListener('focusin',e=>{if(e.target===sc)return;sc.tabIndex=-1;p.L.each((r,o)=>{if(r.contains(e.target))p.on=o.key})});sc.addEventListener('focusout',()=>sc.tabIndex=0)};
+  const line=(p,o)=>{const{k}=p,now=chosen(k),no=HD.query.not[k],on=o.key==null?!now&&!no:now?.has(o.key),r=el('div',null,null,'fr'+(on?' on':'')+(o.key==null?' all':no?.has(o.key)?' out':''));
+    if(k==='folder'&&o.key!=null){r.style.paddingLeft=6+o.depth*14+'px';if(o.kids){const open=openedFolders.has(o.key);const t=put(el('button',null,r,'ic tog'),open?'down':'right',(open?'Close ':'Open ')+o.name);t.tabIndex=-1;t.onclick=e=>{e.stopPropagation();fold_(p,o.key,!open)}}else el('span',null,r,'nil')}
     if(o.key!=null&&o.of&&pane_.fbar)r.style.setProperty('--n',+(o.n/o.of).toFixed(4));
-    const b=el('button',o.name,r,'cut');b.setAttribute('aria-pressed',!!on);if(o.key!=null)b.hint='Ctrl+click to choose several';if(pane_.fnum)el('span',count(o.n),r,'m num');r.onclick=e=>HD.setPick(k,o.key,e.ctrlKey);r.oncontextmenu=e=>{e.preventDefault();nameMenu(...where(e,r),k,o.key,b,true)};return r};
+    const b=el('button',o.name,r,'cut');b.setAttribute('aria-pressed',!!on);b.tabIndex=-1;b.hint=o.key==null?'Double-click to play them all':'Double-click to play. '+CTRL+'+click to choose several';if(pane_.fnum)el('span',count(o.n),r,'m num');r.onclick=e=>{click(p,o.key,e);if(e.detail)p.L.sc.focus({preventScroll:true})};r.oncontextmenu=e=>{e.preventDefault();nameMenu(...where(e,r),k,o.key,b,true)};return r};
   /* under each other, beside each other, or one at a time with tabs. Without a heading, its buttons are in the first line */
   let had='';const form=()=>pane_.fput,bare=()=>P.filter.root.classList.contains('bare'),kept=()=>form()==='beside'?UI.wide:UI.tall,whichForm=()=>form()+bare();
   const build=()=>{had=whichForm();const tabbed=form()==='tabs',beside=form()==='beside',head=P.filter.head;if(!UI.facets.includes(UI.facet))UI.facet=UI.facets[0];tools.append(add);head.insertBefore(P.filter.more,P.filter.open);body.replaceChildren();body.classList.toggle('beside',beside);parts=[];UI.facets.forEach((k,i)=>{if(tabbed&&k!==UI.facet)return;const d=el('div',null,null,'sec'),what=FILTERS[k].name.toLowerCase(),bar=el('div',null,d),s=el(tabbed?'div':'select',null,bar,tabbed?'ptabs':'');
       if(tabbed)for(const x of UI.facets){const b=el('button',FILTERS[x].name,s,uses(x)?'has':'');b.setAttribute('aria-pressed',x===k);b.onclick=()=>{UI.facet=x;saveUI();build();paint();body.querySelector('.ptabs [aria-pressed=true]').focus({preventScroll:true})}}
-      else{s.setAttribute('aria-label','Filter by');for(const x in FILTERS)if(known(x)&&(x===k||!UI.facets.includes(x)))el('option',FILTERS[x].name,s).value=x;s.value=k;s.onchange=()=>change(()=>{delete HD.query.pick[k];delete HD.query.not[k];UI.facets[i]=s.value})}
-      const p={k,d,get w(){return share_(k)},set w(v){kept()[k]=v}},input=el('input',null,bar),search=on=>{input.hidden=!on;s.hidden=on;look.setAttribute('aria-pressed',on);if(on)input.focus();else{input.value=words[k]='';fillList(p);look.focus({preventScroll:true})}};input.type='text';input.placeholder='Find: '+what;input.setAttribute('aria-label',input.placeholder);
+      else{s.setAttribute('aria-label','Filter by');s.onpointerdown=s.onkeydown=()=>{s.selectedOptions[0].textContent=FILTERS[k].name};s.onblur=()=>p.d.isConnected&&nameList(p);for(const x in FILTERS)if(known(x)&&(x===k||!UI.facets.includes(x)))el('option',FILTERS[x].name,s).value=x;s.value=k;s.onchange=()=>change(()=>{delete HD.query.pick[k];delete HD.query.not[k];UI.facets[i]=s.value})}
+      const p={k,d,s,items:[],get w(){return share_(k)},set w(v){kept()[k]=v}},input=el('input',null,bar),search=on=>{input.hidden=!on;s.hidden=on;nameList(p);look.setAttribute('aria-pressed',on);if(on)input.focus();else{input.value=words[k]='';fillList(p);look.focus({preventScroll:true})}};input.type='text';input.placeholder='Find: '+what;input.setAttribute('aria-label',input.placeholder);
+      p.clear=put(el('button',null,bar,'ic clear_'),'x','Take this filter off');p.clear.onclick=()=>{HD.setPick(k,null);look.focus({preventScroll:true})};
       if(k!=='folder'){const o=el('button',null,bar,'ic order');const own=k==='rate'?'Highest first':FILTERS[k].first?FILTERS[k].first+' first':FILTERS[k].order?'Newest first':'A to Z';p.look=()=>{const most=(UI.by[k]==='other')===!!FILTERS[k].order;put(o,most?'most':'az',most?'Most songs first. Click for: '+own:own+'. Click for: Most songs first')};o.onclick=()=>{UI.by[k]=UI.by[k]==='other'?null:'other';saveUI();p.look();fillList(p)};p.look()}
       const look=put(el('button',null,bar,'ic find'),'find','Find in this list');look.onclick=()=>search(input.hidden);
-      input.oninput=()=>{words[k]=input.value;fillList(p);p.L.sc.scrollTop=0};input.onkeydown=e=>{if(e.key==='Escape')search(false);else if(e.key==='Enter'){const o=p.shown[0];if(o&&HD.fold(input.value))HD.setPick(k,o.key)}else return;e.preventDefault();e.stopPropagation()};
-      if(UI.facets.length>1)put(el('button',null,bar,'ic rm'),'x','Remove this list').onclick=()=>change(()=>{delete HD.query.pick[k];delete HD.query.not[k];UI.facets.splice(i,1)});
+      input.oninput=()=>{words[k]=input.value;fillList(p);p.L.sc.scrollTop=0};input.onkeydown=e=>{if(e.key==='Escape')search(false);else if(e.key==='Enter'){const o=p.shown[0];if(o&&HD.fold(input.value))HD.setPick(k,o.key)}else if(e.key==='ArrowDown'&&p.shown.length)goTo(p,p.items.indexOf(p.shown[0]));else return;e.preventDefault();e.stopPropagation()};
       input.value=words[k]||'';input.hidden=!input.value;s.hidden=!input.hidden;look.setAttribute('aria-pressed',s.hidden);
       if(bare()){paneHandle(bar,'filter');bar.hint=pane_.lock?'':'Drag to move this panel, double-click to fold it';if(!parts.length||beside){bar.append(add,P.filter.more)}}
-      p.L=HD.rows(el('div',null,d,'mid'),nameH,o=>line(k,o));p.letters=HD.strip(p.L,{word:what,first:()=>Math.max(0,p.L.top()-1),row:i=>i&&i+1,land:i=>p.L.row(i+1)?.querySelector('button').focus({preventScroll:true})});p.none=el('p','No '+what+' matches.',d,'none');const up=parts.at(-1);if(up)body.append(gap(beside?'x':'y',up,p,'w',up.d,d,measure));body.append(d);wide(d,p.w);parts.push(p)})};
+      p.L=HD.rows(el('div',null,d,'mid'),nameH,o=>line(p,o));keysFor(p);p.letters=HD.strip(p.L,{word:what,first:()=>Math.max(0,p.L.top()-1),row:i=>i&&i+1,land:i=>p.L.row(i+1)?.querySelector('button').focus({preventScroll:true})});p.none=el('p','No '+what+' matches.',d,'none');const up=parts.at(-1);if(up)body.append(gap(beside?'x':'y',up,p,'w',up.d,d,measure));body.append(d);wide(d,p.w);parts.push(p)})};
   /* each list may grow until it shows all it has. A new list starts as tall as the others are on average */
   const share_=k=>{const all=kept();return all[k]>0?all[k]:mean(UI.facets.filter(x=>all[x]>0).map(x=>({w:all[x]})),'w')};
   const measure=()=>{const now=parts.map(p=>form()==='beside'?p.d.offsetWidth:p.d.offsetHeight);parts.forEach((p,i)=>{p.w=now[i];wide(p.d,now[i])})};
   const names=new Map(),named=(o,want)=>{let x=names.get(o.name);if(!x)names.set(o.name,x=index([o.name]));return want.every(w=>x.includes(w))};
   const tree=all=>{const has=new Set(all.map(o=>o.key.split('/').slice(0,-1).join('/')));return all.flatMap(o=>{const up=o.key.split('/').slice(0,-1);if(!up.every((_,i)=>openedFolders.has(up.slice(0,i+1).join('/'))))return[];return[{...o,depth:up.length,kids:o.key!==''&&has.has(o.key)}]})};
+  /* the heading says what is picked, also when that is out of sight in a long list. A narrow one has no room for the name of the list too, which comes back while its menu is open */
+  const ROOMY=340;
+  const nameList=p=>{const{k,s}=p,now=[...chosen(k)||[]],no=[...HD.query.not[k]||[]],what=now.length>1?now.length+' picked':now.length?nameOf(k,now[0]):no.length>1?no.length+' left out':no.length?'not '+nameOf(k,no[0]):'',name=FILTERS[k].name;p.clear.hidden=!what||s.hidden;
+    if(s.tagName!=='SELECT')return;const o=s.selectedOptions[0];o.textContent=!what?name:p.d.clientWidth>=ROOMY?name+': '+what:what[0].toUpperCase()+what.slice(1);s.classList.toggle('uses_',!!what)};
   const fillList=p=>{const{k,L}=p,all=withPicked(k,HD.counts(k)),g=groups(k),most=Math.max(1,...all.map(o=>o.n)),want=HD.fold(words[k]||'').split(' ').filter(Boolean);for(const o of all)o.of=most;
     let list=all;if(UI.by[k]==='other'&&k!=='folder'){const rank=o=>g.get(o.key)?.rank??1e9;list=[...all].sort(FILTERS[k].order?(p,q)=>q.n-p.n||rank(p)-rank(q):(p,q)=>rank(p)-rank(q))}
     if(want.length){list=all.filter(o=>named(o,want.map(w=>' '+w)));if(!list.length)list=all.filter(o=>named(o,want));list=list.map(o=>({...o,depth:0}))}else if(k==='folder')list=tree(list);
-    p.shown=list;p.none.hidden=!want.length||!!list.length;L.sc.hidden=!p.none.hidden;L.set(want.length?list:g.size||all.length?[{key:null,name:'All',n:all.all},...list]:[],true);
+    p.shown=list;p.none.hidden=!want.length||!!list.length;L.sc.hidden=!p.none.hidden;p.items=want.length?list:g.size||all.length?[{key:null,name:'All',n:all.all},...list]:[];L.set(p.items,true);if(!L.sc.contains(document.activeElement))L.sc.tabIndex=0;nameList(p);
     /* names have letters when they stand from A to Z */
     p.letters.set(!want.length&&!FILTERS[k].order&&UI.by[k]==='other'?list.length:0,()=>HD.letterMarks(list.map(o=>o.name)));
     /* as many rows as it has without other filters, so that picking something moves nothing */
@@ -41,7 +66,8 @@ HD.panel('filter','Filter',(body,tools)=>{let parts=[];const words={},add=action
   /* on a phone the songs are not beside it */
   const shows=el('button','',body.parentNode,'btn go shows_');shows.onclick=()=>{filterShut();need('songs')};put(el('button',null,P.filter.head,'ic shut'),'x','Close').onclick=filterShut;
   const paint=()=>{shows.hidden=!finger.matches;if(finger.matches)shows.textContent='Show '+many(HD.view.length,'song');if(had!==whichForm())build();for(const p of parts)fillList(p);if(form()==='tabs')[...body.querySelectorAll('.ptabs button')].forEach((b,i)=>b.classList.toggle('has',uses(UI.facets[i])))};
-  UI.facets=UI.facets.filter(known);UI.facets.length||(UI.facets=['c','dec']);build();return{paint}});
+  UI.facets=UI.facets.filter(known);UI.facets.length||(UI.facets=['c','dec']);build();
+  return{paint,extras:()=>UI.facets.length>1?[{t:'Remove a list',i:'x',sub:()=>UI.facets.map((k,i)=>({t:FILTERS[k].name,f:()=>unlist(i)}))}]:[]}});
 
 /* where songs can be dropped: at a place in Playing, on its button in the player bar, or on a playlist. Gives what lights up there, what is said beside the pointer, and what a drop does */
 const dropOn=(at,v,ss,from)=>{const pane=at?.closest('.pane'),k=pane?.dataset.k,li=at?.closest('.li')?.o,done=(where,undo)=>HD.say('Added to '+where+': '+what(ss),undo);
@@ -83,7 +109,7 @@ function songMenu(x,y,all,from,play,more=[],word='Play'){const ss=all.filter(s=>
 /* a composer, a year, a folder: anything the filters know. "here" counts only what the other filters leave, as the list does */
 function nameMenu(x,y,k,key,from,here){const v=here&&HD.view,ss=(key==null?v.map(r=>r.s):here?ordered().map(r=>r.s).filter(s=>passes(s,k)&&keysOf(s,k).includes(key)):HD.songs.filter(s=>keysOf(s,k).includes(key)).sort(inOrder)).filter(s=>!s.gone),name=key==null?'All':nameOf(k,key),out=HD.query.not[k]?.has(key);
   HD.menu(x,y,[{head:name+' · '+many(ss.length,'song')},...ss.length?[{strip:[['play','Play','Play '+many(ss.length,'song'),()=>{setMode('');HD.play(ss,0)}],['shuf','Shuffle','Shuffle',()=>{setMode('songs');HD.play(ss,Math.floor(Math.random()*ss.length))}],['queue','Queue','Add to the queue',()=>queueUp(ss)]]},null,{t:'Add to a playlist',i:'tolist',sub:playlistItems(ss)}]:[],
-    ...key==null?[]:[null,...ROLES[k]?[{t:'About '+name,i:'person',f:()=>HD.openPerson(key)}]:[],{t:'Only '+name,i:'only',f:()=>HD.setOnly(k,key)},{t:(out?'Bring back ':'Leave out ')+name,i:'out',f:()=>HD.leaveOut(k,key)},null,...k!=='al'&&k!=='rate'?[{t:'Playlist that fills itself…',i:'rules',f:()=>editRule(null,{f:k,op:'is',v:k==='folder'?key:name},name)}]:[],...k==='folder'?folderItems(key).slice(1):[],{t:'Copy the name',i:'copy',f:()=>copy(name,'Copied: '+name)}]],from)}
+    ...key==null?[]:[null,...ROLES[k]?[{t:'About '+name,i:'person',f:()=>HD.openPerson(key)}]:[],...here&&!out&&chosen(k)?chosen(k).has(key)?chosen(k).size>1?[{t:'Unpick '+name,i:'x',f:()=>HD.setPick(k,key,true)}]:[]:[{t:'Also '+name,i:'plus',f:()=>HD.setPick(k,key,true)}]:[],{t:'Only '+name,i:'only',f:()=>HD.setOnly(k,key)},{t:(out?'Bring back ':'Leave out ')+name,i:'out',f:()=>HD.leaveOut(k,key)},null,...k!=='al'&&k!=='rate'?[{t:'Playlist that fills itself…',i:'rules',f:()=>editRule(null,{f:k,op:'is',v:k==='folder'?key:name},name)}]:[],...k==='folder'?folderItems(key).slice(1):[],{t:'Copy the name',i:'copy',f:()=>copy(name,'Copied: '+name)}]],from)}
 /* for a button that adds songs */
 HD.addMenu=(b,ss)=>menuUnder(b,[{t:'Play next',i:'after',f:()=>playAfter(ss)},{t:'Add to the queue',i:'queue',f:()=>queueUp(ss)},{t:'Add to a playlist',i:'tolist',sub:playlistItems(ss)}]);
 const present=()=>HD.view.map(r=>r.s).filter(s=>!s.gone);
