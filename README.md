@@ -252,6 +252,8 @@ that folder to keep them safe. In Docker it is `/data`, so give the container a 
   by the lines at its end.
 - **Lyrics:** the screen stays on while you read those of the song that plays.
 - **Away from home:** download an album in Now playing, or any songs in their menu. A ring shows how far it is, and a check that it is there.
+- **Kept on this device:** choose that in the menu of a playlist or an album, and its download follows it. While Oli is open and reaches the server,
+  new songs come, and songs that left the playlist go. What you downloaded by hand stays. Settings has the room it may take, 5 GB at first.
 
 ### On a tablet
 
