@@ -163,7 +163,7 @@ function gap(dir,a,b,f,before,after,ready=()=>{}){const s=el('div',null,null,'s'
   s.onpointerdown=e=>{if(e.button||pane_.lock)return;e.preventDefault();ready();s.setPointerCapture(e.pointerId);s.classList.add('drag');const from=x?e.clientX:e.clientY,start=a[f],sum=a[f]+b[f],px=size();s.onpointermove=v=>go((x?v.clientX:v.clientY)-from,start,sum,px);s.onpointerup=s.onpointercancel=()=>{s.onpointermove=null;s.classList.remove('drag')}};
   s.onkeydown=e=>{const d=(x?{ArrowLeft:-20,ArrowRight:20}:{ArrowUp:-20,ArrowDown:20})[e.key];if(d&&!e.altKey&&!e.ctrlKey&&!pane_.lock){e.preventDefault();e.stopPropagation();ready();go(d,a[f],a[f]+b[f],size())}};return s}
 /* a panel that is taken off the page forgets how far it was scrolled */
-const scrolled=f=>{for(const k in P){const r=P[k].root;if(r?.isConnected)for(const e of r.querySelectorAll('.vs,#det,#lyr,#stats,#eq,#home'))f(e)}};
+const scrolled=f=>{for(const k in P){const r=P[k].root;if(r?.isConnected)for(const e of r.querySelectorAll('.vs,#det,.sgl,#lyr,#stats,#eq,#home'))f(e)}};
 /* puts the things of one row or column on the page, with gaps between. A gap beside something folded resizes the nearest that are open */
 const between=(par,all,dir,f)=>all.forEach((x,i)=>{if(i){const p=all.slice(0,i).findLast(y=>!y.shut),q=all.slice(i).find(y=>!y.shut);par.append(p&&q?gap(dir,p.o,q.o,f,p.e,q.e):el('div',null,null,'s'+dir+' still'))}par.append(x.e)});
 /* the heading of a panel for where it is now. x is its column when that has tabs */

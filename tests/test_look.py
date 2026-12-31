@@ -134,13 +134,16 @@ FACTS = """Object.assign(HD.songs[0], {l: ['Panchu Arunachalam'], g: ['Soundtrac
 
 
 def test_details_fill_a_wide_panel(page):
-    page.size(1619, 928)
+    page.size(1619, 1080)
     page.js(FACTS)
     page.wait("document.querySelectorAll('#det dd').length > 7")
     got = look(page, """({pane: box('#det'), cover: box('#det .big'), title: box('#det h3'), ends: Math.max(...seen('#det dd').map(e => box(e).b)), folder: box('#det .part[data-n=Folder]').w, facts: box('#det .facts').w,
         over: document.querySelector('#det').scrollWidth > document.querySelector('#det').clientWidth})""")
     assert got["cover"]["w"] >= 145 and got["title"]["l"] > got["cover"]["r"] and got["facts"] > got["pane"]["w"] * .9
     assert got["ends"] <= got["pane"]["b"] and got["folder"] > got["pane"]["w"] * .6 and not got["over"]
+    # in a lower window the songs of the album keep their place, and the last facts are a short way down
+    page.size(1619, 928)
+    assert 0 < page.js("(d => d.scrollHeight - d.clientHeight)(document.querySelector('#det'))") < 60
 
 
 def test_details_in_a_narrow_panel(page):

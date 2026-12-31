@@ -89,11 +89,33 @@ def test_versions_in_the_palette(page):
 
 def test_versions_in_details(page):
     page.js("HD.about(HD.byId.get('s1')); 1")
-    assert page.text(".versions .cut") == ["CD · Sony · 12 · 16-bit / 44.1 kHz", "Download · Sony · 24-bit / 48 kHz · short"]
+    assert page.js("[...document.querySelectorAll('.versions .sg')].map(b => [...b.children].map(e => e.textContent))") == [
+        ["", "CD · Sony · 12", "16-bit / 44.1 kHz", "3:20"], ["", "Download · Sony · short", "24-bit / 48 kHz", "1:30"]]
+    lefts = page.js("[...document.querySelectorAll('.versions .sg')].map(b => [...b.children].map(e => Math.round(e.getBoundingClientRect().left)))")
+    assert lefts[0][:3] == lefts[1][:3]  # what differs stands in columns
     page.tap(".versions .sg", 1)
     assert page.text("#det h3") == ["Kaadhal (Reprise)"]
     page.js("HD.about(HD.byId.get('s3')); 1")
     assert page.text(".versions") == []
+
+
+def test_another_version_goes_on_at_the_same_moment(page):
+    """It takes the place of the song that plays, and the rest of the queue stays."""
+    page.js("HD.driveGone = () => new Promise(() => {}); HD.play(HD.byId.get('s1').al.s, 0); HD.audio.at = 42; HD.about(HD.byId.get('s1')); 1")
+    page.js("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")  # the song that plays is shown a frame later
+    page.js("document.querySelector('.versions').scrollIntoView(); new Promise(requestAnimationFrame)")
+    page._mouse("mouseMoved", *page.at(".versions .sg", 1, .02))
+    page.tap(".versions .pl")
+    state = "[HD.state.queue.map(s => s.i), HD.state.pos, Math.round(HD.audio.at)]"
+    assert page.js(state) == [["s4", "s2", "s3"], 0, 42]
+    page.wait("document.querySelector('#det h3').textContent === 'Kaadhal (Reprise)'")
+    # near its end the other one is over
+    page.js("HD.audio.at = 88; HD.swap(HD.byId.get('s1')); HD.audio.at = 199; HD.swap(HD.byId.get('s4')); 1")
+    assert page.js(state) == [["s4", "s2", "s3"], 0, 0]
+    # when something else plays, the album of that version is played
+    page.js("HD.play([HD.byId.get('s5')], 0); HD.about(HD.byId.get('s1')); 1")
+    page.tap(".versions .sg", 1, clicks=2)
+    assert page.js(state)[:2] == [["s4"], 0]
 
 
 def test_words_that_are_sung(page):

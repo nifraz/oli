@@ -21,7 +21,11 @@ function arrange(now,past=[now]){if(!shuffle)queue=[...base];
   pos=queue.indexOf(now)}
 /* a paused song goes on where it was, if the list it was clicked in is part of what is playing */
 const resumes=ss=>{const a=A[live];if(broken(a)||a.ended)return false;const has=new Set(base.map(e=>e.s));return ss.every(s=>s.gone||has.has(s))};
-HD.play=(ss,i)=>{way=1;const now=ss[i];if(!now||now.gone)return;setAside(ss.filter(s=>!s.gone));sendHome();base=ss.filter(s=>!s.gone).map(s=>({s}));arrange(base[ss.slice(0,i).filter(s=>!s.gone).length]);failed=0;load(pos,true)};
+/* true while Details stays with a song that was picked there or in a list. What is played by hand is shown again */
+let picked_=false;
+HD.play=(ss,i)=>{way=1;const now=ss[i];if(!now||now.gone)return;picked_=false;setAside(ss.filter(s=>!s.gone));sendHome();base=ss.filter(s=>!s.gone).map(s=>({s}));arrange(base[ss.slice(0,i).filter(s=>!s.gone).length]);failed=0;load(pos,true)};
+/* another version of the song that plays: at its place in the queue, and at the same moment */
+HD.swap=s=>{const old=queue[pos];if(!old||s.gone)return;const a=A[live],t=a.ended?0:placeOf(a),e={...old,s},i=base.indexOf(old),other=A[1-live];queue[pos]=e;if(i>=0)base[i]=e;if(other.u===url(s))other.u='';picked_=false;failed=0;load(pos,true,s.d&&t>s.d-5?0:t)};
 function setMode(m){shuffle=m;const t={'':'Shuffle: off',songs:'Shuffle: songs',albums:'Shuffle: albums'}[m];put($('shuf'),'shuf',t).setAttribute('aria-pressed',!!m);if(m==='albums')el('sup','A',$('shuf'));return t}
 HD.setShuffle=m=>{setMode(m);if(pos>=0)arrange(queue[pos],queue.slice(0,pos+1));changed()};
 HD.setRepeat=m=>{repeat=m;const t={'':'Repeat: off',all:'Repeat: all',one:'Repeat: this song'}[m];put($('rep'),'rep',t).setAttribute('aria-pressed',!!m);if(m==='one')el('sup','1',$('rep'));changed()};

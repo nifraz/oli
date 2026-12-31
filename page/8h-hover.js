@@ -56,7 +56,9 @@ const cardStart=(c,soon)=>{cardLeave();if(c){cardFor=c;cardSoon=setTimeout(()=>c
 /* buttons on the row the pointer is on: play on the cover, "Play next" and "More" over the time */
 let hot=null;function undress(){if(!hot)return;for(const b of hot.querySelectorAll('.pl,.acts'))b.remove();hot.classList.remove('hot');hot=null}
 const small=(par,n,label,f)=>{const b=put(el('button',null,par,'ic'),n,label);b.tabIndex=-1;b.onclick=e=>{e.stopPropagation();f(e)};return b};
-function dress(r){undress();const s=r.song;if(!s||s.gone)return;hot=r;r.classList.add('hot');const inQueue=r.classList.contains('qi'),here=inQueue?r.at===pos:s===cur,play=()=>here?HD.toggle():inQueue?queueList.go(r.at):playRows(r.at),on=here&&sounding(),cover=r.querySelector(inQueue?'.cov,.nr':'.cov');
+/* a row in Details is a button, so what is on its number is a span: Enter does the same. The second click of a double one, and a slow one too, must not stop what the first has started */
+let rowPlayed=-1e9;function dressRow(r,s){const on=s===cur&&sounding(),b=put(el('span',null,r.firstChild,'pl'),on?'pause':'play',on?'Pause':'Play '+s.t);b.tip='';b.setAttribute('role','button');for(const t of['click','dblclick'])b.addEventListener(t,e=>{e.stopPropagation();e.preventDefault();if(t!=='click'||e.detail>1||performance.now()-rowPlayed<700)return;rowPlayed=performance.now();if(s===cur)HD.toggle();else r.play()})}
+function dress(r){undress();const s=r.song;if(!s||s.gone)return;hot=r;r.classList.add('hot');if(r.classList.contains('sg'))return dressRow(r,s);const inQueue=r.classList.contains('qi'),here=inQueue?r.at===pos:s===cur,play=()=>here?HD.toggle():inQueue?queueList.go(r.at):playRows(r.at),on=here&&sounding(),cover=r.querySelector(inQueue?'.cov,.nr':'.cov');
   const playButton=par=>{const b=small(par,on?'pause':'play',on?'Pause':'Play '+s.t,play);b.classList.remove('ic');return b};if(cover){const b=playButton(cover);b.className='pl';b.tip=''}if(inQueue)return;
   const cell=r.querySelector('[data-c=d]')||r.querySelector('[data-c=t]')||r.lastChild,box=el('span',null,cell,'acts');box.dataset.over=cell.dataset.c;if(!cover)playButton(box).className='ic';
   small(box,'after','Play next',()=>playAfter([s]));small(box,'dots','More',e=>{const q=e.currentTarget.getBoundingClientRect();r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:q.left,clientY:q.bottom+2}))})}
@@ -68,7 +70,7 @@ function dressTile(b){undressTile();const a=b.album,c=b.querySelector('.cov');if
 const hovers=doc=>{doc.addEventListener('pointerover',e=>{if(e.pointerType==='touch')return;const t=e.target;if(t.nodeType!==1)return;
     const c=t.closest('.rnd')?null:t.closest('.tr .cov,.qi .cov,.al .cov,.ah .cov');if(c!==cardFor||c&&!c.isConnected){if(c&&!e.buttons)cardStart(c);else cardLeave()}
     if(e.buttons)return tipLeave();if(c)tipLeave();else tipStart(t);
-    const r=t.closest('.tr,.qi');if(r!==hot){if(r)dress(r);else undress()}const b=t.closest('.al,.ah');if(b!==hotTile){if(b)dressTile(b);else undressTile()}},{passive:true});
+    const r=t.closest('.tr,.qi,.sg');if(r!==hot){if(r)dress(r);else undress()}const b=t.closest('.al,.ah');if(b!==hotTile){if(b)dressTile(b);else undressTile()}},{passive:true});
   doc.documentElement.addEventListener('pointerleave',()=>{tipLeave();cardLeave();undress()});
   /* moving with the Tab key or the arrows shows the same. A dialog that puts the focus on its first button does not */
   let moved=-1e9;for(const t of['pointerdown','wheel','keydown'])doc.defaultView.addEventListener(t,e=>{cardLeave();if(t==='pointerdown')tipHush();else tipLeave();if(t==='keydown'&&/^(Tab|Arrow)/.test(e.key))moved=performance.now()},{capture:true,passive:true});

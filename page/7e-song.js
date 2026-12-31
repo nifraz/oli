@@ -37,7 +37,7 @@ const whole=HD.whole={known:new Map(),job:null,picture:null,wanted:false,count:0
  
   /* what is known of a song: its figures, or {why: it can't be measured}, or undefined until the browser has looked, or null */
   of(s){if(!s||s.gone)return null;const k=this.known.get(s.i);if(k!==undefined)return k;this.known.set(s.i,null);songStore('figures','readonly',o=>o.get(s.i)).then(r=>{if(r?.v===VERSION&&!measured(this.known.get(s.i)))this.learn(s,r)}).catch(()=>{});return null},
-  learn(s,k){this.known.set(s.i,k);if(shownSong===s)HD.refresh('details');if(cur===s){paintWave(true);volume()}this.show?.()},
+  learn(s,k){this.known.set(s.i,k);if(shownSong===s||shownSong&&HD.versionsOf(shownSong).includes(s))HD.refresh('details');if(cur===s){paintWave(true);volume()}this.show?.()},
   /* the picture of a song: from here, or from the browser's store */
   async find(s){if(this.picture?.i===s.i)return this.picture;const p=await songStore('pictures','readonly',o=>o.get(s.i)).catch(()=>null);if(p?.v!==VERSION)return null;try{p.levels=await packed(p.levels,new DecompressionStream('deflate-raw'))}catch(e){return null}if(cur===s)this.picture=p;return p},
   /* the rows for Details. A tempo in the file's own tags goes before the measured one, which can be twice or half of it */

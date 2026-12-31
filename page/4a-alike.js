@@ -13,4 +13,5 @@ const versions=()=>groupCache.versions??=(()=>{const m=new Map();for(const s of 
 HD.versionsOf=s=>s.al&&!s.gone&&versions().get(versionKey(s))||[];
 /* where it is from, as far as the name of its folder tells */
 const sourceOf=s=>{const p=s.al.p.split('/').at(-1)||TOP,x=(/\)\s*-\s*(.*)$/.exec(p)?.[1]||p).replace(/ - \d+-[\d.]+$/,'');return x.replace(/^UNK$/,'Source not known').replace(/^ACD\b/,'CD').replace(/^WEB\b/,'Download').replace(/^VINYL\b/,'Vinyl')};
-const aboutVersion=(s,all)=>[sourceOf(s),quality(s.al.q),/instrumental|karaoke/i.test(s.t+s.al.p)?'instrumental':'',s.d&&s.d<.6*Math.max(...all.map(x=>x.d||0))?'short':''].filter(Boolean).join(' · ');
+/* in Details its quality has a column of its own */
+const aboutVersion=(s,all,column)=>[sourceOf(s),column?'':quality(s.al.q),/instrumental|karaoke/i.test(s.t+s.al.p)?'instrumental':'',s.d&&s.d<.6*Math.max(...all.map(x=>x.d||0))?'short':''].filter(Boolean).join(' · ');

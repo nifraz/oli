@@ -35,7 +35,7 @@ def lines(page, where):
 
 
 def titles(page):
-    return page.text("#det .sg .cut")
+    return page.text("#detsongs .sg .cut")
 
 
 def test_people_are_beside_the_cover(page):
@@ -71,32 +71,122 @@ def test_many_singers_leave_no_hole(page):
 def test_songs_of_the_album(page):
     page.size(1400, 1400)
     about(page, n=2)
-    assert titles(page) == [f"Gokulam song {n}" for n in range(1, 10)] and page.text("#det .sg.on .cut") == ["Gokulam song 3"]
-    page.js("[...document.querySelectorAll('#det .sg')][4].click()")
-    assert page.text("#det h3") == ["Gokulam song 5"] and page.text("#det .sg.on .cut") == ["Gokulam song 5"]
-    page.tap("#det .sg", 6, clicks=2)
+    assert titles(page) == [f"Gokulam song {n}" for n in range(1, 10)] and page.text("#detsongs .sg.on .cut") == ["Gokulam song 3"]
+    page.js("[...document.querySelectorAll('#detsongs .sg')][4].click()")
+    assert page.text("#det h3") == ["Gokulam song 5"] and page.text("#detsongs .sg.on .cut") == ["Gokulam song 5"]
+    page.tap("#detsongs .sg", 6, clicks=2)
     assert page.js("[HD.state.queue.length, HD.state.pos]") == [9, 6]
     about(page, "Alone")
     assert titles(page) == []
 
 
-def test_songs_only_as_far_as_they_fit(page):
+ROWS = "[...document.querySelectorAll('#detsongs .sg')].map(b => Math.round(b.getBoundingClientRect().top))"
+PLAYS = "[HD.state.queue.length, HD.state.pos]"
+
+
+def press(page, x, y, count=1):
+    for kind in ("mousePressed", "mouseReleased"):
+        page._mouse(kind, x, y, button="left", clickCount=count)
+
+
+@pytest.fixture
+def uneven(page):
+    """Every second song has many singers, so its facts are much taller."""
+    page.size(1400, 928)
+    page.js("HD.albums.find(a => a.t === 'Gokulam').s.forEach((s, i) => { if (i % 2) s.a = Array.from({length: 24}, (_, k) => 'A Long Singer ' + k) })")
+    about(page)
+    return page
+
+
+def test_rows_never_move(uneven):
+    page, rows = uneven, uneven.js(ROWS)
+    page.js("window.kept_ = [...document.querySelectorAll('#detsongs .sg')]; 1")
+    for n in (1, 2, 3, 0):
+        press(page, *page.at("#detsongs .sg", n))
+        assert page.text("#det h3") == [f"Gokulam song {n + 1}"] == page.text("#detsongs .sg.on .cut")
+        assert page.js(ROWS) == rows and page.js("kept_.every(b => b.isConnected)")
+        page.js("new Promise(r => setTimeout(r, 750))")  # or it would be a slow double click at that place
+    assert page.js(PLAYS) == [0, -1]
+
+
+@pytest.mark.parametrize("count", [2, 1])
+def test_double_click_plays(uneven, count):
+    """Also when it was too slow for the system, which then counts two single clicks."""
+    spot = uneven.at("#detsongs .sg", 1)
+    press(uneven, *spot)
+    press(uneven, *spot, count)
+    assert uneven.js(PLAYS) == [9, 1]
+
+
+def test_clicks_on_two_songs_play_nothing(uneven):
+    for n in (0, 1, 2):
+        press(uneven, *uneven.at("#detsongs .sg", n))
+    assert uneven.js(PLAYS) == [0, -1] and uneven.text("#det h3") == ["Gokulam song 3"]
+
+
+def test_play_button_and_keys(page):
+    """The number of the row under the pointer is a button. A double click on it does not stop what the first click started."""
     page.size(1400, 928)
     about(page)
-    n, over = len(titles(page)), page.js("(d => d.scrollHeight - d.clientHeight)(document.querySelector('#det'))")
-    assert 0 < n < 9 and over <= 1 and page.text("#det .songs button.all") == ["Show all 9"]
-    about(page, n=8)
-    assert "Gokulam song 9" in titles(page) and len(titles(page)) <= n
-    page.click("#det .songs button.all")
-    assert len(titles(page)) == 9 and page.text("#det .songs button.all") == ["Show fewer"]
-    page.js("document.querySelector('#det').scrollTop = 1e4; window.y = document.querySelector('#det').scrollTop; document.querySelectorAll('#det .sg')[7].click()")
-    assert page.js("y > 0 && Math.abs(document.querySelector('#det').scrollTop - y) < 30") and len(titles(page)) == 9
-    about(page, "Film 2")
+    x, y = page.at("#detsongs .sg", 2, .05)
+    page._mouse("mouseMoved", x, y)
+    assert page.js("document.querySelectorAll('#detsongs .pl').length") == 1
+    page.js("window.stops = 0; const old = HD.toggle; HD.toggle = () => { stops++; old() }; 1")
+    press(page, x, y)
+    press(page, x, y, 2)
+    assert page.js(PLAYS) == [9, 2] and page.js("stops") == 0
+    page.js("document.querySelectorAll('#detsongs .sg')[1].focus()")
+    page.press("Enter")
+    assert page.js(PLAYS) == [9, 1]
+    cursor = "getComputedStyle(document.querySelector('{}')).cursor"
+    assert page.js(cursor.format("#detsongs .sg")) == page.js(cursor.format(".tr")) == "default"
+
+
+def test_long_albums_scroll_in_place(page):
+    page.size(1400, 928)
     about(page)
-    assert len(titles(page)) == n
-    page.size(1400, 1400)
-    page.wait("document.querySelectorAll('#det .sg').length === 9")
-    assert page.text("#det .songs button.all") == []
+    box = "document.querySelector('.sgl')"
+    seen_ = f"(b => {{ const r = {box}.getBoundingClientRect(), q = b.getBoundingClientRect(); return q.top >= r.top - 1 && q.bottom <= r.bottom + 1 }})(document.querySelector('#detsongs .sg.on'))"
+    high = page.js(f"{box}.clientHeight")
+    assert len(titles(page)) == 9 and page.js(f"{box}.scrollHeight") > high and page.js(seen_)
+    about(page, n=8)
+    assert page.js(seen_) and page.js(f"{box}.clientHeight") == high
+    # a row that is seen is not scrolled
+    y = page.js(f"{box}.scrollTop")
+    assert y > 0
+    about(page, n=7)
+    assert page.js(f"{box}.scrollTop") == y
+    page.size(1400, 1700)
+    page.wait(f"{box}.scrollHeight === {box}.clientHeight")
+    # a low panel has no room for two parts
+    page.size(1400, 420)
+    page.wait("document.querySelector('#det').lastChild.id === 'detsongs'")
+    assert len(titles(page)) == 9 and page.errors == []
+    page.size(1400, 928)
+    page.wait("document.querySelector('#det').nextSibling?.id === 'detsongs'")
+
+
+def test_picked_song_stays(page):
+    """While others play. What is played by hand is shown again."""
+    shown, back = "document.querySelector('#det h3').textContent", "document.querySelector('.backto').checkVisibility()"
+    frames = "new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+    page.js("HD.driveGone = () => new Promise(() => {}); HD.play(HD.albums.find(a => a.t === 'Gokulam').s, 0)")  # these songs have no files
+    page.js(frames)
+    assert page.js(shown) == "Gokulam song 1" and not page.js(back)
+    page.js("HD.step(1)")
+    page.js(frames)
+    assert page.js(shown) == "Gokulam song 2"
+    about(page, "Alone")
+    assert page.js(back)
+    page.js("HD.step(1)")
+    page.js(frames)
+    assert page.js(shown) == "Alone song 1"
+    page.click(".backto")
+    assert page.js(shown) == "Gokulam song 3" and not page.js(back)
+    about(page, "Alone")
+    page.js("HD.play(HD.albums.find(a => a.t === 'Gokulam').s, 5)")
+    page.js(frames)
+    assert page.js(shown) == "Gokulam song 6" and not page.js(back)
 
 
 def test_more_by_the_composer(page):
@@ -193,7 +283,7 @@ def test_songs_on_two_sides(page):
     page.size(1400, 1400)
     page.js("HD.skin('cassette')")
     about(page, n=2)
-    got = page.js("""(() => { const sides = [...document.querySelectorAll('#det .side')];
+    got = page.js("""(() => { const sides = [...document.querySelectorAll('#detsongs .side')];
         return sides.map(c => ({head: c.querySelector('.sideh').textContent, hint: c.querySelector('.sideh').hint,
             songs: [...c.querySelectorAll('.sg .cut')].map(e => e.textContent)})) })()""")
     assert len(got) == 2
@@ -203,19 +293,15 @@ def test_songs_on_two_sides(page):
     assert got[0]["songs"] + got[1]["songs"] == [f"Gokulam song {n}" for n in range(1, 10)]
     assert len(got[0]["songs"]) in (4, 5) and len(got[1]["songs"]) in (4, 5)
     # click shows a song, double-click plays it
-    page.js("document.querySelectorAll('#det .side')[1].querySelector('.sg').click()")
+    page.js("document.querySelectorAll('#detsongs .side')[1].querySelector('.sg').click()")
     first_b = got[1]["songs"][0]
     assert page.text("#det h3") == [first_b]
-    page.tap("#det .side:nth-child(2) .sg", 1, clicks=2)
+    page.tap("#detsongs .side:nth-child(2) .sg", 1, clicks=2)
     assert page.js("HD.state.queue[HD.state.pos].t") == got[1]["songs"][1]
-    # when folded, the shown song is among those seen
-    page.size(1400, 1040)
-    about(page, n=8)
-    assert page.text("#det .songs button.all") == ["Show all 9"] and "Gokulam song 9" in titles(page)
     # in another skin, no sides
     page.size(1400, 1400)
     page.js("HD.skin('oli')")
-    assert page.js("document.querySelectorAll('#det .side').length") == 0 and page.errors == []
+    assert page.js("document.querySelectorAll('#detsongs .side').length") == 0 and page.errors == []
 
 
 def test_note_button_takes_no_line(page):
