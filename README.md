@@ -268,6 +268,8 @@ Browsers keep some things for secure addresses. When you open Oli from another d
 Optional flags: `--profiles`, `--data-dir FOLDER`, `--rescan MINUTES`, `--jobs 2` (how many songs `ffmpeg` makes at once), `--no-show-songs` (the
 terminal does not say who plays what), `--token SECRET` (requires `Authorization: Bearer` or `?token=...`), `--cors-origin https://your-host`, `--cache-mb 2048`, `--build`, and `--verbose`. A `Dockerfile` is also included for container deployments.
 
+While it runs, the terminal says with the date and time which devices connect, such as "Chrome on Android", and what is refused or goes wrong.
+
 The server gives out songs, covers and the player's own data, and no other files of your music folder. Without a token it answers only its own page, the published Oli and pages of the same computer, and only at an IP address, a name without dots or a local name such as `my-pc.local` or a Tailscale name. If you give it a name of your own, such as `music.example.com`, start it with `--token`, or with `--cors-origin` and that address.
 
 The equaliser presets of Oli are those of [xSwagboy69x/EQ-Presets](https://github.com/xSwagboy69x/EQ-Presets), for 18 bands. To refresh them, or to use

@@ -1,4 +1,6 @@
 """Tests for Oli's online capabilities: 18-band EQ presets, static PWA build, and serve.py companion proxy."""
+import contextlib
+import errno
 import gzip
 import http.client
 import io
@@ -554,9 +556,9 @@ def _owner(server):
     return server.people.own(None, server.people.code)[0]
 
 
-def _ask(port, method, path, origin=None, host=None, key=None):
+def _ask(port, method, path, origin=None, host=None, key=None, agent=None):
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-    c.request(method, path, headers={**({"Origin": origin} if origin else {}), **({"Host": host} if host else {}), **({"X-Oli-Key": key} if key else {})})
+    c.request(method, path, headers={**({"Origin": origin} if origin else {}), **({"Host": host} if host else {}), **({"X-Oli-Key": key} if key else {}), **({"User-Agent": agent} if agent else {})})
     r = c.getresponse()
     r.read()
     c.close()
@@ -688,8 +690,10 @@ ONE, TWO = "/Tamil/Alai%20(2003)/01%20-%20One.flac", "/Tamil/Alai%20(2003)/02%20
 
 
 def _events(printed):
-    """What the server said after its first lines, without the times."""
-    return [line.split(None, 1)[1] for line in printed.split("Ctrl+C to stop")[1].splitlines() if line.strip()]
+    """What the server said after its first lines, without the date and the time that each begins with."""
+    lines = [line for line in printed.split("Ctrl+C to stop")[1].splitlines() if line.strip()]
+    assert all(re.match(r"  \d{4}-\d\d-\d\d \d\d:\d\d  ", line) for line in lines), lines
+    return [line.split(None, 2)[2] for line in lines]
 
 
 def test_the_terminal_says_what_happens(terminal, tmp_path):
@@ -702,6 +706,84 @@ def test_the_terminal_says_what_happens(terminal, tmp_path):
     assert [" ".join(e.split()) for e in _events(printed)] == [
         "127.0.0.1 connected", "127.0.0.1 One, Alai (2003)", "127.0.0.1 இரண்டு, Alai (2003)", "127.0.0.1 Not found: /gone.flac"]
     assert "\x1b" not in printed and "HTTP/1.1" not in printed
+
+
+@pytest.mark.parametrize("agent,device", [
+    ("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36", "Chrome on Android"),
+    ("Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36", "Samsung Internet on Android"),
+    ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1", "Safari on iPhone"),
+    ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1", "Chrome on iPhone"),
+    ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0", "Edge on Windows"),
+    ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15", "Safari on Mac"),
+    ("Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", "Firefox on Linux"),
+    ("curl/8.5.0", ""), ("\x1b[2JChrome", "Chrome"), ("", ""), (None, "")])
+def test_which_device_it_is(agent, device):
+    assert serve.device(agent) == device
+
+
+def test_the_terminal_says_which_device_connects(terminal):
+    port, stop = terminal()
+    for agent in ("Mozilla/5.0 (Linux; Android 10; K) Chrome/140.0.0.0 Mobile Safari/537.36", "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0") * 2:
+        _ask(port, "GET", "/api/meta", agent=agent)
+    assert [" ".join(e.split()) for e in _events(stop())] == ["127.0.0.1 connected: Chrome on Android", "127.0.0.1 connected: Firefox on Linux"]
+
+
+def test_many_wrong_addresses_are_one_line(tmp_path, monkeypatch, capsys):
+    """The first is told at once, and what follows soon after it together."""
+    monkeypatch.delenv("OLI_SERVE_QUIET", raising=False)
+    said = serve.Terminal(tmp_path)
+    said.HOLD = .3
+    for path in ("a", "b", "b", "c", "d", "e", "a"):
+        said.answered("10.0.0.2", "GET", "/" + path, 404, "Not found")
+    said.answered("10.0.0.3", "GET", "/b", 404, "Not found")
+    lines = lambda: [line.split(None, 3)[2:] for line in printed.splitlines()]  # noqa: E731
+    printed = capsys.readouterr().out
+    assert lines() == [["10.0.0.2", "Not found: /a"], ["10.0.0.3", "Not found: /b"]]
+    def more():
+        nonlocal printed
+        printed += capsys.readouterr().out
+        return len(lines()) > 2
+    _until(more)
+    assert lines()[2:] == [["10.0.0.2", "Not found: /b, /c, /d and 1 more"]]
+    said.answered("10.0.0.2", "GET", "/f", 404, "Not found")  # the next one is told at once again
+    said.answered("10.0.0.2", "GET", "/g", 404, "Not found")
+    said.close()  # and what waits is not lost when the server stops
+    more()
+    assert lines()[3:] == [["10.0.0.2", "Not found: /f"], ["10.0.0.2", "Not found: /g"]]
+
+
+def _broken(open_server, monkeypatch, capfd, error):
+    """What is printed when the server meets this error while it waits for a request."""
+    monkeypatch.delenv("OLI_SERVE_QUIET", raising=False)
+    port, _ = open_server()
+
+    def fails(self):
+        raise error
+    monkeypatch.setattr(open_server.server.RequestHandlerClass, "handle_one_request", fails)
+    for _ in range(2):
+        with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+            with contextlib.suppress(ConnectionError):
+                s.recv(1)
+    time.sleep(.2)
+    out, err = capfd.readouterr()
+    return [" ".join(line.split()[2:]) for line in out.splitlines()], err
+
+
+@pytest.mark.parametrize("name", ["EHOSTUNREACH", "ENETUNREACH", "ETIMEDOUT"])
+def test_a_device_that_leaves_the_network_is_no_failure(open_server, monkeypatch, capfd, name):
+    """A phone goes out of the house while a connection is open. It was a page of Python on the terminal."""
+    out, err = _broken(open_server, monkeypatch, capfd, OSError(getattr(errno, name), "No route to host"))
+    assert out == ["127.0.0.1 out of reach: No route to host"] and err == ""
+
+
+def test_a_failure_of_the_server_is_told_in_full(open_server, monkeypatch, capfd):
+    out, err = _broken(open_server, monkeypatch, capfd, RuntimeError("a mistake"))
+    assert out == ["127.0.0.1 Something went wrong: RuntimeError: a mistake"] * 2 and err.count("Traceback") == 2
+
+
+def test_a_drive_that_fails_is_one_line(open_server, monkeypatch, capfd):
+    out, err = _broken(open_server, monkeypatch, capfd, OSError(errno.EIO, "Input/output error", "/music/a.flac"))
+    assert out == ["127.0.0.1 Something went wrong: [Errno 5] Input/output error: '/music/a.flac'"] and err == ""
 
 
 def test_a_terminal_without_the_letters_of_a_song(terminal):

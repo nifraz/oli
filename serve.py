@@ -9,6 +9,7 @@ favourites, ratings, playlists and plays of their own on all their devices (peop
 """
 import argparse
 import contextlib
+import errno
 import gzip
 import hashlib
 import hmac
@@ -85,13 +86,28 @@ def many(n, thing):
     return f"{n:,} {thing}{'' if n == 1 else 's'}"
 
 
+# what a connection ends with when the other device has left the network. Windows has names of its own for them
+GONE = {getattr(errno, before + name) for name in ("EHOSTUNREACH", "EHOSTDOWN", "ENETUNREACH", "ENETDOWN", "ENETRESET", "ETIMEDOUT")
+        for before in ("", "WSA") if hasattr(errno, before + name)}
+# the first that is found counts, since most browsers also say that they are Chrome or Safari
+BROWSERS = {"Edg": "Edge", "OPR/": "Opera", "SamsungBrowser": "Samsung Internet", "Firefox": "Firefox", "FxiOS": "Firefox", "CriOS": "Chrome", "Chrome": "Chrome", "Safari": "Safari"}
+SYSTEMS = {"iPhone": "iPhone", "iPad": "iPad", "Android": "Android", "CrOS": "ChromeOS", "Windows": "Windows", "Mac OS X": "Mac", "Linux": "Linux"}
+
+
+def device(agent):
+    """"Chrome on Android", or as much of it as is known. Only names from the lists above, since anyone can send anything."""
+    known = (next((name for sign, name in names.items() if sign in (agent or "")), "") for names in (BROWSERS, SYSTEMS))
+    return " on ".join(filter(None, known))
+
+
 class Terminal:
     """What the server says while it runs: who connects, the songs they load, scans, and what goes wrong."""
     AGAIN = 900  # seconds. A browser asks for a song in many pieces, and for the next one before this one ends
+    HOLD = 20  # seconds, in which what is refused after the first time is gathered into one line
 
     def __init__(self, music_root):
         self.library = music_root / "_Player" / "library.js"
-        self.lock, self.seen, self.names, self.read = threading.Lock(), {}, {}, None
+        self.lock, self.seen, self.held, self.names, self.read = threading.Lock(), {}, {}, {}, None
         self.tells_songs = True
         self.colours = has_colours(sys.stdout)
 
@@ -103,18 +119,48 @@ class Terminal:
             return
         text = "".join(c if c.isprintable() else "?" for c in " ".join(text.split()))  # it may come from anyone who asks
         with self.lock:
-            print(f"  {self.paint(time.strftime('%H:%M'), 2)}  {self.paint(f'{who:<15}', 36) + '  ' if who else ''}{self.paint(text, code) if code else text}", flush=True)
+            print(f"  {self.paint(time.strftime('%Y-%m-%d %H:%M'), 2)}  {self.paint(f'{who:<15}', 36) + '  ' if who else ''}{self.paint(text, code) if code else text}", flush=True)
 
     def once(self, text, who, code=""):
         """Not again while the same goes on."""
+        if self.fresh(text, who):
+            self.say(text, who, code)
+
+    def fresh(self, text, who):
         now = time.monotonic()
         with self.lock:
             new = now - self.seen.get((who, text), -self.AGAIN) >= self.AGAIN
             if len(self.seen) > 1000:
                 self.seen = {k: at for k, at in self.seen.items() if now - at < self.AGAIN}
             self.seen[who, text] = now
-        if new:
-            self.say(text, who, code)
+        return new
+
+    def refused(self, who, why, path, code):
+        """Whoever tries many addresses gets a line for the first, and one for all that follow soon after it."""
+        if not self.fresh(f"{why}: {path}", who):
+            return
+        with self.lock:
+            first = (who, why) not in self.held
+            if first:
+                self.held[who, why] = []
+                wait = threading.Timer(self.HOLD, self.gathered, (who, why, code))
+                wait.daemon = True
+                wait.start()
+            else:
+                self.held[who, why].append(path)
+        if first:
+            self.say(f"{why}: {path}", who, code)
+
+    def gathered(self, who, why, code):
+        with self.lock:
+            paths = self.held.pop((who, why), [])
+        if paths:
+            self.say(f"{why}: {', '.join(paths[:3])}{f' and {len(paths) - 3:,} more' if len(paths) > 3 else ''}", who, code)
+
+    def close(self):
+        """What still waits is told now."""
+        for who, why in list(self.held):
+            self.gathered(who, why, 33)
 
     def songs(self):
         """{path: "title, album (year)"} of the library as it is now."""
@@ -134,13 +180,14 @@ class Terminal:
                 self.names, self.read = names, read
             return self.names
 
-    def answered(self, who, method, path, status, why):
+    def answered(self, who, method, path, status, why, agent=""):
         """After each answer. Most of them are routine, such as covers."""
         path = unquote(urlparse(path).path).lstrip("/")
         if status >= 400:
-            self.once(f"{why or HTTPStatus(status).phrase}: /{path}", who, 31)
+            self.refused(who, why or HTTPStatus(status).phrase, f"/{path}", 31 if status >= 500 else 33)
         elif path == "api/meta":  # the first thing that Oli asks
-            self.once("connected", who, 32)
+            what = device(agent)
+            self.once(f"connected: {what}" if what else "connected", who, 32)
         elif self.tells_songs and method == "GET" and Path(path).suffix.lower() in AUDIO_EXTS:
             path = path.removeprefix("stream/")
             self.once(self.songs().get(path) or Path(path).stem, who)
@@ -494,8 +541,14 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
 
         def handle(self):
             """Everything that is asked over one connection. Browsers drop them at a reload or a jump in a song, also between two requests."""
-            with contextlib.suppress(ConnectionError):
+            try:
                 super().handle()
+            except ConnectionError:
+                pass
+            except OSError as e:
+                if e.errno not in GONE:
+                    raise
+                terminal.once(f"out of reach: {e.strerror}", self.client_address[0])
 
         def _own_name(self):
             """Was the server asked by a name that only this network gives? A website can point its own name at this computer, and
@@ -516,7 +569,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             super().log_request(code, size)
             why, self.why = self.why, ""
             # without a path it was no request that could be read, such as https to this plain server
-            terminal.answered(self.client_address[0], self.command, getattr(self, "path", ""), int(code), why)
+            terminal.answered(self.client_address[0], self.command, getattr(self, "path", ""), int(code), why, getattr(self, "headers", None) and self.headers.get("User-Agent"))
 
         def _welcome(self, origin):
             """May a page from this address use the server? With a token any may, since it has to know the token. Without one it is
@@ -948,8 +1001,17 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
     class Server(ThreadingHTTPServer):
         daemon_threads = True
 
+        def handle_error(self, request, client_address):
+            """A file that cannot be read is one line. A mistake in the server is told in full, so that it can be found."""
+            e = sys.exc_info()[1]
+            if isinstance(e, OSError) and not isinstance(e, ConnectionError):
+                return terminal.once(f"Something went wrong: {e}", client_address[0], 31)
+            terminal.say(f"Something went wrong: {type(e).__name__}: {e}", client_address[0], 31)
+            super().handle_error(request, client_address)
+
         def server_close(self):
             self.stopped.set()
+            terminal.close()
             links.close()
             super().server_close()
             listeners.close()
