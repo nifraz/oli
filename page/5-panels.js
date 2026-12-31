@@ -83,7 +83,7 @@ function made(k){const p=P[k];if(p.root)return p;const r=p.root=el('section',nul
   p.big=el('button',null,h,'ic grow');p.big.onclick=()=>HD.ui.big(k);const b=p.more=put(el('button',null,h,'ic more'),'dots',p.title+' panel: look, move or hide');b.onclick=()=>menuUnder(b,panelMenu(k));p.open=el('button',null,h,'ic open_');p.open.onclick=()=>HD.ui.fold(k,false);paneHandle(h,k);
   p.body=el('div',null,r,'pb');Object.assign(p,p.build(p.body,tools,name));return p}
 /* what a panel is moved, folded and right-clicked by: its heading, or in Filter the first line of a list */
-function paneHandle(h,k){dragPane(h,k);const free=e=>!e.target.closest('button,input,select');h.oncontextmenu=e=>{if(!free(e))return;e.preventDefault();HD.menu(e.clientX,e.clientY,panelMenu(k),P[k].more)};
+function paneHandle(h,k){h.handle=true;dragPane(h,k);const free=e=>!e.target.closest('button,input,select');h.oncontextmenu=e=>{if(!free(e))return;e.preventDefault();HD.menu(e.clientX,e.clientY,panelMenu(k),P[k].more)};
   /* a click on a folded one opens it, and the second click of a double one must not fold it again */
   h.onclick=e=>{if(P[k].root.classList.contains('fold')&&free(e)&&Date.now()-(h.moved||0)>400){HD.ui.fold(k,false);P[k].opened=Date.now()}};h.ondblclick=e=>{if(!free(e)||pane_.lock||narrow.matches||tablet.matches||large||Date.now()-(P[k].opened||0)<700)return;HD.ui.fold(k,!P[k].root.classList.contains('fold'))}}
 const lay=()=>UI.layouts[UI.cur],keys=l=>l.cols.flatMap(c=>c.p.map(p=>p.k)).filter(k=>P[k]),visible=l=>!!P.eq||!keysAll(l).includes('eq'),keysAll=l=>l.cols.flatMap(c=>c.p.map(p=>p.k));

@@ -249,6 +249,18 @@ def test_what_a_click_does_comes_later(page):
     assert page.text("#tipname") == ["Songs panel: look, move or hide"]
 
 
+@pytest.mark.parametrize("heading,below", [(".pane[data-k=songs] > header", ".pane[data-k=songs] .hd"), (".pane[data-k=filter] .sec > :first-child", ".pane[data-k=filter] .fr")])
+def test_what_a_heading_says_covers_nothing_below_it(page, heading, below):
+    """The controls of a panel are right there, and the pointer is on its way to them."""
+    page.size(1400, 850)
+    x, y = page.js(f"""(() => {{ const h = document.querySelector('{heading}'), b = h.getBoundingClientRect();
+        for (let x = b.left + 2; x < b.right; x += 3) if (document.elementFromPoint(x, b.top + b.height / 2) === h) return [x, b.top + b.height / 2] }})()""")
+    page._mouse("mouseMoved", x, y)
+    page.wait("document.querySelector('#tipname')?.textContent.startsWith('Drag to move this panel')")
+    tip, top, controls = page.js(f"[document.querySelector('#tipname').getBoundingClientRect().bottom, document.querySelector('{heading}').getBoundingClientRect().top, document.querySelector('{below}').getBoundingClientRect().top]")
+    assert tip <= top < controls and page.errors == []
+
+
 def test_a_click_ends_it(page):
     over(page, "#shuf")
     page.wait("!!document.querySelector('#tipname')")

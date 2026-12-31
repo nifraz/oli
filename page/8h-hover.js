@@ -21,7 +21,7 @@ const tipShow=(x,all)=>{const{at,name,cut}=x,hint=all&&x.hint,menu=at.ownerDocum
   /* the hint joins what is there already */
   const place=f=>{const r=(name||cut||at).getBoundingClientRect(),line=f.firstChild;
     /* over the button of the volume is its slider, so its name goes beside it */
-    if(at.closest('.opens')?.id==='volu'){const b=f.getBoundingClientRect();return inside(f,r.left-b.width-6,r.top+r.height/2-b.height/2)}if(!cut)return settle(f,r,!!at.closest('#bar,#msheet'),name?undefined:r.left);
+    if(at.closest('.opens')?.id==='volu'){const b=f.getBoundingClientRect();return inside(f,r.left-b.width-6,r.top+r.height/2-b.height/2)}if(!cut)return settle(f,r,/* the controls of a panel are right below its heading */at.handle||!!at.closest('#bar,#msheet'),name?undefined:r.left);
     /* the same letters at the same place, and then the rest */
     const s=at.ownerDocument.defaultView.getComputedStyle(cut);line.style.font=s.font;line.style.color=s.color;const l=line.firstChild.getBoundingClientRect(),b=f.getBoundingClientRect(),high=parseFloat(s.lineHeight)||l.height;inside(f,r.left+parseFloat(s.paddingLeft)-(l.left-b.left),r.top+r.height/2-high/2-(line.getBoundingClientRect().top-b.top))};
   if(hint&&tipBox?.isConnected){el('div',hint,tipBox,'m');return place(tipBox)}tipBox?.remove();

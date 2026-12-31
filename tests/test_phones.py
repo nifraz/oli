@@ -134,6 +134,16 @@ def test_the_box_and_its_words_stand_apart(songs):  # noqa: F811
     assert 6 <= gap <= 10 and off <= 1
 
 
+def test_the_buttons_stay_on_the_line_of_their_list(songs):  # noqa: F811
+    """The list gives way before a button goes to a line of its own."""
+    page = songs({"1 a": [(440, 2)]})
+    page.js(f"HD.store.put('phones', [{{name: 'KZ AS16 Pro', filters: {FILTERS}}}]); HD.setEq({{phones: {{on: true, name: 'KZ AS16 Pro', filters: {FILTERS}}}}}); HD.ui.show('eq'); HD.refresh('eq'); 1")
+    lines = f"""(w => {{ const e = document.querySelector('{EQ} #eq'); e.style.flex = 'none'; e.style.width = w + 'px';
+        return [...e.querySelectorAll('.row')].map(r => {{ const m = [...r.children].filter(c => c.offsetWidth).map(c => {{ const b = c.getBoundingClientRect(); return (b.top + b.bottom) / 2 }}); return Math.max(...m) - Math.min(...m) < 8 }}) }})"""
+    assert page.js(f"{lines}(530)") == [True, True] and page.js(f"{lines}(900)") == [True, True]
+    assert page.js(f"[...document.querySelectorAll('{EQ} .row select[aria-label=Preset], {EQ} .row select[aria-label=Headphones]')].map(s => s.offsetWidth)") == [230, 230]  # with room they are as wide as ever
+
+
 def test_damaged_data_is_left_out(page):
     page.js("HD.store.put('eq', {on: true, name: 'Flat', bands: Array(10).fill(0), phones: {on: true, name: 'x', filters: [{k: 'PK', f: 1e9, g: 1, q: 1}]}}); 1")
     page.reload()
