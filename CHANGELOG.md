@@ -3,6 +3,35 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.4.0
+
+The equaliser:
+
+- **Find your headphones by name.** AutoEq has filters for thousands of them. The list comes from GitHub when you type and is searched in Oli, so
+  GitHub sees only which ones you choose.
+- **Headphones and taste are apart.** A preset that was made for your headphones can move to *For headphones*, and any other preset then works on
+  top of it.
+- **A line shows what you hear:** all bands and the filters for headphones together. The sliders are filled from 0 dB.
+- **No more distortion from a boost.** Neighbouring bands add up, and Oli turned the sound down only by the highest slider. Presets with a strong
+  boost are therefore quieter than before.
+- **A fair comparison.** Turned off, the song stays about as loud as it was until the next one. *On* and *Off* now count for the filters for
+  headphones too.
+- **A changed preset keeps its name,** as in *Rock, changed*, with *Undo*, and with *Save* if it is yours.
+- **More room:** the number of bands, *Import* and *Delete* are in the menu with the three dots, also on a phone.
+
+Filter:
+
+- **A double click on a name** filters and plays. The other filters still count.
+- **The cross takes the filter off.** *Remove a list* is in the menu of the panel. The heading says what is picked.
+- **By keyboard:** the arrows move, Space picks, and Enter filters and plays.
+- **Several names:** Shift+click picks a range, and the menu of a name has *Also …*.
+
+And:
+
+- **The log of the server** has the date, says which device connects, and gathers many wrong addresses in one line. A phone that leaves the Wi-Fi
+  no longer fills it with an error.
+- **What the heading of a panel says** comes up above it, and no longer covers the buttons below.
+
 ## 3.3.0
 
 Finding and listening:
