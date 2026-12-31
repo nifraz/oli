@@ -32,34 +32,45 @@ addEventListener('drop',async e=>{const is=[...e.dataTransfer?.items||[]].filter
 const toolsButton=()=>{$('tools').textContent=snd.on?'On':'Turn on';$('tools').disabled=snd.on};HD.on('tools',toolsButton);$('tools').onclick=snd.ask;toolsButton();
 if(IS_FILE)folderStore().then(async h=>{if(!h||snd.handle)return;snd.handle=h;if(await h.queryPermission({mode:'read'})==='granted')snd.connect(h)}).catch(()=>{});
 
-/* ---- equaliser ---- song > pre > one filter for each band > spectrum > master. "pre" turns the sound down by the biggest boost, so that it doesn't distort */
+/* ---- equaliser ---- song > pre > one filter for each band > spectrum > master. "pre" turns the sound down by as much as all filters boost together, so that it doesn't distort */
 const LOUDEST=15,FREQUENCIES={10:[32,64,125,250,500,1000,2000,4000,8000,16000],15:[32,50,80,125,200,300,500,750,1200,1900,3000,4600,7000,11000,18000],18:[55,77,110,156,220,311,440,622,880,1200,1800,2500,3500,5000,7000,10000,14000,20000]};
 /* the presets of Oli are those of github.com/xSwagboy69x/EQ-Presets, for 18 bands, in presets-pack.json. These few are more, for 10 bands, and your own file _Player/presets.json adds to them */
 const PRESETS={'Bass boost':[6,5,4,2,.5,0,0,0,0,0],'Less bass':[-6,-5,-4,-2,-.5,0,0,0,0,0],'Treble boost':[0,0,0,0,0,.5,2,3.5,5,6],'Less treble':[0,0,0,0,0,-.5,-2,-3.5,-5,-6],'Voices':[-3,-2.5,-1,1,2.5,3.5,3,1.5,0,-1],'Bass and treble':[5,4,2,0,-1,-1,0,2,4,5],'Quiet listening':[7,5,2.5,.5,0,0,.5,1.5,3.5,5],'Small speakers':[-6,-2,3,3,1.5,0,0,1,2,2],'Warm':[2,2.5,2.5,2,1,0,-1,-2,-2.5,-3],'Clear':[-1,-1,-1.5,-2,-1,.5,2,3,2.5,2]};
 let fetchedPack=null;
 const packOf=()=>window.EQ_PRESETS||window.INFO?.eqPack||fetchedPack;
-if(!IS_FILE&&!window.EQ_PRESETS)fetch('presets-pack.json').then(r=>r.ok?r.json():null).then(d=>{if(d?.presets){fetchedPack=d;HD.refresh('eq')}}).catch(()=>{});
+if(!IS_FILE&&!window.EQ_PRESETS)fetch('presets-pack.json').then(r=>r.ok?r.json():null).then(d=>{if(d?.presets){fetchedPack=d;HD.refresh('eq');tell('eq')}}).catch(()=>{});
 const parseFeq=text=>{const vals=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(Number);return vals.length===18&&vals.every(Number.isFinite)?limited(vals):null};
 const resampleEq=(fromBands,toCount)=>{if(fromBands.every(v=>v===0))return Array(toCount).fill(0);const srcF=FREQUENCIES[fromBands.length],dstF=FREQUENCIES[toCount];
   return dstF.map(f=>{if(f<=srcF[0])return fromBands[0];if(f>=srcF.at(-1))return fromBands.at(-1);let i=0;while(srcF[i+1]<f)i++;const t=(Math.log2(f)-Math.log2(srcF[i]))/(Math.log2(srcF[i+1])-Math.log2(srcF[i]));return Math.round((fromBands[i]+(fromBands[i+1]-fromBands[i])*t)*10)/10})};
 const levels=x=>Array.isArray(x)&&!!FREQUENCIES[x.length]&&x.every(Number.isFinite),limited=x=>x.map(v=>Math.max(-LOUDEST,Math.min(LOUDEST,v)));
-/* ---- for headphones ---- filters of any frequency, gain and width, as AutoEq and Equalizer APO write them. They come before the bands, and are on or off by themselves */
+/* ---- for headphones ---- filters of any frequency, gain and width, as AutoEq and Equalizer APO write them. They come before the bands, and any preset works on top of them */
 const PEQ={PK:'Peak',LS:'Low shelf',HS:'High shelf'},PEQMOST=20,inRange_=(x,lo,hi)=>Number.isFinite(x)&&x>=lo&&x<=hi,goodFilter=f=>!!f&&Object.hasOwn(PEQ,f.k)&&inRange_(f.f,10,24000)&&inRange_(f.g,-30,30)&&inRange_(f.q,.1,30),goodPhones=p=>!!p&&typeof p.name==='string'&&Array.isArray(p.filters)&&p.filters.length<=PEQMOST&&p.filters.every(goodFilter);
 function phonesOf(p){return goodPhones(p)?{on:!!p.on,name:p.name,filters:p.filters.map(({k,f,g,q})=>({k,f,g,q}))}:{on:false,name:'',filters:[]}}
 /* the sums for one filter are those of the Audio EQ Cookbook. The filters that browsers have ignore the width of a shelf */
 const peqSums=({k,f,g,q},rate)=>{const A=10**(g/40),w=2*Math.PI*f/rate,c=Math.cos(w),a=Math.sin(w)/2/q,r=2*Math.sqrt(A)*a,s=k==='LS'?1:-1;return k==='PK'?[[1+a*A,-2*c,1-a*A],[1+a/A,-2*c,1-a/A]]:
   [[A*(A+1-s*(A-1)*c+r),2*s*A*(A-1-s*(A+1)*c),A*(A+1-s*(A-1)*c-r)],[A+1+s*(A-1)*c+r,-2*s*(A-1+s*(A+1)*c),A+1+s*(A-1)*c-r]]};
 const audibleOf=(filters,rate)=>filters.filter(f=>f.f<rate/2&&f.g);
-HD.peqAt=(filters,hz,rate=48000)=>{const w=2*Math.PI*hz/rate,power=([a,b,c])=>(a+b*Math.cos(w)+c*Math.cos(2*w))**2+(b*Math.sin(w)+c*Math.sin(2*w))**2;return audibleOf(filters,rate).reduce((n,f)=>{const[b,a]=peqSums(f,rate);return n+10*Math.log10(power(b)/power(a))},0)};
-const phonesBoost=()=>{const p=eq.phones;if(!p?.on||!p.filters.length)return 0;let most=0;for(let i=0;i<=300;i++)most=Math.max(most,HD.peqAt(p.filters,20*1000**(i/300)));return most};
+const curveOf=(filters,rate)=>{const sums=audibleOf(filters,rate).map(f=>peqSums(f,rate));return hz=>{const w=2*Math.PI*hz/rate,c=Math.cos(w),s=Math.sin(w),c2=Math.cos(2*w),s2=Math.sin(2*w),power=([a,b,d])=>(a+b*c+d*c2)**2+(b*s+d*s2)**2;return sums.reduce((n,[b,a])=>n+10*Math.log10(power(b)/power(a)),0)}};
+HD.peqAt=(filters,hz,rate=48000)=>curveOf(filters,rate)(hz);
+const bandQ=n=>n===10?1.41:n===15?2.15:2.87,bandFilters=bands=>bands.map((g,i)=>({k:'PK',f:FREQUENCIES[bands.length][i],g,q:bandQ(bands.length)}));
+/* how far to turn down, in dB. "down" is for when it is on: the top of the curve of all filters, since neighbours add up to more than the highest slider. "same" makes the sound without them as loud as with them. For that every octave counts the same, which is about how loud music is to the ear */
+const eqDown=()=>{const rate=snd.context?.sampleRate||48000,all=audibleOf([...bandFilters(eq.bands),...eq.phones.on?eq.phones.filters:[]],rate);if(!all.length)return{down:0,same:0};
+  const at=curveOf(all,rate),top=rate*.499;let down=0,sum=0,n=0;for(let i=0;i<=300;i++){const hz=10*(top/10)**(i/300),g=at(hz);down=Math.max(down,g);if(hz>=40&&hz<=16000){sum+=10**(g/10);n++}}for(const f of all)down=Math.max(down,at(f.f));return{down,same:down-10*Math.log10(sum/n)}};
 /* "Filter 1: ON PK Fc 105 Hz Gain -3.2 dB Q 0.70". The line with Preamp is not needed: Oli works out itself how far to turn down */
 HD.readPeq=text=>{const out=[];for(const l of text.split(/\r?\n/)){const m=/^\s*Filter\s*\d*\s*:\s*ON\s+(PK|PEQ|LSC?|HSC?|LSQ|HSQ)\b(.*)$/i.exec(l);if(!m)continue;const n=q=>{const x=new RegExp('\\b'+q+'\\s+(-?[\\d.]+)','i').exec(m[2]);return x?+x[1]:NaN},k=m[1].toUpperCase(),f={k:k[0]==='P'?'PK':k.slice(0,2),f:n('Fc'),g:n('Gain'),q:n('Q')};if(Number.isNaN(f.q)&&f.k!=='PK')f.q=.71;if(goodFilter(f))out.push(f)}return out.slice(0,PEQMOST)};
-const savedEq=()=>(e=>levels(e?.bands)?{on:!!e.on,name:String(e.name||'Custom'),own:!!e.own,bands:limited(e.bands),phones:phonesOf(e.phones)}:{on:false,name:'Flat',own:false,bands:Array(18).fill(0),phones:phonesOf(e?.phones)})(HD.store.get('eq'));let eq=savedEq();function readEq(){eq=savedEq();if(snd.on)chain();HD.refresh('eq');tell('eq')}Object.defineProperty(HD,'eq',{get:()=>eq});
-const boost=()=>eq.on?Math.max(0,...eq.bands):0;
-function gains(){const t=snd.context.currentTime;snd.bands.forEach((b,i)=>b.gain.setTargetAtTime(eq.on?eq.bands[i]:0,t,.03));snd.pre.gain.setTargetAtTime(10**(-(boost()+phonesBoost())/20),t,.03)}
-function chain(){snd.pre.disconnect();for(const b of[...snd.phones||[],...snd.bands])b.disconnect();const rate=snd.context.sampleRate;snd.phones=eq.phones.on?audibleOf(eq.phones.filters,rate).map(f=>snd.context.createIIRFilter(...peqSums(f,rate))):[];const n=eq.bands.length;snd.bands=FREQUENCIES[n].map((f,i)=>{const b=snd.context.createBiquadFilter();b.type='peaking';b.frequency.value=f;b.Q.value=n===10?1.41:n===15?2.15:2.87;b.gain.value=eq.on?eq.bands[i]:0;return b});
+const savedEq=()=>(e=>levels(e?.bands)?oneSwitch({on:!!e.on,name:String(e.name||'Custom'),own:!!e.own,bands:limited(e.bands),phones:phonesOf(e.phones),v:2},e.v):{on:false,name:'Flat',own:false,bands:Array(18).fill(0),phones:phonesOf(e?.phones),v:2})(HD.store.get('eq'));
+/* up to 3.3 the button at the top was only for the bands. Whoever had them off and the filters for headphones on goes on hearing just those. Bands without a name are kept as a preset */
+const oneSwitch=(e,v)=>{if(v||e.on||!e.phones.on)return e;if(e.name==='Custom'&&e.bands.some(b=>b))HD.store.change('presets',ps=>[...ps,{name:free('Before the update',ps),bands:e.bands}],[]);e={...e,on:true,name:'Flat',own:false,bands:Array(e.bands.length).fill(0)};HD.store.put('eq',e);return e};
+let eq=savedEq();function readEq(){eq=savedEq();if(snd.on)chain();HD.refresh('eq');tell('eq')}Object.defineProperty(HD,'eq',{get:()=>eq});
+/* the bands of the preset that is chosen, as they were before any change. Flat has none: a change to it makes a curve of your own */
+const allTheirs=()=>({...PRESETS,...packOf()?.presets,...window.INFO?.presets}),presetNow=()=>{const b=eq.own?HD.store.get('presets',[]).find(p=>p.name===eq.name)?.bands:eq.name==='Flat'?null:allTheirs()[eq.name];return levels(b)?limited(b):null},
+  eqChanged=()=>{const b=presetNow();return!!b&&(b.length!==eq.bands.length||b.some((v,i)=>v!==eq.bands[i]))},eqName=()=>eq.name+(eqChanged()?', changed':'');
+/* after it is turned off, the song stays as loud as it was. Or whatever is louder would seem to be better */
+let matching=false;HD.on('song',()=>{if(!matching)return;matching=false;if(snd.on)gains();HD.refresh('eq')});
+function gains(){const t=snd.context.currentTime;snd.bands.forEach((b,i)=>b.gain.setTargetAtTime(eq.on?eq.bands[i]:0,t,.03));const{down,same}=eqDown();snd.pre.gain.setTargetAtTime(10**(-(eq.on?down:matching?same:0)/20),t,.03)}
+function chain(){snd.pre.disconnect();for(const b of[...snd.phones||[],...snd.bands])b.disconnect();const rate=snd.context.sampleRate;snd.phones=eq.on&&eq.phones.on?audibleOf(eq.phones.filters,rate).map(f=>snd.context.createIIRFilter(...peqSums(f,rate))):[];const n=eq.bands.length;snd.bands=FREQUENCIES[n].map((f,i)=>{const b=snd.context.createBiquadFilter();b.type='peaking';b.frequency.value=f;b.Q.value=bandQ(n);b.gain.value=eq.on?eq.bands[i]:0;return b});
   let last=snd.pre;for(const b of[...snd.phones,...snd.bands])last=last.connect(b);last.connect(snd.analyser);gains()}
-HD.setEq=change=>{if(change.bands&&!levels(change.bands))return;const n=eq.bands.length;eq={...eq,...change};eq.bands=limited(eq.bands);eq.phones=phonesOf(eq.phones);HD.store.put('eq',eq);if(snd.on)eq.bands.length===n&&!change.phones?gains():chain();tell('eq')};
+HD.setEq=change=>{if(change.bands&&!levels(change.bands))return;const n=eq.bands.length,was=eq.on;eq={...eq,...change};if(eq.on)matching=false;else if(was&&snd.on)matching=true;eq.bands=limited(eq.bands);eq.phones=phonesOf(eq.phones);HD.store.put('eq',eq);if(snd.on)eq.bands.length===n&&!change.phones&&(eq.on===was||!eq.phones.on)?gains():chain();tell('eq')};
 
 const HEADPHONES=/\b(kz|moondrop|sony|skullcandy|sennheiser|akg|audio-technica|beyerdynamic|bose|jbl|shure|hifiman|airpods|buds|iem|(head|ear)phones?)\b/i;
 const toolsNote=body=>{const d=el('div',null,body,'none');d.append(ic('vol'));const p=el('p','',d),b=el('button','Turn on the sound tools',d,'btn go');b.onclick=snd.ask;
@@ -67,11 +78,12 @@ const toolsNote=body=>{const d=el('div',null,body,'none');d.append(ic('vol'));co
 HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('button','',tools,'btn right'),box=el('div',null,body);box.id='eq';
   const row=el('div',null,box,'row'),pick=el('select',null,row);pick.setAttribute('aria-label','Preset');
   const countPick=el('select',null,row,'eq-bands');countPick.setAttribute('aria-label','Bands');for(const n of[10,15,18])el('option',n+' bands',countPick).value=n;
-  const save=el('button','Save as…',row,'btn save'),imp=el('button','Import .feq…',row,'btn imp'),del=el('button','Delete',row,'btn del'),feqIn=el('input',null,row),info=el('div','',box,'m s'),bands=el('div',null,box);bands.id='bands';const phones=phonesPart(box,()=>head());
+  const keep=el('button','Save',row,'btn keep'),undo=el('button','Undo',row,'btn undo'),save=el('button','Save as…',row,'btn save'),imp=el('button','Import .feq…',row,'btn imp'),del=el('button','Delete',row,'btn del'),feqIn=el('input',null,row),info=el('div','',box,'m s'),bands=el('div',null,box);bands.id='bands';const phones=phonesPart(box,()=>head(),()=>paint());
   feqIn.type='file';feqIn.accept='.feq,.json';feqIn.hidden=true;
-  const own=()=>HD.store.get('presets',[]),allTheirs=()=>({...PRESETS,...packOf()?.presets,...window.INFO?.presets});
-  pick.onchange=()=>{const v=pick.value,theirs=allTheirs();if(v==='Custom')return;if(v==='Flat')HD.setEq({name:v,own:false,bands:Array(eq.bands.length).fill(0)});else if(v.startsWith('own:')){const p=own().find(p=>p.name===v.slice(4));HD.setEq({on:true,name:p.name,own:true,bands:p.bands})}else if(theirs[v])HD.setEq({on:true,name:v,own:false,bands:theirs[v]});paint()};
-  countPick.onchange=()=>{const n=+countPick.value;if(n!==eq.bands.length){const flat=eq.bands.every(v=>v===0);HD.setEq({name:flat?'Flat':'Custom',own:false,bands:resampleEq(eq.bands,n)});paint()}};
+  const own=()=>HD.store.get('presets',[]),edited=()=>presetNow()?{}:{name:'Custom',own:false};
+  keep.hint='Keep the changes in this preset';undo.hint='Back to the preset as it was';
+  pick.onchange=()=>{const v=pick.value,theirs=allTheirs();if(!v||v==='Custom')return;if(v==='Flat')HD.setEq({name:v,own:false,bands:Array(eq.bands.length).fill(0)});else if(v.startsWith('own:')){const p=own().find(p=>p.name===v.slice(4));HD.setEq({on:true,name:p.name,own:true,bands:p.bands})}else if(theirs[v])HD.setEq({on:true,name:v,own:false,bands:theirs[v]});paint()};
+  countPick.onchange=()=>{const n=+countPick.value;if(n!==eq.bands.length){const flat=eq.bands.every(v=>v===0);HD.setEq({...flat?{name:'Flat',own:false}:edited(),bands:resampleEq(eq.bands,n)});paint()}};
   imp.onclick=()=>feqIn.click();
   feqIn.onchange=async()=>{const f=feqIn.files[0];feqIn.value='';if(!f)return;const text=await f.text();
     let b=parseFeq(text),name=f.name.replace(/\.[^.]+$/,'');
@@ -79,9 +91,13 @@ HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('butto
     if(!b)return HD.say('Could not read equaliser preset from '+f.name+'.');
     HD.setEq({on:true,name,own:true,bands:b});HD.store.change('presets',ps=>[...ps.filter(p=>p.name!==name),{name,bands:b}],[]);HD.say('Imported '+name+' ('+b.length+' bands).');paint()};
   on.hint='Compare with and without';on.onclick=()=>{HD.setEq({on:!eq.on});paint()};
+  undo.onclick=()=>{HD.setEq({bands:presetNow()});paint()};
+  keep.onclick=()=>{const name=eq.name,old=presetNow(),write=bands=>HD.store.change('presets',ps=>ps.map(p=>p.name===name?{name,bands}:p),[]);write(eq.bands);HD.say('Saved '+name+'.',()=>write(old))};
   save.onclick=async()=>{const name=await askName('Name of this preset',eq.name==='Custom'||eq.name==='Flat'?'':eq.name);if(!name)return;HD.setEq({name,own:true});HD.store.change('presets',ps=>[...ps.filter(p=>p.name!==name),{name,bands:eq.bands}],[]);HD.say('Saved '+name+'.');paint()};
   del.onclick=()=>{const old=own(),name=eq.name;HD.setEq({name:'Custom',own:false});HD.store.change('presets',ps=>ps.filter(p=>p.name!==name),[]);HD.say('Deleted '+name+'.',()=>{HD.store.change('presets',ps=>[...ps,old.find(p=>p.name===name)],[]);paint()});paint()};
-  const head=()=>{const down=boost()+phonesBoost();info.textContent=down>.05?'Turned down '+down.toFixed(1)+' dB, so the boost does not distort.':'\u00a0'};
+  const head=()=>{const{down,same}=eqDown();info.textContent=eq.on&&down>.05?'Turned down '+down.toFixed(1)+' dB, so the boost does not distort.':matching&&same>.05?'As loud as with it until the next song, so that you compare only the sound.':'\u00a0'};
+  /* a preset that was changed has a line of its own at the top of the list, so that choosing it again brings it back */
+  const named=()=>{const changed=eqChanged(),id=(eq.own?'own:':'')+eq.name;pick.querySelector('.now_')?.remove();if(changed){const o=el('option',eqName(),null,'now_');o.value='';pick.prepend(o)}pick.value=changed?'':id;if(pick.selectedIndex<0)pick.value='Custom';undo.hidden=!changed;keep.hidden=!changed||!eq.own;del.hidden=!eq.own||!presetNow()};
   const paint=()=>{note.update?.();note.hidden=snd.on;box.hidden=on.hidden=!snd.on;if(!snd.on)return;on.textContent=eq.on?'On':'Off';on.classList.toggle('go',eq.on);on.setAttribute('aria-pressed',eq.on);countPick.value=String(eq.bands.length);
     const pack=packOf(),packPresets=pack?.presets||{},packCats=pack?.categories||{};
     const theirs=allTheirs(),names=Object.keys(theirs),mine=names.filter(n=>HEADPHONES.test(n));
@@ -90,10 +106,10 @@ HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('butto
     const genres=packOnly.filter(n=>packCats[n]==='Genres'),tones=packOnly.filter(n=>packCats[n]!=='Genres');
     pick.replaceChildren();
     for(const[label,list]of[['',['Flat','Custom']],['Saved by you',own().map(p=>p.name)],['Your headphones',mine],['Genres',genres],['Tone & space',tones],['More',moreNames]]){if(!list.length)continue;const p=label?el('optgroup',null,pick):pick;if(label)p.label=label;for(const n of list.sort(label?compare:()=>0))el('option',n,p).value=label==='Saved by you'?'own:'+n:n}
-    pick.value=(eq.own?'own:':'')+eq.name;if(!pick.value)pick.value='Custom';del.hidden=!pick.value.startsWith('own:');head();phones.paint();bands.replaceChildren();bands.classList.toggle('off_',!eq.on);box.classList.toggle('off',!eq.on);
+    named();head();phones.paint();bands.replaceChildren();bands.classList.toggle('off_',!eq.on);box.classList.toggle('off',!eq.on);
     FREQUENCIES[eq.bands.length].forEach((f,i)=>{const l=el('label',null,bands),v=el('span',eq.bands[i].toFixed(1),l,'num'),r=el('input',null,l);r.type='range';r.min=-LOUDEST;r.max=LOUDEST;r.step=.1;r.dataset.notch=.5;r.value=eq.bands[i];r.hint='Double-click for 0';r.setAttribute('aria-label',f+' Hz');el('span',f>=1000?f/1000+'k':f,l,'m');
-      r.oninput=()=>{const x=+r.value;v.textContent=x.toFixed(1);HD.setEq({name:'Custom',own:false,bands:eq.bands.with(i,x)});pick.value='Custom';del.hidden=true;head()};r.ondblclick=()=>{r.value=0;r.oninput()}})};
-  watchers.push(k=>(k==='presets'||k==='phones')&&HD.refresh('eq'));HD.onLibrary(()=>HD.refresh('eq'));return{paint}});
+      r.oninput=()=>{const x=+r.value;v.textContent=x.toFixed(1);HD.setEq({...edited(),bands:eq.bands.with(i,x)});named();head();phones.offer()};r.ondblclick=()=>{r.value=0;r.oninput()}})};
+  const again=()=>{HD.refresh('eq');tell('eq')};watchers.push(k=>(k==='presets'||k==='phones')&&again());HD.onLibrary(again);return{paint}});
 HD.on('tools',()=>HD.refresh('eq','spectrum'));
 
 /* ---- spectrum ---- the live view, or bars or the waveform. It draws only while its panel is on screen and something plays */

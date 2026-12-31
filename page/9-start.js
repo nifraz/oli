@@ -11,7 +11,7 @@ const paintMsleep=()=>{const b=mSleep,text=sleepText();if(!b||b.tip===text)retur
 /* the song that comes next. The button opens the queue */
 function paintMnext(){const b=mNext;if(!b)return;const s=queue[upNext(1)[0]]?.s,t=el('span',null,null,'cut');b.replaceChildren(ic('queue'),t);
   if(s){el('span','Next: ',t,'m');t.append(s.t);if(s.a.length)el('span',' · '+list(s.a),t,'m')}else el('span','Playing '+count(pos+1)+' of '+count(queue.length),t,'m')}
-const paintMeq=()=>{if(!mEq)return;const on=eq.on&&snd.on;put(mEq,'eq','Equaliser'+(on?': on, '+eq.name:'')).classList.toggle('dot',on)};HD.on('eq',paintMeq);
+const paintMeq=()=>{if(!mEq)return;const on=eq.on&&snd.on;put(mEq,'eq','Equaliser'+(on?': on, '+eqName():'')).classList.toggle('dot',on)};HD.on('eq',paintMeq);
 /* the album on this device: not there, on its way with a ring that fills, or there */
 const jobOf=al=>dlJob&&al.s.some(s=>dlJob.ids.has(s.i))?dlJob:null;
 function paintMdown(){const b=mDown,al=cur?.al;if(!b||!al)return;const job=jobOf(al),there=!job&&al.s.every(s=>s.gone||HD.offline.has(s.i));put(b,there?'check':'download',job?job.cancel?'Cancelling the download':'Downloading: '+job.done+' of '+job.total:there?'Downloaded':'Download album');
@@ -36,7 +36,7 @@ const media=navigator.mediaSession;if(media){HD.on('song',s=>{const about={title
 
 for(const[i,k]of[['be','eq'],['bf','spectrum'],['bl','lyrics'],['bd','details'],['bq','queue']]){const f=()=>$(i).setAttribute('aria-pressed',HD.ui.shown(k));$(i).onclick=()=>HD.ui.toggle(k);HD.on('layout',f)}
 /* a dot on the button while the equaliser changes the sound */
-const paintEq=()=>{const on=eq.on&&snd.on;$('be').classList.toggle('dot',on);$('be').tip='Equaliser (E)'+(on?': on, '+eq.name:'')};for(const k of['eq','tools'])HD.on(k,paintEq);paintEq();
+const paintEq=()=>{const on=eq.on&&snd.on;$('be').classList.toggle('dot',on);$('be').tip='Equaliser (E)'+(on?': on, '+eqName():'')};for(const k of['eq','tools'])HD.on(k,paintEq);paintEq();
 
 /* ---- keys ---- */
 /* after a mouse click the keys belong to the player again, not to the button or slider that was clicked */

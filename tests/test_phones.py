@@ -45,7 +45,7 @@ def test_the_sums(page):
 @pytest.mark.parametrize("gain", [-12, 9])
 def test_it_is_heard(songs, gain):  # noqa: F811
     page = songs({"1 tone": [(1200, 30)]})
-    page.js(f"HD.setEq({{on: false, bands: Array(18).fill(0), phones: {{on: false, name: '', filters: [{{k: 'PK', f: 1200, g: {gain}, q: 1}}]}}}}); HD.play(HD.songs, 0); 1")
+    page.js(f"HD.setEq({{on: true, bands: Array(18).fill(0), phones: {{on: false, name: '', filters: [{{k: 'PK', f: 1200, g: {gain}, q: 1}}]}}}}); HD.play(HD.songs, 0); 1")
     page.wait("HD.audio.currentTime > .3")
     loud = """new Promise(r => setTimeout(() => { const x = new Float32Array(8192); HD.sound.analyser.getFloatTimeDomainData(x); r(20 * Math.log10(Math.sqrt(x.reduce((n, v) => n + v * v, 0) / x.length))) }, 400))"""
     before = page.js(loud)
@@ -78,6 +78,52 @@ def test_the_panel(songs):  # noqa: F811
     page.reload()
     assert page.js("[HD.eq.phones.on, HD.eq.phones.filters.length]") == [True, 3]
     assert page.errors == []
+
+
+def test_the_bands_become_filters_for_headphones(songs):  # noqa: F811
+    """Then any preset works on top of them, where it replaced them before."""
+    page = songs({"1 a": [(440, 2)]})
+    kz = [2, 1.9, 1.7, 1.2, .3, -.8, -2.1, -2.9, -2.9, -1.9, -.9, .3, 1.2, 1.7, 1.8]
+    page.js("HD.ui.show('eq'); 1")
+    shown = f"document.querySelector('{EQ} .peq .bands_').checkVisibility()"
+    assert page.js(shown) is False  # there is nothing to take
+    page.js(f"HD.setEq({{on: true, name: 'KZ AS16 Pro', own: false, bands: {kz}}}); HD.refresh('eq'); 1")
+    assert page.js(shown) and "KZ AS16 Pro" in page.text(f"{EQ} .peq p")[0]
+    sound = """(() => { const f = Float32Array.from({length: 60}, (_, i) => 20 * 900 ** (i / 59)), all = new Float32Array(60).fill(1);
+        for (const b of [...HD.sound.phones, ...HD.sound.bands]) { const m = new Float32Array(60); b.getFrequencyResponse(f, m, new Float32Array(60)); m.forEach((x, i) => all[i] *= x) } return [...all].map(x => 20 * Math.log10(x)) })()"""
+    page.js("new Promise(r => setTimeout(r, 500))")
+    before = page.js(sound)
+    page.click(f"{EQ} .peq .bands_")
+    page.js("new Promise(r => setTimeout(r, 500))")
+    assert page.js(sound) == pytest.approx(before, abs=.05)  # it sounds the same
+    assert page.js("[HD.eq.on, HD.eq.name, Math.max(...HD.eq.bands), HD.eq.phones.on, HD.eq.phones.name, HD.eq.phones.filters.length]") == [True, "Flat", 0, True, "KZ AS16 Pro", 15]
+    assert page.js("HD.store.get('phones').map(p => p.name)") == ["KZ AS16 Pro"] and page.js(shown) is False
+    page.set(f"{EQ} select", "Bass boost")
+    assert page.js("HD.eq.phones.filters.length") == 15
+    page.js("HD.setEq({name: 'Flat', bands: Array(15).fill(0)}); 1")
+    page.click("#msg button")
+    assert page.js("[HD.eq.name, HD.eq.bands[0], HD.eq.phones.on, HD.store.get('phones').length]") == ["KZ AS16 Pro", 2, False, 0] and page.errors == []
+
+
+def test_headphones_turn_the_equaliser_on(songs):  # noqa: F811
+    """The button at the top is for all of it, so what is turned on below it must not stay silent."""
+    page = songs({"1 a": [(440, 2)]})
+    page.js(f"HD.store.put('phones', [{{name: 'HD 600', filters: {FILTERS}}}]); HD.setEq({{on: false}}); HD.ui.show('eq'); HD.refresh('eq'); 1")
+    page.set(f"{EQ} .peq select", "HD 600")
+    assert page.js("[HD.eq.on, HD.eq.phones.on, HD.sound.phones.length]") == [True, True, 3]
+    page.click(f"{EQ} header .btn")
+    assert page.js("[HD.eq.on, HD.eq.phones.on, HD.sound.phones.length]") == [False, True, 0]
+
+
+def test_headphones_alone_go_on_after_the_update(page):
+    """Before 3.4 the button was only for the bands. Whoever had them off and the headphones on still hears the same."""
+    page.js(f"HD.store.put('eq', {{on: false, name: 'Custom', own: false, bands: Array(10).fill(3), phones: {{on: true, name: 'x', filters: {FILTERS}}}}}); 1")
+    page.reload()
+    assert page.js("[HD.eq.on, HD.eq.name, Math.max(...HD.eq.bands), HD.eq.phones.on]") == [True, "Flat", 0, True]
+    assert page.js("HD.store.get('presets')") == [{"name": "Before the update", "bands": [3] * 10}]  # these had no name, and are not lost
+    page.js("HD.setEq({on: false}); 1")
+    page.reload()
+    assert page.js("[HD.eq.on, HD.eq.phones.on]") == [False, True] and len(page.js("HD.store.get('presets')")) == 1 and page.errors == []
 
 
 def test_the_box_and_its_words_stand_apart(songs):  # noqa: F811

@@ -54,15 +54,47 @@ def test_band_changes_the_sound(tone):
     assert before / lower == pytest.approx(1.995, rel=.12)  # 6 dB, give or take 1
     page.js("HD.setEq({on: false})")
     page.js("new Promise(r => setTimeout(r, 300))")
-    assert page.js(PEAK) == pytest.approx(before, rel=.03)
+    assert page.js(PEAK) == pytest.approx(before, rel=.08)  # a little less, see test_off_is_as_loud_as_on
 
 
-def test_boost_is_made_up_for(tone):
+# the most that the filters boost together, as the browser itself works it out, in dB
+REAL = """(() => { const f = Float32Array.from({length: 2000}, (_, i) => 15 * (21000 / 15) ** (i / 1999)), all = new Float32Array(2000).fill(1);
+    for (const b of [...HD.sound.phones, ...HD.sound.bands]) { const m = new Float32Array(2000); b.getFrequencyResponse(f, m, new Float32Array(2000)); m.forEach((x, i) => all[i] *= x) }
+    return Math.max(0, 20 * Math.log10(Math.max(...all))) })()"""
+DOWN = "0 - 20 * Math.log10(HD.sound.pre.gain.value)"
+HIGHS = [("Array(15).fill(6)", 6), (f"{FLAT}.with(2, 6).with(5, -9)", 5.5), ("Array(18).fill(0).fill(12, 0, 6)", 12), ("Array(10).fill(-6)", 0),
+         ("[2, 1.9, 1.7, 1.2, .3, -.8, -2.1, -2.9, -2.9, -1.9, -.9, .3, 1.2, 1.7, 1.8]", 2)]
+
+
+@pytest.mark.parametrize("bands,slider", HIGHS)
+def test_boost_is_made_up_for(tone, bands, slider):
+    """By as much as all bands boost together. Neighbours add up, so that is more than the highest slider says."""
     page = tone
-    page.js(f"HD.setEq({{bands: {FLAT}.with(2, 6).with(5, -9)}})")
-    page.wait("Math.abs(HD.sound.pre.gain.value - .501) < .01")
-    page.js("HD.setEq({on: false})")
+    page.js(f"HD.setEq({{bands: {bands}}}); new Promise(r => setTimeout(r, 500))")
+    real = page.js(REAL)
+    assert real >= slider - .3 and page.js(DOWN) == pytest.approx(real, abs=.1)
+    page.js("HD.setEq({phones: {on: true, name: 'x', filters: [{k: 'LS', f: 105, g: -6, q: .7}, {k: 'PK', f: 3000, g: 4, q: 8}]}}); new Promise(r => setTimeout(r, 500))")
+    assert page.js("HD.sound.phones.length") == 2 and page.js(DOWN) == pytest.approx(page.js(REAL), abs=.1)
+
+
+def test_off_is_as_loud_as_on(songs, tmp_path):
+    """Or whatever is louder would seem to be better. It lasts until the next song, since nobody compares any more by then."""
+    (tmp_path / "lib/Songs").mkdir(parents=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anoisesrc=c=pink:r=44100:a=.3:d=40:seed=7", "-metadata", "TITLE=1 noise", "-metadata", "ALBUM=Songs",
+                    "-metadata", "TRACKNUMBER=1", str(tmp_path / "lib/Songs/1 noise.flac")], check=True)
+    page = songs({"2 b": [(300, 5)]})
+    loud = """(async () => { let sum = 0; const x = new Float32Array(8192); await new Promise(r => setTimeout(r, 400));
+        for (let i = 0; i < 12; i++) { await new Promise(r => setTimeout(r, 190)); HD.sound.analyser.getFloatTimeDomainData(x); sum += x.reduce((n, v) => n + v * v, 0) / x.length } return 10 * Math.log10(sum / 12) })()"""
+    page.js("HD.ui.show('eq'); HD.setEq({on: true, name: 'Custom', bands: [8, 7, 5, 3, 0, -2, -4, -2, 0, 3], phones: {on: true, name: 'x', filters: [{k: 'PK', f: 3000, g: 5, q: 1}]}}); HD.play(HD.songs, 0)")
+    page.wait("HD.audio.currentTime > .3")
+    on = page.js(loud)
+    page.js(f"document.querySelector('{EQ} header .btn').click()")
+    assert page.js("[HD.eq.on, HD.sound.phones.length]") == [False, 0]  # the filters for headphones are off as well
+    assert page.js(loud) == pytest.approx(on, abs=1) and page.js(DOWN) > 3
+    assert page.text(f"{EQ} #eq > .m.s") == ["As loud as with it until the next song, so that you compare only the sound."]
+    page.js("HD.step(1)")
     page.wait("Math.abs(HD.sound.pre.gain.value - 1) < .01")
+    assert page.text(f"{EQ} #eq > .m.s")[0].strip() == "" and page.errors == []
 
 
 def test_fifteen_bands(tone):
@@ -109,10 +141,54 @@ def test_preset_choice(presets):
     page.set(f"{EQ} select", "Rock")
     assert page.js(f"document.querySelectorAll('{EQ} input[type=range]').length") == 10
     page.js(f"(() => {{ const r = document.querySelectorAll('{EQ} input[type=range]')[0]; r.value = -3; r.dispatchEvent(new Event('input', {{bubbles: true}})) }})()")
-    assert page.js("[HD.eq.name, HD.eq.bands[0], HD.eq.bands.length]") == ["Custom", -3, 10]
-    assert page.js(f"document.querySelector('{EQ} select').value") == "Custom"
+    assert page.js("[HD.eq.name, HD.eq.bands[0], HD.eq.bands.length]") == ["Rock", -3, 10]
     page.reload()
-    assert page.js("[HD.eq.name, HD.eq.bands[0], HD.eq.on]") == ["Custom", -3, True]
+    assert page.js("[HD.eq.name, HD.eq.bands[0], HD.eq.on]") == ["Rock", -3, True]
+
+
+CHOSEN = f"document.querySelector('{EQ} select').selectedOptions[0].textContent"
+BUTTONS = f"[...document.querySelectorAll('{EQ} #eq > .row .btn')].filter(b => b.checkVisibility()).map(b => b.textContent)"
+
+
+def slide(page, i, to):
+    page.js(f"(() => {{ const r = document.querySelectorAll('{EQ} #bands input')[{i}]; r.value = {to}; r.dispatchEvent(new Event('input', {{bubbles: true}})) }})()")
+
+
+def test_a_changed_preset_keeps_its_name(presets):
+    page = presets
+    page.set(f"{EQ} select", "KZ AS16 Pro")
+    assert "Undo" not in page.js(BUTTONS)
+    slide(page, 0, 5)
+    assert page.js(CHOSEN) == "KZ AS16 Pro, changed" and "Undo" in page.js(BUTTONS) and "Save" not in page.js(BUTTONS)  # this one is not yours
+    assert page.js("document.querySelector('#be').tip") == "Equaliser (E): on, KZ AS16 Pro, changed"
+    slide(page, 0, 2)
+    assert page.js(CHOSEN) == "KZ AS16 Pro" and "Undo" not in page.js(BUTTONS)  # it is as it was
+    slide(page, 0, 5)
+    page.set(f"{EQ} .eq-bands", "10")
+    page.reload()
+    page.js("HD.ui.show('eq')")
+    page.wait(f"!!document.querySelector('{EQ} #bands input')")
+    assert page.js(CHOSEN) == "KZ AS16 Pro, changed" and page.js("HD.eq.bands.length") == 10
+    page.click(f"{EQ} .undo")
+    assert page.js(CHOSEN) == "KZ AS16 Pro" and page.js("[HD.eq.bands.length, HD.eq.bands[0]]") == [15, 2] and "Undo" not in page.js(BUTTONS)
+    slide(page, 0, 5)
+    page.set(f"{EQ} select", "KZ AS16 Pro")  # choosing it again brings it back too
+    assert page.js("HD.eq.bands[0]") == 2 and page.js(CHOSEN) == "KZ AS16 Pro"
+    page.set(f"{EQ} select", "Flat")
+    slide(page, 0, 5)
+    assert page.js("HD.eq.name") == page.js(CHOSEN) == "Custom" and page.errors == []
+
+
+def test_save_a_changed_preset(presets):
+    page = presets
+    page.js("HD.store.put('presets', [{name: 'Evening', bands: Array(10).fill(1)}]); HD.refresh('eq')")
+    page.set(f"{EQ} select", "own:Evening")
+    slide(page, 3, 4)
+    assert page.js(CHOSEN) == "Evening, changed" and {"Save", "Undo", "Save as…"} <= set(page.js(BUTTONS))
+    page.click(f"{EQ} .keep")
+    assert page.js("HD.store.get('presets')") == [{"name": "Evening", "bands": [1, 1, 1, 4, 1, 1, 1, 1, 1, 1]}] and page.js(CHOSEN) == "Evening" and "Save" not in page.js(BUTTONS)
+    page.click("#msg button")
+    assert page.js("HD.store.get('presets')[0].bands[3]") == 1 and page.js(CHOSEN) == "Evening, changed" and page.errors == []
 
 
 def test_own_preset(presets):

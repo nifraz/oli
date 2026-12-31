@@ -85,7 +85,7 @@ def test_buttons_for_equaliser_and_spectrum(page, button, key, panel):
 
 def test_the_dot_says_that_the_equaliser_works(page):
     dot = "document.querySelector('#be').classList.contains('dot')"
-    page.js("HD.setEq({on: true, name: 'Warm'})")
+    page.js("HD.setEq({on: true, name: 'Warm', bands: [2, 2.5, 2.5, 2, 1, 0, -1, -2, -2.5, -3]})")
     assert page.js(dot) is False  # without the sound tools it changes nothing
     page.connect()
     assert page.js(dot) and page.js("document.querySelector('#be').tip") == "Equaliser (E): on, Warm"
