@@ -42,6 +42,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 - **Drag songs or an album** to a place in the queue or to a playlist.
 - **Queues that come back.** Start another list, and the queue you were in is set aside with its song and second.
 - **Shuffle that spreads** composers, singers and titles, and leaves what you heard lately or often skip for later.
+  *Shuffle everything* leaves out dialogues, karaoke, themes, instrumentals and songs under 100 seconds, as the mixes and DJs do.
 - **What plays, in large:** press G, and the radio, the record or the cassette of your skin fills the screen, with the title and the next song. The
   screen stays on.
 - **Bookmarks and notes** at a moment of a song, shown on the progress bar, or for the whole song.

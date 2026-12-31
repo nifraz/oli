@@ -1,6 +1,6 @@
 /* ---- what journeys and DJs choose from ---- */
-/* songs, by what they share. Not the short ones, dialogues, themes, background music and karaoke, nor what is set aside in folders with _ */
-const choice=()=>groupCache.choice??=(()=>{const all=HD.songs.filter(s=>!s.al.under&&!(s.d<100)&&!LEFTOUT.test(s.t)&&!LEFTOUT.test(s.al.t)),by={a:new Map(),c:new Map(),l:new Map(),y:new Map()};
+/* songs, by what they share. Not what is set aside in folders with _ */
+const choice=()=>groupCache.choice??=(()=>{const all=HD.songs.filter(s=>!s.al.under&&isSong(s)),by={a:new Map(),c:new Map(),l:new Map(),y:new Map()};
   for(const s of all)for(const k in by)for(const x of k==='y'?[yearOf(s)]:keysOf(s,k))if(x&&x!=='chorus')by[k].has(x)?by[k].get(x).push(s):by[k].set(x,[s]);return{all,by}})();
 const yearOf=s=>+(s.al.y||'').slice(0,4)||0,titleOf=s=>s.ft_??=HD.fold(s.t),speaks=ss=>{const has=new Set(ss.flatMap(s=>keysOf(s,'lang')));return s=>keysOf(s,'lang').some(x=>has.has(x))};
 /* the first thing of one kind that two songs share */

@@ -29,6 +29,42 @@ def test_shuffle_spreads(many):
     assert all(q[n][0] not in {x[0] for x in q[max(0, n - 60):n]} for n in range(1, 200))
 
 
+@pytest.fixture
+def odd(open_page, tmp_path):
+    """odd(songs) opens a library with one album of ordinary songs, or without them, and one of `songs`."""
+    def start(*songs, ordinary=6):
+        albums = [{"p": "Tamil/A (1990)", "t": "Film", "y": "1990", "by": ["x"], "s": [song(n, f"Song {n}", "Raja", "S") for n in range(ordinary)]}] if ordinary else []
+        albums.append({"p": "Tamil/B (1991)", "t": "Other", "y": "1991", "by": ["x"], "s": [song(100 + n, t, "Raja", "S", d=d) for n, (t, d) in enumerate(songs)]})
+        p = open_page(made_up(tmp_path / "lib", albums))
+        p.js("for(const a of HD.players){a.play=()=>Promise.resolve();a.onerror=null}1")
+        return p
+    return start
+
+
+ODD = [("Dialogue 1", 200), ("Song 7 (Karaoke)", 200), ("Love Theme", 200), ("Prelude", 40)]
+QUEUE = "HD.state.queue.map(s => s.t).sort()"
+
+
+@pytest.mark.parametrize("start", ["HD.shuffleAll()", "HD.lookUp('shuffle all songs').acts.find(a => a[1] === 'Shuffle all songs')[3]()"])
+def test_shuffle_everything_plays_songs(odd, start):
+    """Not dialogues, karaoke, themes and what is very short. The mixes and the DJs leave them out too."""
+    page = odd(*ODD, ("Last", 200))
+    page.js(start)
+    assert page.js(QUEUE) == ["Last", *(f"Song {n}" for n in range(6))] and page.js("HD.state.shuffle") == "songs"
+
+
+def test_shuffle_a_list_plays_all_of_it(odd):
+    page = odd(*ODD)
+    page.js("HD.setShuffle('songs'); HD.play(HD.albums.find(a => a.t === 'Other').s, 0)")
+    assert page.js(QUEUE) == sorted(t for t, _ in ODD)
+
+
+def test_shuffle_everything_when_all_is_short(odd):
+    page = odd(*ODD, ordinary=0)
+    page.js("HD.shuffleAll()")
+    assert page.js(QUEUE) == sorted(t for t, _ in ODD)
+
+
 def test_heard_lately_and_skipped_come_later(many):
     many.js("""(() => { const now = Math.floor(HD.now() / 1000); HD.store.change('log', () => HD.songs.slice(0, 60).map(s => [now - 5000, s.i, 200]));
         HD.store.change('skips', () => Object.fromEntries(HD.songs.slice(60, 100).map(s => [s.i, 9]))) })()""")

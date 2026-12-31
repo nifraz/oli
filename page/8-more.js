@@ -37,14 +37,15 @@ function editRule(old,first,called){const d=$('rule'),box=d.querySelector('.when
   d.showModal();d.scrollTop=0;if(!old)name.focus()}
 
 /* ---- songs like another one ---- */
-const LEFTOUT=/dialogue|theme|\bbgm\b|karaoke|instrumental|original score/i,sharedKeys=(p,q,k)=>{const other=keysOf(q,k);let n=0;for(const x of keysOf(p,k))if(x!=='chorus'&&other.includes(x))n++;return n};
+/* not the short ones, dialogues, themes, background music and karaoke */
+const LEFTOUT=/dialogue|theme|\bbgm\b|karaoke|instrumental|original score/i,isSong=s=>!(s.d<100)&&!LEFTOUT.test(s.t)&&!LEFTOUT.test(s.al.t),sharedKeys=(p,q,k)=>{const other=keysOf(q,k);let n=0;for(const x of keysOf(p,k))if(x!=='chorus'&&other.includes(x))n++;return n};
 HD.likeness=(p,q)=>{const years=p.al.y&&q.al.y?Math.abs(p.al.y.slice(0,4)-q.al.y.slice(0,4)):99;
   return 3*Math.min(2,sharedKeys(p,q,'a'))+(sharedKeys(p,q,'c')?3:0)+(sharedKeys(p,q,'l')?1:0)+(years<=3?2:years<=8?1:0)+(rate[q.i]||0)/2+(sharedKeys(p,q,'lang')?1:-3)+moodFit(p,q)};
 /* songs with the same mood fit better, once both are measured */
 const moodFit=(p,q)=>{const a=rushOf(p),b=a==null?null:rushOf(q);return b==null?0:2-4*Math.abs(a-b)};
 /* some of the best, so that no two mixes are the same. A title comes only once: many songs are on several albums */
 HD.like=(song,count,out=queue.map(e=>e.s))=>{if(!song.al)return[];const ids=new Set(out.map(s=>s.i)),titles=new Set([song,...out].map(s=>HD.fold(s.t))),best=[];
-  for(const[,s]of HD.songs.filter(s=>s!==song&&!ids.has(s.i)&&!(s.d<100)&&!LEFTOUT.test(s.t)&&!LEFTOUT.test(s.al.t)).map(s=>[HD.likeness(song,s)+Math.random()*4-6*(1-chanceOf(s)),s]).sort((p,q)=>q[0]-p[0])){const t=HD.fold(s.t);if(titles.has(t))continue;titles.add(t);best.push(s);if(best.length>=3*count)break}
+  for(const[,s]of HD.songs.filter(s=>s!==song&&!ids.has(s.i)&&isSong(s)).map(s=>[HD.likeness(song,s)+Math.random()*4-6*(1-chanceOf(s)),s]).sort((p,q)=>q[0]-p[0])){const t=HD.fold(s.t);if(titles.has(t))continue;titles.add(t);best.push(s);if(best.length>=3*count)break}
   return spread(mixed(best).slice(0,count).map(s=>({s})),[{s:song}]).map(e=>e.s)};
 HD.startMix=song=>{const more=HD.like(song,30,[]);if(!more.length)return HD.say('No similar songs were found.');
   lineUp([song,...more].map(s=>({s})));HD.say('A mix of songs like '+song.t+'.')};
