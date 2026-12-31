@@ -282,6 +282,119 @@ def test_rolls_without_times(page):
     assert page.js(top) < 200
 
 
+# ---- duets
+
+@pytest.mark.parametrize("label, voice", [
+    ("Male:", "m"), ("female :", "f"), ("ஆண்:", "m"), ("பெண் :", "f"), ("ஆண்கள்:", "m"), ("Females:", "f"), ("[Male]:", "m"), ("(Female:)", "f"), ("Male 2:", "m"),
+    ("Chorus:", "c"), ("Chorous :", "c"), ("குழு (ஆண்கள்):", "c"), ("Female Chorus:", "c"), ("பெண் குழு:", "c"), ("பெண்குழு:", "c"), ("ஆண் மற்றும் குழந்தை:", "m"), ("All:", "c"),
+    ("Male & Female:", "b"), ("ஆண் & பெண்:", "b"), ("பெண் மற்றும் ஆண்:", "b"), ("Both:", "b"), ("இருவர்:", "b"),
+    ("Male and Chorus:", "m"), ("ஆண் மற்றும் குழு:", "m"), ("ஆண் & குழு (பெண்கள்):", "m"), ("Male Rap:", "m"), ("ஆண் (வசனம்):", "m"),
+    ("Notes:", ""), ("Music by:", ""), ("Male", ""), ("He said:", ""), ("Maleficent:", "")])
+def test_who_sings(page, label, voice):
+    """The voice of a label, and of the line below it."""
+    assert page.js(f"HD.voices([{json.dumps(label)}, 'A line'])") == [voice, voice]
+
+
+def test_how_far_a_label_reaches(page):
+    """To the end of its verse. What has no label is nobody's, and is never dimmed."""
+    of = lambda text: page.js(f"HD.voices({json.dumps(text)}.split('|')).map(v => v || '-').join('')")
+    assert of("Male:|one|two||Female:|three||(music)||four") == "mmm-ff----"
+    assert of("Male : one|two|Female : three|four||five") == "mmff--"
+    assert of("intro||Male:||one|two||three") == "--m-mm--"  # a blank line between the label and its verse
+
+
+DUET = "Oh oh\n\nMale:\nHis line\n\nFemale:\nHer line\n\nMale & Female:\nTheir line\n\nChorus:\nLa la"
+STAMPED = "[00:01.00]Male : One\n[00:05.00]Female : Two\n[00:09.00]Both : Three"
+PART = "#sing .part_"
+DIM = "[...document.querySelectorAll('#sing .line:not(.head)')].filter(e => getComputedStyle(e).opacity < .5).map(e => e.textContent)"
+
+
+@pytest.fixture
+def duet(at_home):
+    a = album("Film", songs=3)
+    texts = [DUET, STAMPED, "Male:\nAlone\n\nMale:\nStill alone"]
+    for s in a["s"]:
+        s["ly"] = 1
+    p = at_home([a])
+    (p.html.parent / "_Player/lyrics.js").write_text("window.LYRICS=" + json.dumps({s["i"]: t for s, t in zip(a["s"], texts)}), "utf-8")
+    prepare(p)
+    p.send("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])  # the lines fade otherwise
+    return p
+
+
+def test_a_colour_for_each_voice(duet):
+    play(duet, 1)
+    duet.key("k")
+    colour = "getComputedStyle([...document.querySelectorAll('#sing .line')].find(e => e.textContent === {!r})).color".format
+    his, hers, theirs, choir, intro = (duet.js(colour(t)) for t in ("His line", "Her line", "Their line", "La la", "Oh oh"))
+    assert len({his, hers, theirs}) == 3 and theirs == choir == intro
+    assert duet.js(DIM) == []
+
+
+def test_sing_one_part(duet):
+    play(duet, 1)
+    duet.key("k")
+    assert duet.text(PART + " option") == ["Both parts", "Male part", "Female part"] and not duet.js(f"document.querySelector('{PART}').hidden")
+    duet.set(PART, "m")
+    assert duet.js(DIM) == ["Her line"]
+    duet.set(PART, "f")
+    assert duet.js(DIM) == ["His line"]
+    duet.reload()
+    prepare(duet)
+    play(duet, 1)
+    duet.key("k")
+    duet.wait("!!document.querySelector('#sing .line')")
+    assert duet.js(DIM) == ["His line"]  # it remembers
+    duet.set(PART, "")
+    assert duet.js(DIM) == [] and duet.errors == []
+
+
+def test_choosing_a_part_keeps_the_place(duet):
+    play(duet, 1)
+    duet.key("k")
+    duet.js("(w => { w.style.maxHeight = '200px'; w.onwheel(); w.scrollTop = 120; w.onwheel() })(document.querySelector('#sing .words'))")
+    at = duet.js("document.querySelector('#sing .words').scrollTop")
+    duet.set(PART, "m")
+    assert at > 60 and duet.js("document.querySelector('#sing .words').scrollTop") == at
+
+
+def test_the_line_of_the_other_voice_is_seen_when_it_is_sung(duet):
+    """Dimmed, but brighter than the lines that wait, so that one can follow."""
+    play(duet, 2)
+    duet.key("k")
+    duet.set(PART, "m")
+    light = "+getComputedStyle(document.querySelectorAll('#sing .line')[{}]).opacity".format
+    duet.js("at(2);1")
+    duet.wait("document.querySelector('#sing .line.on')?.textContent === 'Male : One'")
+    mine, waits = duet.js(light(0)), duet.js(light(1))
+    duet.js("at(6);1")
+    duet.wait("document.querySelector('#sing .line.on')?.textContent === 'Female : Two'")
+    assert mine == 1 and waits < duet.js(light(1)) < 1
+    duet.js("at(10);1")
+    duet.wait("document.querySelector('#sing .line.on')?.textContent === 'Both : Three'")
+    assert duet.js(light(2)) == 1
+
+
+def test_the_title_has_room_on_a_phone(duet):
+    """The two choices once lay on top of it."""
+    duet.send("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
+    play(duet, 1)
+    duet.key("k")
+    title, parts = (duet.js(f"(r => [r.left, r.top, r.right, r.bottom])(document.querySelector('#sing {x}').getBoundingClientRect())") for x in ("h2", ".part_"))
+    assert title[2] - title[0] > 200 and (parts[1] >= title[3] or parts[0] >= title[2]) and parts[2] <= 390
+
+
+def test_no_parts_to_choose(duet):
+    """One voice alone is no duet: no colours, and the part that was chosen before dims nothing."""
+    play(duet, 1)
+    duet.key("k")
+    duet.set(PART, "f")
+    duet.js("HD.step(1); HD.step(1); 1")
+    duet.wait("document.querySelector('#sing h2').textContent === 'Film 3'")
+    assert duet.js(f"document.querySelector('{PART}').hidden") and duet.js(DIM) == []
+    assert len(set(duet.js("[...document.querySelectorAll('#sing .line')].map(e => getComputedStyle(e).color)"))) == 1
+
+
 def test_nothing_plays(page):
     page.key("k")
     assert page.js("document.querySelector('#sing').open") is False and page.js("said.at(-1)") == "Play a song first."

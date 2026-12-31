@@ -83,7 +83,8 @@ to install. It only ever reads your music files. The pictures here are from a li
 ![Now playing: the cover, the lyrics, the live view and the queue](screens/playing.webp)
 
 **Lyrics** follow the song. Tamil can be shown in English letters, or both. Tap along once to give each line its time, save that as an
-`.lrc` file, and *Sing along* with the words big on the whole screen.
+`.lrc` file, and *Sing along* with the words big on the whole screen. When the lyrics say who sings, each voice of a duet has a
+colour, and you can pick your part: the lines of the other voice are dimmed.
 
 ## Sound
 

@@ -30,9 +30,9 @@ const timingBar=par=>{const d=el('div',null,par,'timing');el('span','Press Space
 
 /* ---- singing along ---- the lines in big letters. Without times they roll as far as the song is, unless you have just moved them */
 let singAll=[],singOn=null,singMoved=-1e9,singAt=0;const sing=$('sing'),singWords=sing.querySelector('.words'),singLetters=letterChoice(sing.querySelector('.tools_'));
-function paintSing(){if(!sing.open)return;singAll=[];singOn=null;singAt=0;singMoved=-1e9;singWords.replaceChildren();singWords.scrollTop=0;sing.querySelector('h2').textContent=cur?.t||'';sing.querySelector('.by').textContent=cur?[list(cur.a),cur.al?.t].filter(Boolean).join(' · '):'';singLetters.paint();
+function paintSing(){if(!sing.open)return;singAll=[];singOn=null;singAt=0;singMoved=-1e9;singWords.replaceChildren();singWords.scrollTop=0;sing.querySelector('h2').textContent=cur?.t||'';sing.querySelector('.by').textContent=cur?[list(cur.a),cur.al?.t].filter(Boolean).join(' · '):'';singLetters.paint();paintParts();
   if(!cur?.ly||!window.LYRICS?.[cur.i]){el('p','This song has no lyrics.',singWords,'m');return}const l=linesOf(cur);for(const x of l){if(!x.t.trim()){el('div',null,singWords,'gap');continue}x.e=words(el('div',null,singWords,'line'+(sung(x)?'':' head')),x.t);if(x.at!=null)x.e.onclick=()=>A[live].currentTime=x.at}
-  singAll=inTime(l).filter(x=>x.e);singWords.classList.toggle('free',!singAll.length)}
+  paintParts(l);singAll=inTime(l).filter(x=>x.e);singWords.classList.toggle('free',!singAll.length)}
 const singFrame=()=>{if(!sing.open)return;requestAnimationFrame(singFrame);const a=A[live],now=a.currentTime;if(singAll.length){const x=singAll.findLast(x=>x.at<=now+.05)||null;if(x===singOn)return;singOn?.e.classList.remove('on');singOn=x;x?.e.classList.add('on');singWords.scrollTo({top:x?x.e.offsetTop+x.e.offsetHeight/2-singWords.clientHeight/2:0,behavior:'smooth'})}
   else if(performance.now()-singMoved>6000){const to=(singWords.scrollHeight-singWords.clientHeight)*Math.min(1,now/(a.duration||cur?.d||1/0));singAt+=(to-singAt)*.12;if(Math.abs(singWords.scrollTop-singAt)>=1)singWords.scrollTop=singAt}};
 HD.sing=()=>{if(sing.open)return sing.close();if(!cur||cur.gone)return HD.say('Play a song first.');sing.showModal();withLyrics(paintSing);singWords.focus();requestAnimationFrame(singFrame);keepOn()};
