@@ -170,6 +170,46 @@ def test_offline(page, kind):
     assert page.js("(async () => Object.values(await HD.source.loadLyrics()).sort())()")[0] == "Words of Five"
 
 
+STORED = """(async (store, key) => { const db = await new Promise(r => { const q = indexedDB.open('hdoffline'); q.onsuccess = () => r(q.result) });
+    const v = await new Promise(r => { const o = db.transaction(store).objectStore(store), q = key ? o.get(key) : o.getAllKeys(); q.onsuccess = () => r(q.result) }); db.close(); return v })"""
+
+
+def test_a_download_that_is_cut_short(page):
+    """The page closes while the third song is on its way. The first two are there the next time, with their words."""
+    page.js("""{ const get = window.fetch; let n = 0; window.fetch = (u, o) => /\\.(flac|m4a)/.test(u?.url || u) && ++n > 2 ? new Promise(() => {}) : get(u, o) }
+        HD.store.change('settings', s => ({...s, offlineFmt: 'orig'}), {}); HD.offline.download(HD.albums[0].s, 'Aasai'); 1""")
+    page.wait("HD.offline.count() === 2")
+    words = page.js(f"(async () => {{ for (let n = 0; n < 100; n++) {{ if (await {STORED}('meta', 'lyrics')) return true; await new Promise(r => setTimeout(r, 50)) }} return false }})()")
+    size = page.js("HD.offline.totalBytes()")
+    page.reload()
+    page.wait("HD.songs?.length === 5 && HD.offline.ready")
+    assert page.js("[HD.offline.count(), HD.offline.totalBytes()]") == [2, size]
+    assert words
+    page.js("HD.connectOffline()")
+    page.wait("HD.source.kind === 'offline' && HD.songs.length === 2")
+    assert page.js("(async () => { const l = await HD.source.loadLyrics(); return HD.songs.map(s => l[s.i]).sort() })()") == ["Words of Two", "Words of \u0b95\u0bbe\u0ba4\u0bb2\u0bcd"]
+    page.js(SAID + "; HD.connectServer(location.origin + '/')")
+    page.wait("HD.source.kind === 'http' && HD.songs.length === 5")
+    page.js("HD.offline.download(HD.albums[0].s, 'Aasai'); 1")
+    page.wait("said.some(t => t.startsWith('Downloaded 3 songs'))", 30)  # only what was missing
+    assert page.errors == []
+
+
+def test_downloads_that_were_forgotten(page):
+    """Oli once noted what it had only when the whole download was done. Songs from then are found again, and can be removed."""
+    page.js("HD.store.change('settings', s => ({...s, offlineFmt: 'orig'}), {}); HD.offline.download(HD.albums[0].s.slice(0, 2), 'Aasai')")
+    page.wait("said.some(t => t.startsWith('Downloaded 2 songs'))", 30)
+    had = page.js("[HD.offline.ids().sort(), HD.offline.totalBytes()]")
+    page.js("""new Promise(r => { const q = indexedDB.open('hdoffline'); q.onsuccess = () => { const t = q.result.transaction('meta', 'readwrite');
+        t.objectStore('meta').delete('index'); t.oncomplete = () => { q.result.close(); r(1) } } })""")
+    page.reload()
+    page.wait("HD.songs?.length === 5 && HD.offline.ready")
+    assert page.js("[HD.offline.ids().sort(), HD.offline.totalBytes()]") == had
+    assert sorted(page.js(f"(async () => Object.keys(await {STORED}('meta', 'index')))()")) == had[0]
+    page.js("HD.settings('data'); HD.offline.paint()")
+    assert "Clear downloads" in page.text("#offbox button")
+
+
 def test_the_server_is_off(music, web, tmp_path, open_page):
     """Away from home: Oli still opens, and offers what was downloaded instead of a library that can't play."""
     with socket.socket() as s:

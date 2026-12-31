@@ -20,9 +20,16 @@ const offline=HD.offline={
   totalBytes:()=>{let n=0;for(const v of offIndex.values())n+=v.bytes||0;return n},
   async init(){
     try{const idx=await offDb('meta','readonly',t=>t.objectStore('meta').get('index'));
-      if(idx&&typeof idx==='object')for(const[k,v]of Object.entries(idx))offIndex.set(k,v)}catch(e){}
+      if(idx&&typeof idx==='object')for(const[k,v]of Object.entries(idx))offIndex.set(k,v);
+      /* songs that are there but not in the index: it was once written only at the end of a download, and two tabs can each write their own */
+      const lost=(await offDb('songs','readonly',t=>t.objectStore('songs').getAllKeys())).filter(id=>!offIndex.has(id));
+      for(const id of lost){const rec=await offDb('songs','readonly',t=>t.objectStore('songs').get(id));if(rec?.blob)offIndex.set(id,{bytes:rec.blob.size,fmt:rec.fmt,at:rec.at})}
+      if(lost.length)await this._saveIndex()}catch(e){}
     this.ready=true;this.paint?.()},
   async _saveIndex(){await offDb('meta','readwrite',t=>t.objectStore('meta').put(Object.fromEntries(offIndex),'index')).catch(()=>{})},
+  /* the words of these songs, once the lyrics are read */
+  async _saveLyrics(ids){if(!window.LYRICS)await new Promise(r=>withLyrics(r));const sub={};for(const id of ids)if(window.LYRICS[id])sub[id]=window.LYRICS[id];
+    await offDb('meta','readwrite',t=>t.objectStore('meta').put(sub,'lyrics')).catch(()=>{})},
   async saveSnapshot(library,infoObj){if(IS_FILE||!library)return;
     const slim={v:library.v,built:library.built,albums:library.albums.map(a=>({p:a.p,t:a.t,y:a.y,o:a.o,by:a.by,c:a.c,v:a.v,h:a.h,q:a.q,m:a.m,s:a.s.map(s=>({i:s.i,f:s.f,t:s.t,a:s.a,c:s.c,l:s.l,g:s.g,n:s.n,k:s.k,d:s.d,rt:s.rt,ra:s.ra,b:s.b,m:s.m,ly:s.ly,x:s.x}))}))};
     await offDb('meta','readwrite',t=>t.objectStore('meta').put({library:slim,info:{...infoObj,heard:undefined,lost:undefined}},'snapshot')).catch(()=>{})},
@@ -48,6 +55,8 @@ const offline=HD.offline={
     const update=()=>{HD.notice('dl','Downloading '+(label||many(job.total,'song'))+': '+job.done+' of '+job.total+'…',['Cancel',()=>{job.cancel=true;paintMdown()}]);paintMdown()};
     update();
     if(LIB)await this.saveSnapshot(LIB,window.INFO||{});
+    /* the words come first and each song is noted with its file, so that a page that closes halfway keeps what it has */
+    const words=todo.some(s=>s.ly)?this._saveLyrics([...offIndex.keys(),...job.ids]):null;
     let saved=0,failed=0;const albumsDone=new Set();
     for(const s of todo){
       if(job.cancel)break;
@@ -57,14 +66,13 @@ const offline=HD.offline={
           const r=await fetch(HD.source.streamUrl(s,fmt),{headers:fetchHeaders(HD.source.token)});if(!r.ok)throw Error('HTTP '+r.status);
           blob=await r.blob()}
         else{const f=await HD.source.openBytes(s);blob=new Blob([await f.arrayBuffer()],{type:f.type||mimeOf(s)})}
-        await offDb('songs','readwrite',t=>t.objectStore('songs').put({blob,fmt,at:Date.now()},s.i));
-        offIndex.set(s.i,{bytes:blob.size,fmt,at:Date.now()});saved++;
+        const at=Date.now(),note={bytes:blob.size,fmt,at};
+        await offDb(['songs','meta'],'readwrite',t=>{t.objectStore('songs').put({blob,fmt,at},s.i);t.objectStore('meta').put({...Object.fromEntries(offIndex),[s.i]:note},'index')});
+        offIndex.set(s.i,note);saved++;
         if(s.al&&!albumsDone.has(s.al.p)){albumsDone.add(s.al.p);await this._cacheCover(s.al)}
       }catch(e){failed++}
       job.done++;update()}
-    if(!window.LYRICS&&todo.some(s=>s.ly))await new Promise(r=>withLyrics(r));
-    if(window.LYRICS){const sub={};for(const id of offIndex.keys())if(window.LYRICS[id])sub[id]=window.LYRICS[id];
-      await offDb('meta','readwrite',t=>t.objectStore('meta').put(sub,'lyrics')).catch(()=>{})}
+    await words;if(window.LYRICS)await this._saveLyrics(offIndex.keys());
     await this._saveIndex();
     dlJob=null;HD.notice('dl','');paintMdown();
     this.paint?.();HD.refresh('lists','songs','albums','details');
