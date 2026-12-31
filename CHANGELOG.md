@@ -3,6 +3,35 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.3.0
+
+Finding and listening:
+
+- **Say what you want** in the search box: *ilaiyaraaja 80s unplayed*. Decades, languages, *5 stars*, *favourites*, *played*, *unplayed*, and *calm*
+  or *lively* once the songs are measured, work as filters. Each shows above the songs, and a click takes it out. Ctrl+K reads them too.
+- **Two new filters:** favourites, and played or not.
+- **Cards for names.** Rest on a person or an album in Details or on the player bar, and a card tells what you have of them. A photo and a few words
+  from Wikipedia can come along. That is off until you turn it on, because Wikipedia then sees the names.
+- **The voices of a duet** have a colour each in *Sing along*, when the lyrics say who sings. Pick your part, and the lines of the other are dimmed.
+- ***Shuffle everything* leaves out** dialogues, karaoke, themes, instrumentals and songs under 100 seconds, as the mixes already did.
+
+Downloads:
+
+- **Keep on this device.** The download of a playlist or an album follows it: new songs come, and songs that left the playlist go. What you
+  downloaded by hand stays. Settings has the room it may take, 5 GB at first.
+- **A download that was cut short** keeps the songs that it had. Those that earlier versions lost sight of come back.
+
+Details:
+
+- **The songs of the album stay in one place** when you click on one of them, so a double click plays the song that you meant.
+- **A song that you picked stays** while others play, with a button *Back to what plays*.
+- **Versions of a song** show their source, quality, loudness and length side by side. When one plays, another can take over at the same moment.
+
+And:
+
+- ***Restart* is where you looked for a new version,** in Settings > App and now also in About. Settings can turn off that Oli looks by itself.
+- **One rule for the mouse pointer:** a hand on what can be clicked like a button, and an arrow on rows and text.
+
 ## 3.2.2
 
 - **A server that can't be reached keeps nobody waiting.** Away from home, Oli stayed empty for minutes while it waited for the server of last
