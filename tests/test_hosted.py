@@ -306,9 +306,12 @@ def test_the_equaliser_inside_now_playing(phone):
     page.js(f"{sign}.click()")
     page.wait("document.querySelectorAll('.mpage #bands input').length >= 10")
     seen = "[...document.querySelectorAll('#eq .row .btn')].filter(b => b.checkVisibility()).map(b => b.textContent)"
-    assert page.js(seen) == [] and page.js("(([a, b]) => a.top === b.top && a.right <= b.left)([...document.querySelectorAll('.mpage #eq select')].map(e => e.getBoundingClientRect()))")
+    assert page.js(seen) == [] and page.js("[...document.querySelectorAll('.mpage #eq select')].filter(e => e.checkVisibility()).length") == 1
     page.js("document.querySelector('.mpage > .pane .tools .btn').click()")
     assert page.js(f"[HD.eq.on, {sign}.classList.contains('dot'), {sign}.getAttribute('aria-expanded')]") == [True, True, "true"]
+    page.tap(".mpage > .pane .more")  # the number of bands is in the menu here as well
+    page.choose("10 bands")
+    assert page.js("[HD.eq.bands.length, document.querySelector('#msheet').open]") == [10, True]
     page.js("window.slider = document.querySelector('.mpage #bands input')")
     page.set(".mpage #bands input", 6)
     page.js("HD.toggle()")
@@ -316,7 +319,7 @@ def test_the_equaliser_inside_now_playing(phone):
     assert page.js("[HD.eq.bands[0], slider.isConnected]") == [6, True]  # it is not drawn anew under the finger
     page.js("document.querySelector('#msheet').close(); HD.ui.show('eq')")
     page.wait("!!document.querySelector('#ws #eq')")
-    assert page.js(seen)[:2] == ["Save as…", "Import .feq…"] and page.errors == []
+    assert page.js(seen)[:2] == ["Save as…", "Import…"] and page.errors == []
 
 
 def test_the_download_is_seen_in_now_playing(phone):

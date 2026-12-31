@@ -65,6 +65,7 @@ def test_the_panel(songs):  # noqa: F811
     page.wait("HD.eq.phones.on")
     assert page.js("said.at(-1)[0]") == "Imported Sennheiser HD 600 with 3 filters." and page.js("HD.eq.phones.filters") == FILTERS
     assert page.js(f"document.querySelector('{EQ} .peq select').value") == "Sennheiser HD 600"
+    page.click(f"{EQ} .peq .fold_")
     info = page.text(f"{EQ} #eq > .m.s")[0]
     assert info.startswith("Turned down ") and 4 < float(info.split()[2]) < 6.1  # the most that they boost together
     # a change makes it another one, that can be saved
@@ -124,6 +125,25 @@ def test_headphones_alone_go_on_after_the_update(page):
     page.js("HD.setEq({on: false}); 1")
     page.reload()
     assert page.js("[HD.eq.on, HD.eq.phones.on]") == [False, True] and len(page.js("HD.store.get('presets')")) == 1 and page.errors == []
+
+
+def test_the_filters_are_folded(songs):  # noqa: F811
+    """A profile is chosen once, and its 10 or 15 rows are only for whoever changes them."""
+    page = songs({"1 a": [(440, 2)]})
+    page.js(f"HD.store.put('phones', [{{name: 'HD 600', filters: {FILTERS}}}]); HD.ui.show('eq'); HD.refresh('eq'); 1")
+    fold, table = f"document.querySelector('{EQ} .peq .fold_')", f"document.querySelector('{EQ} .peqs').checkVisibility()"
+    assert page.js(f"{fold}.checkVisibility()") is False  # there are none
+    page.set(f"{EQ} .peq select", "HD 600")
+    assert page.js(f"[{fold}.textContent, {fold}.getAttribute('aria-expanded'), {table}]") == ["3 filters", "false", False]
+    page.click(f"{EQ} .peq .fold_")
+    assert page.js(f"[{fold}.getAttribute('aria-expanded'), {table}]") == ["true", True]
+    page.click(f"{EQ} .peqs .more_")
+    assert page.js(f"[{fold}.textContent, {table}]") == ["4 filters", True]  # it stays open while they are changed
+    page.click(f"{EQ} .peq .fold_")
+    assert page.js(table) is False
+    page.set(f"{EQ} .peq select", "")
+    page.set(f"{EQ} .peq select", "new")
+    assert page.js(f"[{fold}.textContent, {table}]") == ["1 filter", True] and page.errors == []  # these are there to be written
 
 
 def test_the_box_and_its_words_stand_apart(songs):  # noqa: F811

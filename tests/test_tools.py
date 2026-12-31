@@ -2,6 +2,7 @@
 import subprocess
 
 import pytest
+from PIL import Image
 
 from build_player import build
 from test_info import preset
@@ -150,6 +151,11 @@ CHOSEN = f"document.querySelector('{EQ} select').selectedOptions[0].textContent"
 BUTTONS = f"[...document.querySelectorAll('{EQ} #eq > .row .btn')].filter(b => b.checkVisibility()).map(b => b.textContent)"
 
 
+def bands_of(page, n):
+    page.click(f"{EQ} .more")
+    page.choose(f"{n} bands")
+
+
 def slide(page, i, to):
     page.js(f"(() => {{ const r = document.querySelectorAll('{EQ} #bands input')[{i}]; r.value = {to}; r.dispatchEvent(new Event('input', {{bubbles: true}})) }})()")
 
@@ -164,7 +170,7 @@ def test_a_changed_preset_keeps_its_name(presets):
     slide(page, 0, 2)
     assert page.js(CHOSEN) == "KZ AS16 Pro" and "Undo" not in page.js(BUTTONS)  # it is as it was
     slide(page, 0, 5)
-    page.set(f"{EQ} .eq-bands", "10")
+    bands_of(page, 10)
     page.reload()
     page.js("HD.ui.show('eq')")
     page.wait(f"!!document.querySelector('{EQ} #bands input')")
@@ -177,6 +183,88 @@ def test_a_changed_preset_keeps_its_name(presets):
     page.set(f"{EQ} select", "Flat")
     slide(page, 0, 5)
     assert page.js("HD.eq.name") == page.js(CHOSEN) == "Custom" and page.errors == []
+
+
+def test_what_is_seldom_used_is_in_the_menu(presets):
+    """The row has the preset, and what can be done with a change to it."""
+    page = presets
+    page.js("HD.store.put('presets', [{name: 'Evening', bands: Array(10).fill(1)}]); HD.refresh('eq')")
+    page.set(f"{EQ} select", "Rock")
+    assert page.js(BUTTONS) == ["Save as…"] and page.js(f"document.querySelectorAll('{EQ} #eq > .row select').length") == 1
+    page.click(f"{EQ} .more")
+    assert page.menu()[:5] == ["Bands", "10 bands", "15 bands", "18 bands", "Import a preset…"] and not [t for t in page.menu() if t.startswith("Delete")]
+    assert page.js("[...document.querySelectorAll('#menu button')][0].sub().map(i => i.on)") == [True, False, False]
+    page.press("Escape")
+    page.set(f"{EQ} select", "own:Evening")
+    page.click(f"{EQ} .more")
+    assert "Delete Evening" in page.menu()
+    page.press("Escape")
+    # the file is asked for by the menu, and read as before
+    page.js(f"window.asked = 0; document.querySelector('{EQ} #eq > .row input').click = () => asked++; 1")
+    page.click(f"{EQ} .more")
+    page.choose("Import a preset…")
+    assert page.js("asked") == 1 and page.errors == []
+
+
+# the points of the curve, as [x, dB]. A slider says where on the screen its values are
+CURVE = f"""(() => {{ const r = document.querySelector('{EQ} #bands input').getBoundingClientRect(), s = document.querySelector('{EQ} #bands svg'), o = s.getBoundingClientRect(), dB = (r.height - 14) / 30;
+    return s.querySelector('.curve_').getAttribute('d').match(/-?[\\d.]+/g).map(Number).reduce((all, v, i, a) => i % 2 ? [...all, [a[i - 1] + o.left, (r.top + r.height / 2 - o.top - v) / dB]] : all, []) }})()"""
+MIDDLES = f"[...document.querySelectorAll('{EQ} #bands input')].map(i => {{ const r = i.getBoundingClientRect(); return r.left + r.width / 2 }})"
+AT_BANDS = """(() => { const f = Float32Array.from(HD.sound.bands, b => b.frequency.value), all = new Float32Array(f.length).fill(1);
+    for (const b of [...HD.sound.phones, ...HD.sound.bands]) { const m = new Float32Array(f.length); b.getFrequencyResponse(f, m, new Float32Array(f.length)); m.forEach((x, i) => all[i] *= x) }
+    return [...all].map(x => 20 * Math.log10(x)) })()"""
+
+
+def drawn(page):
+    """What the curve says at each slider, in dB."""
+    curve, out = page.js(CURVE), []
+    for x in page.js(MIDDLES):
+        (x0, a), (x1, b) = next((p, q) for p, q in zip(curve, curve[1:]) if p[0] <= x <= q[0])
+        out.append(a + (b - a) * (x - x0) / (x1 - x0 or 1))
+    return out
+
+
+def test_the_curve_is_what_is_heard(presets):
+    """All filters together, those for headphones too. The sliders alone do not say it, as neighbours add up."""
+    page = presets
+    page.js("HD.setEq({phones: {on: true, name: 'x', filters: [{k: 'LS', f: 105, g: 5, q: .7}, {k: 'PK', f: 3000, g: -6, q: 1.4}]}})")
+    page.set(f"{EQ} select", "KZ AS16 Pro")
+    heard = "new Promise(r => setTimeout(r, 400))"
+    page.js(heard)
+    before = drawn(page)
+    assert before == pytest.approx(page.js(AT_BANDS), abs=.3) and max(before) > 5
+    slide(page, 6, 9)
+    page.js(heard)
+    assert drawn(page) == pytest.approx(page.js(AT_BANDS), abs=.3) and drawn(page)[6] > before[6] + 8
+    page.size(1000, 700)  # it is drawn anew for another size
+    page.js(heard)
+    assert drawn(page) == pytest.approx(page.js(AT_BANDS), abs=.3)
+    page.set(f"{EQ} select", "Flat")
+    page.js("HD.setEq({phones: {on: false, name: '', filters: []}}); HD.refresh('eq')")
+    assert drawn(page) == pytest.approx([0] * 15, abs=.05) and page.errors == []
+
+
+def test_a_curve_of_twice_the_most_stays_in_its_place(presets):
+    page = presets
+    page.js("HD.setEq({on: true, bands: Array(18).fill(15)}); HD.refresh('eq')")
+    assert all(-15.01 <= dB <= 15.01 for _, dB in page.js(CURVE))
+
+
+def test_a_slider_is_filled_from_zero(presets, tmp_path):
+    """So that a boost and a cut look different."""
+    page = presets
+    page.js("HD.setEq({on: true, name: 'Custom', bands: [12, -12, 0, 0, 0, 0, 0, 0, 0, 0]}); HD.refresh('eq'); new Promise(r => setTimeout(r, 300))")
+    page.shot(tmp_path / "x.png")
+    seen = Image.open(tmp_path / "x.png").convert("RGB")
+    wide = seen.width / page.js("innerWidth")
+
+    def colour(i, share):
+        x, y = page.at(f"{EQ} #bands input", i, .5, share)
+        return seen.getpixel((round(x * wide), round(y * wide)))
+    full, empty = colour(0, .12), colour(0, .75)  # the thumb, and the part below 0
+    assert max(abs(a - b) for a, b in zip(full, empty)) > 60
+    for got, want in ((colour(0, .3), full), (colour(1, .3), empty), (colour(0, .85), empty), (colour(1, .7), full)):
+        assert got == pytest.approx(want, abs=3)
 
 
 def test_save_a_changed_preset(presets):
@@ -203,7 +291,8 @@ def test_own_preset(presets):
     page.set(f"{EQ} select", "own:Evening")
     assert page.js("[HD.eq.name, HD.eq.bands[9]]") == ["Evening", 7]
     assert page.js("HD.exportData().presets") == [{"name": "Evening", "bands": [5, 4, 1, -1, -4, -1, 2, 5, 6, 7]}]
-    page.click(f"{EQ} .del")
+    page.click(f"{EQ} .more")
+    page.choose("Delete Evening")
     assert page.js("HD.store.get('presets')") == [] and page.js("HD.eq.name") == "Custom" and page.js("HD.eq.bands[9]") == 7
     page.click("#msg button")
     assert len(page.js("HD.store.get('presets')")) == 1
@@ -340,12 +429,12 @@ def test_other_number_of_bands(tone):
     """The curve stays, at the frequencies of the new bands. A flat one stays flat."""
     page = tone
     page.js("HD.ui.show('eq'); HD.setEq({on: true, name: 'Custom', own: false, bands: Array.from({length: 15}, (_, i) => i - 7)})")
-    page.set(f"{EQ} .eq-bands", "10")
+    bands_of(page, 10)
     bands = page.js("HD.eq.bands")
     assert len(bands) == 10 and bands == sorted(bands) and bands[0] == -7 and bands[-1] == pytest.approx(6.7, abs=.2)
     assert page.js("[HD.eq.on, HD.eq.name]") == [True, "Custom"]
     page.js("HD.setEq({name: 'Flat', own: false, bands: Array(10).fill(0)})")
-    page.set(f"{EQ} .eq-bands", "18")
+    bands_of(page, 18)
     assert page.js("[HD.eq.name, HD.eq.bands.length, Math.max(...HD.eq.bands)]") == ["Flat", 18, 0]
 
 
