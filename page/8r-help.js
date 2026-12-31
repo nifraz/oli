@@ -38,6 +38,7 @@ const HELP=[
   ['Songs you skip','They come up less in mixes, with DJs and in shuffle. “Often skipped” in Playlists lists them.',()=>inPane('lists')]]],
 ['Know more',[['A card about it','Rest on a cover for a card about the song or the album.',theSongs,'hover'],
   ['A cover in large','Click the cover in the player bar or in Details. Another click makes it small again.',()=>$('now').querySelector('.cov'),'picture zoom'],
+  ['Who is this?','Rest on the name of a singer, a composer or an album in Details or on the player bar: a card tells what you have of them, and has the start of the story of a film. You can go into it with the mouse. Settings can add a photo and a few words from Wikipedia. That is off at first, because Wikipedia then sees the names.',()=>inSet('data','wiki'),'hover popup preview wikipedia photo biography about person'],
   ['Names that are cut off','Point at one to read all of it. Rest on a button or a heading, and it says what a click does.',()=>inPane('songs','.hd'),'hover'],
   ['A composer or singer','“About …” over the song list, or with a right-click on a name, opens a page about them: years, partners, and albums you have not played.',()=>inPane('filter'),'person artist'],
   ['The story of a film','“Story” in Details opens the Wikipedia text about the film, if the film details have it.',()=>inPane('details','.story_'),'wikipedia'],

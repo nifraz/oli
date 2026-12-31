@@ -15,7 +15,7 @@ $('app').hint='About Oli';$('ck').tip='Find or do anything';
 const SOON=320,RESTS=950;let tipBox=null,tipAt=null,hushed=null,tipSoon=[],tipLast=-1e9;
 const isCut=e=>e.classList.contains('cut')&&e.scrollWidth>e.clientWidth;
 /* what there is to say here: {at, name, cut, hint}. A button does not tell what is around it, but a name in a line of names does */
-const tipOf=target=>{let x={at:null,name:null,cut:null,hint:''};for(let e=target;e?.nodeType===1;e=e.parentElement){if(!x.cut&&isCut(e))x.cut=e;if(e.tip&&!x.cut)x.name=e;x.hint||=e.hint||'';if(x.cut||x.name||x.hint)x.at??=e;if(x.name||/^(BUTTON|INPUT|SELECT|A)$/.test(e.tagName)&&!e.matches('.one>.nm'))break}return x.at&&x};
+const tipOf=target=>{let x={at:null,name:null,cut:null,hint:''};for(let e=target;e?.nodeType===1;e=e.parentElement){if(!x.cut&&isCut(e))x.cut=e;if(e.tip&&!x.cut)x.name=e;x.hint||=e.hint||'';/* a name has a card, see 8ha-about.js */if(e.matches('.nm')&&(e.who||e.album)&&!isCut(e.closest('.cut')||e))return null;if(x.cut||x.name||x.hint)x.at??=e;if(x.name||/^(BUTTON|INPUT|SELECT|A)$/.test(e.tagName)&&!e.matches('.one>.nm'))break}return x.at&&x};
 function tipLeave(){tipSoon.forEach(clearTimeout);tipSoon=[];if(tipBox){tipBox.remove();tipBox=null;tipLast=performance.now()}tipAt=null}
 const tipShow=(x,all)=>{const{at,name,cut}=x,hint=all&&x.hint,menu=at.ownerDocument.getElementById('menu');if(!at.isConnected)return tipLeave();if(menu&&!at.closest('#menu,#submenu')||document.body.classList.contains('moving'))return;if(!name&&!cut&&!hint)return;
   /* the hint joins what is there already */

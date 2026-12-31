@@ -234,8 +234,9 @@ def test_a_name_in_a_cut_line_shows_the_line(page):
     over(page, "#now .one .nm")
     page.wait("document.querySelector('#tipname span')?.textContent.endsWith('Singer number 8')")
     page.js("HD.about(HD.songs.find(s => s.t === 'Meenamma'))")
-    over(page, "#det .part .nm")
-    page.wait("document.querySelector('#tipname')?.textContent === 'Singers'")
+    over(page, "#det .part .nm")  # not cut off here, so its card comes at once and no tip
+    page.wait("document.querySelector('#aboutcard b')?.textContent === 'Singer number 0'")
+    assert page.js("document.querySelector('#tipname')") is None
 
 
 def test_what_a_click_does_comes_later(page):

@@ -1,6 +1,6 @@
 let cur=null;
 /* a line of names that filter when clicked */
-const people=(names,kind,par,cls)=>{const d=el('div',null,par,cls);names.forEach((n,i)=>{if(i)d.append(' ');const w=el('span',null,d,'one');const b=el('button',n,w,'nm');b.onclick=()=>HD.only(kind,n);b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();nameMenu(...where(e,b),kind,toKey(kind,n),b)};if(i<names.length-1)w.append(',')});return d};
+const people=(names,kind,par,cls)=>{const d=el('div',null,par,cls);names.forEach((n,i)=>{if(i)d.append(' ');const w=el('span',null,d,'one');const b=el('button',n,w,'nm');b.who=[kind,n];b.onclick=()=>HD.only(kind,n);b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();nameMenu(...where(e,b),kind,toKey(kind,n),b)};if(i<names.length-1)w.append(',')});return d};
 const count=n=>n.toLocaleString('en'),rowH=()=>setting('row',28);
 
 /* ---- filter ---- */
@@ -244,7 +244,7 @@ const lineH=()=>finger.matches?40:Math.round(setting('fs',13)*1.4)+6;
 HD.panel('details','Details',(body,tools)=>{const d=el('div',null,body);d.id='det';d.tabIndex=0;let parts=null,size='';const back=el('button',null,tools,'btn right backto');back.append(ic('spot'),el('span','Back to what plays'));back.setAttribute('aria-label','Back to what plays');back.hint='This song stays here while others play';back.onclick=()=>HD.about(cur);
   /* a line is a name and what belongs to it: [what it is, text or names, {kind of filter, text before}] */
   const line=(dl,name,...all)=>{all=all.filter(x=>x[1]?.length);if(!all.length)return;el('dt',name,dl);const dd=el('dd',null,dl);
-    all.forEach(([what,v,{kind,pre,own}={}],i)=>{if(i&&!own)dd.append(' · ');if(pre)dd.append(pre);const e=el('span',null,dd,'part'+(own?' m cut':''));e.dataset.n=what;e.hint=what;if(kind)people(v,kind,e);else e.textContent=v})};
+    all.forEach(([what,v,{kind,pre,own}={}],i)=>{if(i&&!own)dd.append(' · ');if(pre)dd.append(pre);const e=el('span',null,dd,'part'+(own?' m cut':''));e.dataset.n=what;if(what!==name)e.hint=what;if(kind)people(v,kind,e);else e.textContent=v})};
   const dB=v=>(+v||0).toFixed(1).replace('-','−')+' dB';
   /* as many lines beside the cover as fit there. What is left goes below, over the whole width */
   const pack=()=>{const{cover,head,who,facts}=parts;facts.prepend(...who.childNodes);who.hidden=true;if(pane_.dcov!=='beside'||!cover?.isConnected||head.offsetLeft<=cover.offsetLeft)return;who.hidden=false;
@@ -283,7 +283,7 @@ HD.panel('details','Details',(body,tools)=>{const d=el('div',null,body);d.id='de
     w.oncontextmenu=e=>{if(!a||s.gone||e.target.closest('.nm:not(.marks .nm)')||String(getSelection()))return;e.preventDefault();songMenu(...where(e,w),[s],d)};if(how==='none');else if(a?.c&&!a.noCover){const g=cover=el('img',null,w,'big');g.alt='Cover of '+a.t;g.decoding='async';/* the small cover until the big one is there */if(a.v&&how!=='behind'){sheetOf(a,g.style);g.onload=()=>g.style.background=''}const fail=()=>{a.noCover=true;const c=big(a);g.replaceWith(c);if(parts?.cover===g)parts.cover=c};g.onerror=fail;afterStart(()=>setCoverImg(g,a,fail))}else if(a)w.append(cover=big(a));
     if(a&&cover)opens(cover,a);
     const t=el('div',null,w,'head');el('h3',s.t,t);if(s.gone){people(s.a,'a',t);el('p','This song is no longer in the library.',t,'m');return}
-    const r=el('div',null,t,'marks');el('button',a.t+(a.y?' ('+a.y+')':''),r,'nm').onclick=()=>HD.only('al',a.p);const m=el('span',null,r);stars(s,m);heart(s,m);noteButton(s,m);if(storyKey(s))el('button','Story',r,'btn story_').onclick=()=>HD.openStory(s);
+    const r=el('div',null,t,'marks');const whole_=el('button',a.t+(a.y?' ('+a.y+')':''),r,'nm');whole_.album=a;whole_.onclick=()=>HD.only('al',a.p);const m=el('span',null,r);stars(s,m);heart(s,m);noteButton(s,m);if(storyKey(s))el('button','Story',r,'btn story_').onclick=()=>HD.openStory(s);
     const who=el('dl',null,t,'who'),facts=el('dl',null,w,'facts'),f=s.film,p=plays[s.i],k=Object.fromEntries(whole.rows(s)),names=(n,v,kind)=>line(dl,n,[n,v,{kind}]);
     let dl=facts;const film=f&&(!s.sure||HD.fold(f.t||'')!==HD.fold(a.t))?(f.t||'')+(f.y?' ('+f.y+')':''):'',boxes={},extra=el('div',null,null,'extra');
     const say={names(){names('Singers',s.a,'a');names('Music',s.c,'c');names('Lyrics',s.l,'l')},

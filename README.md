@@ -77,6 +77,8 @@ to install. It only ever reads your music files. The pictures here are from a li
 - **Statistics** of what you listen to and when, with a calendar of your days.
 - **Point at things.** A song gets buttons for play and "Play next", and rests its details on a card, and so does an album. The progress
   bar shows the time there, and the line that is sung if the lyrics have times.
+- **Rest on a name** in Details or on the player bar, and a card tells what you have of this person or album. If you turn it on, it also
+  has a photo and a few words from Wikipedia. That is off at first: Wikipedia then sees the names you rest on. Oli keeps the answers in the browser.
 
 ## Lyrics
 
