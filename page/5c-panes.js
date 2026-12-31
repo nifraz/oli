@@ -6,7 +6,7 @@ const PANESTYLES={snug:['Close','Low headings, thin gaps',{gap:3,head:'low',skin
 const PANECHOICES={skin:[['card','Cards'],['flat','Lines'],['glass','Glass'],['outline','Outline'],['bare','None']],head:[['low','Low'],['full','Normal'],['hover','When needed']],btns:[['always','Always'],['point','When pointing']],
   sview:[['album','By album'],['table','Table'],['two','Two lines']],ahead:[['low','One row'],['high','Two rows']],sline:[['stripes','Stripes'],['lines','Lines'],['none','Nothing']],fput:[['under','Under'],['beside','Beside'],['tabs','Tabs']],
   aword:[['under','Under it'],['over','On it'],['none','None'],['spine','On a spine']],agap:[[12,'Normal'],[4,'Close']],qform:[['two','Two lines'],['one','One line'],['big','Large']],dcov:[['beside','Beside'],['top','Above'],['behind','Behind'],['none','None']],lalign:[['left','Left'],['centre','Centred']],lrest:[['dim','Dimmed'],['faint','Faint'],['same','As bright']]};
-const PANETICKS={lock:false,merge:true,scov:true,fbar:true,fnum:true,ayear:true,aby:true,qsing:true,qalbum:false,qleft:true,llit:false};
+const PANETICKS={lock:false,merge:true,scov:true,sone:false,fbar:true,fnum:true,ayear:true,aby:true,aone:true,qsing:true,qalbum:false,qleft:true,llit:false};
 /* [least, most, at first]. 0 is "as in Settings > Look", or as the panel had it before */
 const PANESIZES={gap:[1,20,3],srow:[22,46,0],frow:[22,46,0],lsize:[12,36,0],lspace:[130,240,175],hsize:[90,240,136]};
 /* what these panels show, in the order they have at first */

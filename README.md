@@ -20,16 +20,19 @@ to install. It only ever reads your music files. The pictures here are from a li
 - **Ctrl+K** finds a song, an album or a person, and does nearly everything Oli can do, from "Stop after this song" to any setting.
 - **Search that forgives spelling.** "kadhal" also finds "Kaadhal"; songs that only sound the same come after the exact ones. A line you
   remember finds its song by the lyrics, in Tamil or in English letters.
+- **Nearly right is enough.** "munbey vaa" finds "Munbe Vaa", and "spb" finds S. P. Balasubrahmanyam. When nothing has all of your words, Oli shows what
+  comes closest and says so.
 - **Say what you want:** "ilaiyaraaja 80s unplayed" finds the songs of Ilaiyaraaja from the 1980s that you never played. Decades, languages, "5 stars", "favourites",
   "played" and, once the songs are measured, "calm" and "lively" work like this. Each shows as a filter above the songs that you can take out.
 - **Filters that combine:** composer, singer, lyricist, decade, language, genre, quality, label, rating, favourites, played or not, and folder. Each list can be
   searched, sorted by name or by number of songs, and made taller or shorter. Different spellings of one name, such as "S.P." and
-  "S. P.", count as one. A double-click on a name filters and plays, and the arrow keys and Enter do the same.
+  "S. P.", count as one. For others, such as Vani Jairam and Vani Jayaram, the check-up asks you once. A double-click on a name filters and plays, and the arrow keys and Enter do the same.
 - **Back to where you were:** Alt+← or the back button of the mouse goes to the search, filter, album or tab before, at the same place in
   the list. The empty search box offers your last searches and albums.
 - **A strip of letters** beside long lists: click K, point at it for Ka, Ki and Ko, or drag along it. Sorted by year or time, it shows
   decades or minutes. Shift and a letter do the same.
 - **Songs under their albums,** as a table with the columns you choose, or on two lines, with star ratings, favourites and play counts.
+- **One cover for all versions of an album.** The best one is shown, and a right-click has the others. Songs can have one line for all versions too.
 - **Fast on a big library.** 14,000 songs open in about two seconds, and search and filters answer as you type.
 
 ## Play
@@ -55,7 +58,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 ![Home, with the albums played last, a film of this time of the year, how much was played this week, and albums that were never played](screens/home.webp)
 
-- **Home** brings back what you forgot: films released on this day, albums you like and haven't played for a long time, and
+- **Home** brings back what you forgot: films released on this day or in the same week, albums you like and haven't played for a long time, and
   albums you never played. *Your week* counts what you played on each day. A wide window has two columns.
 - **Journeys:** choose two songs, and Oli finds a way from one to the other in which each song fits the one before it.
 - **Mixes** of songs like the one you pick, and an endless queue that goes on with similar songs.
@@ -88,6 +91,10 @@ to install. It only ever reads your music files. The pictures here are from a li
 `.lrc` file, and *Sing along* with the words big on the whole screen. When the lyrics say who sings, each voice of a duet has a
 colour, and you can pick your part: the lines of the other voice are dimmed.
 
+A song without lyrics shows the story of its film, or offers the words of another version. If you turn it on, Oli also looks for lyrics at
+[LRCLIB](https://lrclib.net), a free collection that has the time of each line for many songs. It is off at first, because LRCLIB then sees the title, the
+singer or composer, and the album of each song that is looked for. What is found stays in your browser, and your files are not changed.
+
 ## Sound
 
 ![The live view: the left and the right side of the sound, with a bar of frequencies between them, and the equaliser below](screens/sound.webp)
@@ -107,6 +114,8 @@ colour, and you can pick your part: the lines of the other voice are dimmed.
 - **The song's waveform** in the progress bar, coloured by its sound: red is bass, yellow is the middle with the voice, blue
   is high. Its loudness, true peak and tempo are in Details. If the file has a BPM tag, that is the tempo shown.
 - **Sound tools:** an equaliser of 10, 15 or 18 bands with 98 presets, filters for thousands of headphones from [AutoEq](https://github.com/jaakkopasanen/AutoEq), volume levelling, crossfade, skipping silence, and joining songs without a gap.
+- **Which speaker:** Oli can play through another one than the rest of the computer, and each can have its own equaliser. Browsers name the speakers
+  only to a page that may use the microphone, so Oli asks for that once and closes it at once.
 
 | Kaleidoscope | Ribbons |
 |---|---|
@@ -263,7 +272,7 @@ The songs share the screen with one panel: the queue, the details or the lyrics.
 
 ### Addresses and safety
 
-Browsers keep some things for secure addresses. When you open Oli from another device at a plain `http://` address, the live view, the meters, joining songs without a gap, downloads and installing Oli are not there, and the rest works. For those, put `serve.py` behind something that gives it an `https://` address, such as Tailscale Serve or Caddy. `http://127.0.0.1` on the same computer counts as secure.
+Browsers keep some things for secure addresses. When you open Oli from another device at a plain `http://` address, the live view, the meters, joining songs without a gap, choosing a speaker, downloads and installing Oli are not there, and the rest works. For those, put `serve.py` behind something that gives it an `https://` address, such as Tailscale Serve or Caddy. `http://127.0.0.1` on the same computer counts as secure.
 
 Optional flags: `--profiles`, `--data-dir FOLDER`, `--rescan MINUTES`, `--jobs 2` (how many songs `ffmpeg` makes at once), `--no-show-songs` (the
 terminal does not say who plays what), `--token SECRET` (requires `Authorization: Bearer` or `?token=...`), `--cors-origin https://your-host`, `--cache-mb 2048`, `--build`, and `--verbose`. A `Dockerfile` is also included for container deployments.
@@ -317,6 +326,8 @@ If the database has only one of the two, you get that one. It is only read. It n
   Opus files that say how much silence the encoder added, as LAME, iTunes, FFmpeg and Opus do. Smaller streams from the server play the ordinary way.
   A song that can't be joined plays the ordinary way, with a gap of about 30 ms.
 - Queues that were set aside stay in this browser and are not in Export. *New playlist* keeps songs for good.
+- The check-up finds FLAC files whose sound ends early, near 16 kHz, once they are measured. It is a hint and no proof: some old recordings were cleaned
+  that way, and an MP3 of a high bitrate is not told from a disc.
 - Tamil in English letters is worked out from the spelling. It reads as people write it, but not always letter for letter.
 - Volume levelling uses ReplayGain tags. A song without them is levelled by its measured loudness, once that is known: the server measures it when
   somebody plays it, and without a server the browser does, for the next time. It only turns songs down, never up.
@@ -339,6 +350,7 @@ If the database has only one of the two, you get that one. It is only read. It n
 | `build_web.py` | writes the web page that can be installed: its manifest, icons and offline part |
 | `serve.py`, `lan-server.sh`, `lan-server.cmd`, `Dockerfile` | the companion server |
 | `people.py` | the profiles of the server: PINs, devices, what they save, shared playlists and the remote |
+| `sung.py` | finds songs by the words that are sung, by the same rules as the page |
 | `screens/` | the pictures on this page and in the window that installs Oli |
 | `page/` | the page. The build joins `page.html`, `style.css` and the numbered scripts into one file |
 | `page/8x-app.js`, `page/8y-files.js` | what the installed Oli has: the title bar, installing and new versions, and songs from outside the library |

@@ -34,6 +34,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import build_player
 import info
 import people
+import sung
 from scan import AUDIO, ScanStopped, changed
 
 HERE = Path(__file__).resolve().parent
@@ -445,6 +446,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
         cache_dir = Path(tempfile.gettempdir()) / "oli-transcode-cache"
     cache = TranscodeCache(cache_dir, cache_mb)
     loudness = Loudness(loud_file, ffmpeg)
+    words = sung.Sung(music_root / "_Player" / "lyrics.js")
     packed, packed_locks = {}, {}  # {file: ((time, size), packed)}
     running, running_lock = {}, threading.Lock()  # {(file, format, bitrate): Transcode}
     places = threading.BoundedSemaphore(jobs or max(2, (os.cpu_count() or 2) // 2))  # for ffmpeg. The others wait: one song takes seconds
@@ -961,6 +963,8 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                     "app": "oli",
                     "v": 1,
                     "transcode": bool(ffmpeg),
+                    "sung": True,
+                    "kinds": sorted(people.KINDS),
                     "can_scan": True,
                     "formats": list(FORMATS) if ffmpeg else [],
                     "scan": scan_state,
@@ -978,6 +982,12 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 if not (who and who.owner):
                     return self._send_error(HTTPStatus.FORBIDDEN, "Only for the owner of the server")
                 return self._send_json(HTTPStatus.OK, shared_info()[1])
+
+            if raw_path == "api/sung":  # songs with these words in their lyrics
+                found = words.find(qs.get("q", [""])[0][:300])
+                if found is None:
+                    return self._send_error(HTTPStatus.NOT_FOUND, "No lyrics here")
+                return self._send_json(HTTPStatus.OK, {"songs": found})
 
             if raw_path.startswith("api/loudness/"):
                 name = raw_path[len("api/loudness/"):]

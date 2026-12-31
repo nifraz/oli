@@ -286,3 +286,26 @@ def test_damaged_data_is_left_out(page):
     assert page.js("HD.eq.phones") == {"on": False, "name": "", "filters": []}
     assert page.js("(d => { d.phones = [{name: 'x', filters: [{k: 'toString', f: 100, g: 1, q: 1}]}]; return HD.importData(d, 'merge') })(HD.exportData())") == "This file is damaged, so nothing was imported."
     assert math.isfinite(page.js("HD.peqAt([], 100)"))
+
+
+def test_evened_out_twice(songs):  # noqa: F811
+    """A preset for headphones in the bands, and filters for headphones below them: Oli says so and can make the bands flat."""
+    page = songs({"1 a": [(440, 2)]})
+    kz = [2, 1.9, 1.7, 1.2, .3, -.8, -2.1, -2.9, -2.9, -1.9, -.9, .3, 1.2, 1.7, 1.8]
+    hz = [32, 50, 80, 125, 200, 300, 500, 750, 1200, 1900, 3000, 4600, 7000, 11000, 18000]
+    filters = str([{"k": "PK", "f": f, "g": g, "q": 2.15} for f, g in zip(hz, kz)]).replace("'k'", "k").replace("'PK'", "'PK'")
+    note, button = f"{EQ} .peq > p", f"document.querySelector('{EQ} .peq .bands_').checkVisibility()"
+    page.js(f"HD.ui.show('eq'); HD.setEq({{on: true, name: 'My curve', own: true, bands: {kz}, phones: {{on: true, name: 'KZ', filters: {filters}}}}}); HD.refresh('eq'); 1")
+    assert "done twice" in page.text(note)[0] and page.js(button)  # the same curve, whatever its name is
+    assert "twice" in page.text(f"{EQ} #eq > .m.s")[0]
+    page.click(f"{EQ} .peq .bands_")
+    assert page.js("[HD.eq.name, Math.max(...HD.eq.bands), HD.eq.phones.on]") == ["Flat", 0, True] and page.text(note) == [""] and not page.js(button)
+    page.click("#msg button")
+    assert page.js("HD.eq.name") == "My curve" and page.js(button)
+    # by its name too, and not for a preset of another kind, or while one of the two is off
+    page.js(f"HD.setEq({{name: 'KZ AS16 Pro', own: false, bands: Array(15).fill(1).with(0, 3)}}); HD.refresh('eq'); 1")
+    assert page.js(button)
+    page.set(f"{EQ} select", "Bass boost")
+    assert not page.js(button)
+    page.js(f"HD.setEq({{name: 'KZ AS16 Pro', own: false, bands: {kz}, phones: {{...HD.eq.phones, on: false}}}}); HD.refresh('eq'); 1")
+    assert not page.js(button) and page.errors == []

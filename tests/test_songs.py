@@ -409,11 +409,11 @@ def test_clicking_the_current_song_in_another_list(page):
 
 def test_search_albums(page):
     page.tab("Albums")
-    for words, want in [("a r rahman", ["Alai Payuthey"]), ("subrahman", ["Aasai"]), ("chithra", ["A #1; 100% (x)", "Aasai"]), ("sargam deva", [])]:
+    for words, want in [("a r rahman", ["Alai Payuthey"]), ("subrahman", ["Aasai"]), ("chithra", ["A #1; 100% (x)", "Aasai"]), ("sargam deva", ["Alai Payuthey"]), ("zzqq", [])]:
         page.set("#q", words)
         assert page.text(".al .t") == want, words
     page.wait("!document.querySelector('.pane:is([data-k=songs],[data-k=albums]) .none:not([hidden])').textContent.includes('Looking')")  # first it looks in the lyrics
-    assert page.text(".pane[data-k=albums] .none:not([hidden]) p") == ["Nothing matches “sargam deva”."]
+    assert page.text(".pane[data-k=albums] .none:not([hidden]) p") == ["Nothing matches “zzqq”."]
 
 
 def test_selection_belongs_to_one_list(page):

@@ -84,6 +84,7 @@ CLOUDFLARE_HEADERS = """/*
 def _sw_source(version):
     return f"""/* Oli Service Worker: caches the app shell and browsed metadata for instant startup and offline playback */
 const CACHE = 'oli-shell-{version}';
+const PATIENCE = 2500;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './presets-pack.json', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {{
@@ -109,12 +110,25 @@ self.addEventListener('fetch', e => {{
   }}
   if (req.headers.has('range')) return;
 
-  /* App shell, navigation, and _Player metadata scripts: network-first with cache fallback so updates and rescans arrive promptly */
-  if (req.mode === 'navigate' || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/') || /\\/_Player\\/[^/]+\\.js$/.test(url.pathname)) {{
+  /* The page itself comes from the server, but a server that says nothing keeps nobody waiting: then it is the copy, and what comes later is for the next time */
+  if (req.mode === 'navigate') {{
+    const saved = () => caches.match(req).then(r => r || caches.match('./index.html')).then(r => r || caches.match('./'));
+    const net = fetch(req).then(res => {{
+      if (res.ok) {{ const copy = res.clone(); e.waitUntil(caches.open(CACHE).then(c => c.put(req, copy))); }}
+      return res;
+    }});
+    const late = new Promise(done => setTimeout(done, PATIENCE)).then(saved);
+    e.respondWith(Promise.race([net, late.then(r => r || net)]).catch(() => saved().then(r => r || Response.error())));
+    e.waitUntil(net.catch(() => {{}}));
+    return;
+  }}
+
+  /* App shell and _Player metadata scripts: network-first with cache fallback so updates and rescans arrive promptly */
+  if (url.pathname.endsWith('/index.html') || url.pathname.endsWith('/') || /\\/_Player\\/[^/]+\\.js$/.test(url.pathname)) {{
     e.respondWith(fetch(req).then(res => {{
       if (res.ok) {{ const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }}
       return res;
-    }}).catch(() => caches.match(req).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html').then(x => x || caches.match('./')) : undefined))));
+    }}).catch(() => caches.match(req).then(r => r || Response.error())));
     return;
   }}
 

@@ -341,7 +341,7 @@ def test_lyrics_loaded_late(page):
     page.js("HD.audio.currentTime = .5")
     page.wait("document.querySelector('#lyr .line.on')?.textContent === 'Line 2'")
     page.js("HD.step(1)")
-    assert page.text("#lyr") == ["This song has no lyrics."]
+    assert page.text("#lyr .nowords p") == ["This song has no lyrics."]
 
 
 def test_lyrics_file_missing(own_library, open_page):

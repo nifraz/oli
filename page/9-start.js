@@ -273,7 +273,9 @@ HD.mountLibrary=(library,infoObj={})=>{
   for(const i of CONNECT_HIDE)$(i).hidden=false;
   HD.query.source={kind:'library'};HD.query.words='';HD.query.pick={};HD.query.not={};HD.query.sort=UI.sort;
   if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}
-  tabs();layout(false);resume();if(!cur)showNow();dressBar(true);if(typeof stepsBegin==='function')stepsBegin();paintSource();paintMnav();if(!HD.source.passing)HD.notice('passing');grant();if(waiting_)filesGo()};
+  tabs();layout(false);resume();if(!cur)showNow();dressBar(true);if(typeof stepsBegin==='function')stepsBegin();paintSource();paintMnav();if(!HD.source.passing)HD.notice('passing');grant();if(waiting_)filesGo();offerLarger()};
+/* a 4K screen at full resolution: at the size for others all is tiny there. Asked once */
+function offerLarger(){if(innerWidth<2400||devicePixelRatio>=1.5||setting('largeasked')||setting('fs')!=null||setting('row')!=null||HD.source.passing)return;HD.notice('larger','This is a large screen. Show text, rows and covers larger?',['Larger',()=>{const was=setting('panels');HD.store.change('settings',s=>({...s,row:DENSITY.roomy[0]+4,fs:DENSITY.roomy[1]+2,largeasked:true}),{});setPanes({hsize:180});look();HD.refresh();paintPaneSet();HD.say('Larger now. Settings > Look has the sizes.',()=>{HD.store.change('settings',s=>{const o={...s,largeasked:true};delete o.row;delete o.fs;if(was)o.panels=was;else delete o.panels;return o},{});pane_=paneRead();dressPanes();look();HD.refresh();paintPaneSet()})}],['No',()=>setSetting('largeasked',true)])}
 
 /* ---- the menu of the icon on the taskbar ---- its Previous, Play or pause and Next, which build_web.py puts in the manifest, open ./?do=...
    The browser hands that to the window that is open, or to a new one, where it waits for the library */
@@ -293,28 +295,34 @@ if(!IS_FILE&&window.launchQueue){
     if(!again&&Object.hasOwn(WISHES,k)){wish=k;grant()}});
   const here=new URL(location.href);if(here.searchParams.has('do')){here.searchParams.delete('do');history.replaceState(history.state,'',here)}}
 
+/* the songs of this device play because the server gave no answer. Oli asks it again now and then, and says when it is back */
+function serverAway(base){const id='srvaway',src=HD.source,mine=()=>HD.source===src;HD.notice(id,'The server gives no answer. These are the songs on this device.',['Try again',()=>location.reload()],['Close']);
+  const ask=async()=>{if(!mine())return clearInterval(again),HD.notice(id);if(document.hidden)return;try{await fetch((base?base+'/':'')+'_Player/library.js',{method:'HEAD',mode:'no-cors',cache:'no-store',signal:AbortSignal.timeout(8000)})}catch(e){return}
+      if(!mine())return;clearInterval(again);HD.notice(id,'The server is back.',['Open the library',()=>location.reload()],['Later'])},again=setInterval(ask,30e3);addEventListener('online',ask,{once:true});HD.askServer=ask}
+
 /* ---- start ---- */
 choose();
-if(LIB){HD.query.sort=UI.sort;if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}tabs();layout(false);resume();if(!cur)showNow();stepsBegin();paintSource();paintMnav()}
+if(LIB){HD.query.sort=UI.sort;if(setting('start','home')==='home'){const i=UI.layouts.findIndex(l=>keysAll(l).includes('home'));if(i>=0)UI.cur=i}tabs();layout(false);resume();if(!cur)showNow();stepsBegin();paintSource();paintMnav();offerLarger()}
 else if(IS_FILE){document.body.classList.add('connecting');for(const i of CONNECT_HIDE)$(i).hidden=true;const m=el('div',null,$('ws'),'gone_');el('h1','The song list is missing',m);el('p','Run this in the folder where Oli is, then reload the page:',m);el('pre','python build_player.py',m)}
 else{(async()=>{
   if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   const qp=new URLSearchParams(location.search),srvParam=qp.get('server'),tokParam=qp.get('token')||'',saved=sourceCfg();
   /* a server may take long to answer, or say nothing. After a moment the first screen is there, and what is opened on it counts, not the server that answers later */
-  const turn=openTurn,taken=()=>LIB||openTurn!==turn;let there=false,word='',why='';
+  const turn=openTurn,taken=()=>LIB||openTurn!==turn;let there=false,word='',why='',gone=false;
   const screen=()=>{if(there||taken())return;there=true;showConnect(false);paintSource();connectSay(word)},soon=setTimeout(screen,1500);
   const meet=async(base,tok)=>{if(taken())return true;word='Connecting to '+(base||'this server')+'…';if(there)connectSay(word);
-    try{await HD.connectServer(base,tok,true);return true}catch(e){why=e.message;word='';return taken()}};
+    try{await HD.connectServer(base,tok,true);return true}catch(e){why=e.message;gone=!!e.away;word='';return taken()}};
   if(srvParam&&await meet(srvParam,tokParam))return clearTimeout(soon),filesGo();
   /* if hosted directly by serve.py --web-dir dist, auto-connect to same-origin library, with the token of the link or the one of last time.
-     HEAD is never answered from the cache of the service worker, so a server that is off is seen as off */
-  for(const tok of new Set([tokParam,saved?.kind==='http'&&!saved.base&&saved.token||'']))
-    try{const r=await fetch(withToken('_Player/library.js',tok),{method:'HEAD',headers:fetchHeaders(tok),signal:AbortSignal.timeout(HD.patience)});if(r.ok&&await meet('',tok))return clearTimeout(soon),filesGo()}catch(e){}
+     HEAD is never answered from the cache of the service worker, so a server that is off is seen as off. Whoever has songs on this device doesn't wait long for it */
+  const home_=saved?.kind==='http'&&!saved.base;
+  for(const tok of new Set([tokParam,home_&&saved.token||'']))
+    try{const ctl=new AbortController(),far=setTimeout(()=>ctl.abort(),HD.patience),soon_=setTimeout(()=>HD.offline?.count()>0&&ctl.abort(),Math.min(4e3,HD.patience));let r;try{r=await fetch(withToken('_Player/library.js',tok),{method:'HEAD',headers:fetchHeaders(tok),signal:ctl.signal})}catch(e){if(home_){gone=true;why='No answer from the server of this page. Is it on, and is this device in the same network?'}break}finally{clearTimeout(far);clearTimeout(soon_)}if(r.ok&&await meet('',tok))return clearTimeout(soon),filesGo()}catch(e){}
   if(saved?.kind==='http'&&saved.base&&await meet(saved.base,saved.token||''))return clearTimeout(soon),filesGo();
-  /* offline fallback when user has downloads and is offline */
+  /* without a network, or without an answer from the server, the songs on this device open by themselves */
   await HD.offline?.readyPromise?.catch(()=>{});
-  if(!taken()&&!navigator.onLine&&HD.offline?.count()>0){try{return await HD.connectOffline()}catch(e){}}
-  clearTimeout(soon);screen();if(!taken())connectSay(why,!!why);
+  if(!taken()&&(!navigator.onLine||gone)&&HD.offline?.count()>0){try{await HD.connectOffline(gone);clearTimeout(soon);if(gone)serverAway(saved.base);return filesGo()}catch(e){}}
+  clearTimeout(soon);screen();if(!taken()&&connectSay(why,!!why)&&gone)el('button','Try again',$('cstatus'),'btn').onclick=()=>location.reload();
   /* the folder of last time opens by itself when the browser still allows it. An installed Oli has that for good, and a page after "Allow on every visit" */
   if(!taken()&&saved?.kind==='folder')try{const h=await lastFolder();if(h&&!taken()&&await h.queryPermission({mode:'read'})==='granted'&&await openFolder(h,true))return}catch(e){}
   filesGo()})()}

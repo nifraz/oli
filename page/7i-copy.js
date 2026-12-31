@@ -1,6 +1,6 @@
 /* ---- a copy that makes itself ---- into a file you choose once. It is written a minute after a change. The browser may ask for its permission again after a restart, which happens at the first press of play */
 const auto=HD.auto={handle:null,able:false,refused:false,odd:null,after:60000};let autoTimer,writing=false;
-const sizeOf=d=>KEEP.reduce((n,k)=>k==='mood'?n:n+(Array.isArray(d?.[k])?d[k].length:Object.keys(d?.[k]||{}).length),0),ownSize=()=>sizeOf(Object.fromEntries(KEEP.map(k=>[k,HD.store.get(k,EMPTY[k])])));
+const sizeOf=d=>KEEP.reduce((n,k)=>k==='mood'||k==='tops'?n:n+(Array.isArray(d?.[k])?d[k].length:Object.keys(d?.[k]||{}).length),0),ownSize=()=>sizeOf(Object.fromEntries(KEEP.map(k=>[k,HD.store.get(k,EMPTY[k])])));
 const readCopy=async h=>{try{const d=JSON.parse(await(await h.getFile()).text());return d?.app==='hd-player'?d:null}catch(e){return null}};
 /* a copy that holds much more than this browser is not written over: the browser may have been emptied, or be another one */
 auto.write=async force=>{clearTimeout(autoTimer);autoTimer=null;if(!auto.handle||!auto.able||writing)return false;writing=true;try{const mine=ownSize();if(!force){const had=sizeOf(await readCopy(auto.handle));if(had>=20&&mine<had/2){auto.odd=had;return false}}

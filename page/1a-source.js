@@ -89,7 +89,7 @@ function httpSource(base,opts={}){
   /* with the time of the build the browser may keep it, and doesn't ask for each place that shows it */
   const coverAt=a=>{const u=rawUrl(within(a,a.c));return LIB?.built?u+(u.includes('?')?'&':'?')+'v='+encodeURIComponent(LIB.built):u};
   const fetchText=async path=>{const r=await fetch(withToken((root?root+'/':'')+path,tok),{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.text()};
-  return{kind:'http',label:root||'This server',base:root,token:tok,profiles:!!opts.profiles,owner:!!opts.owner,me:opts.me||null,libraryId:opts.libraryId||'',usesCors:true,directStream:true,supportsDirectAudio:true,hasPlayerDir:true,transcodes,canScan,
+  return{kind:'http',label:root||'This server',base:root,token:tok,profiles:!!opts.profiles,owner:!!opts.owner,me:opts.me||null,libraryId:opts.libraryId||'',kinds:Array.isArray(opts.kinds)?opts.kinds:null,usesCors:true,directStream:true,supportsDirectAudio:true,hasPlayerDir:true,transcodes,canScan,
     isCompact:()=>transcodes&&quality()!=='orig',
     rawUrl,streamUrl,
     /* a song that the server is still making has no length and can't be searched. This asks for it when it is ready */
@@ -102,6 +102,8 @@ function httpSource(base,opts={}){
       const r=new HttpSliceReader(u,0,mimeOf(s),tok,signal);await r.ensureSize();return r},
     async openCover(al){const r=await fetch(coverAt(al),{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.blob()},
     async loadLyrics(){try{return parseAssign(await fetchText('_Player/lyrics.js'))||{}}catch(e){return{}}},
+    /* songs by the words that are sung: [song, number of the line, the line, 0 or 1]. A server without this gives nothing, and the page reads the lyrics itself */
+    sung:opts.sung?async text=>{const r=await fetch(withToken((root?root:'')+'/api/sung?q='+encodeURIComponent(text),tok),{headers:fetchHeaders(tok),signal:AbortSignal.timeout(20e3)});if(!r.ok)throw Error('HTTP '+r.status);return(await r.json()).songs}:null,
     async loadStory(){try{return parseAssign(await fetchText('_Player/story.js'))||{}}catch(e){return{}}},
     async checkAvailable(){try{const r=await fetch(withToken((root?root+'/':'')+'_Player/library.js',tok),{method:'HEAD',headers:fetchHeaders(tok)});return r.ok}catch(e){return false}},
     async rescan(){const r=await fetch(withToken((root?root:'')+'/api/scan',tok),{method:'POST',headers:fetchHeaders(tok,keyAt(root))});if(!r.ok)throw Object.assign(Error('HTTP '+r.status),{status:r.status});return r.json()},
@@ -157,7 +159,7 @@ async function switchTo(id){if(PROFILE===id)return;note();if(saveTimer)saveQueue
 HD.patience=15e3;let calling=null;const stopCall=()=>{calling?.abort();calling=null};
 async function probeServer(base,token,ctl){
   const root=cleanBase(base),{signal}=ctl;let meta={};
-  const none=()=>Error('No answer from '+(root||'this server')+'. Is it on, and is this device in the same network?');
+  const none=()=>Object.assign(Error('No answer from '+(root||'this server')+'. Is it on, and is this device in the same network?'),{away:true});
   const ask=async(u,headers)=>{const t=setTimeout(()=>ctl.abort(none()),HD.patience);try{return await fetch(u,{headers,signal})}catch(e){throw e instanceof TypeError?none():e}finally{clearTimeout(t)}};
   try{const r=await ask(withToken((root?root:'')+'/api/meta',token),fetchHeaders(token,keyAt(root)));if(r.ok)meta=await r.json()}catch(e){}
   const get=async p=>{const r=await ask(withToken((root?root+'/':'')+p,token),fetchHeaders(token));if(!r.ok)throw Error('Could not load '+p+' (HTTP '+r.status+')');return parseAssign(await r.text())};
@@ -170,7 +172,7 @@ async function probeServer(base,token,ctl){
 HD.connectServer=async(base,token='',quiet=false)=>{
   const root=cleanBase(base);
   stopCall();const{library,infoObj,meta}=await probeServer(root,token,calling=new AbortController());
-  const src=httpSource(root,{token,transcodes:!!meta.transcode,canScan:!!meta.can_scan,profiles:meta.profiles,owner:meta.owner,me:meta.me,libraryId:meta.library});
+  const src=httpSource(root,{token,transcodes:!!meta.transcode,canScan:!!meta.can_scan,profiles:meta.profiles,owner:meta.owner,me:meta.me,libraryId:meta.library,sung:!!meta.sung,kinds:meta.kinds});
   HD.setSourceBackend(src);
   saveSourceCfg({kind:'http',base:root,token});await switchTo(whoAt(sourceCfg()));
   HD.mountLibrary(library,infoObj);HD.welcome();
@@ -209,7 +211,8 @@ HD.connectFiles=async fileList=>{
   HD.say(opened(top||'folder',scanned));
   return src};
 
-HD.connectOffline=async()=>{
+/* quiet: a line on the page tells about it already */
+HD.connectOffline=async quiet=>{
   const snap=await HD.offline?.loadSnapshot?.();
   if(!snap?.library)throw Error('No offline downloads saved in this browser.');
   const have=new Set(HD.offline.ids());
@@ -218,5 +221,5 @@ HD.connectOffline=async()=>{
   const src=offlineSource(snap);
   HD.setSourceBackend(src);
   HD.mountLibrary({...snap.library,albums},snap.info||{});
-  HD.say('Opened offline library ('+many(HD.songs.length,'song')+').');
+  if(!quiet)HD.say('Opened offline library ('+many(HD.songs.length,'song')+').');
   return src};

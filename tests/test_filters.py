@@ -99,7 +99,7 @@ def test_search_inside_filter(page):
 
 SEARCHES = [
     ("a r rahman", 3), ("AR Rahman", 3), ("rahman sargam", ["Snehithane"]), ("rahman", 3), ("subrahman", ["Meenamma"]),
-    ("chithra aasai", ["Meenamma"]), ("emile", ["Émile’s Tune"]), ("1995", 3), ("sargam deva", 0), ("  ", 8), ("...", 8)]
+    ("chithra aasai", ["Meenamma"]), ("emile", ["Émile’s Tune"]), ("1995", 3), ("sargam deva", ["Snehithane"]), ("sargamm", ["Snehithane"]), ("qqqq", 0), ("  ", 8), ("...", 8)]
 
 
 def test_search(page):

@@ -5,7 +5,7 @@ const SMART={'Favourites':()=>HD.songs.filter(s=>fav.has(s.i)).sort(inOrder),'Re
 /* ---- a check-up ---- what is missing in the tags, or there twice. Lists as well, that only the check-up opens */
 const twice=()=>{const by=new Map();for(const s of HD.songs){const k=HD.fold(s.t)+'|'+s.a.map(HD.fold).sort().join();(by.get(k)||by.set(k,[]).get(k)).push(s)}const out=[];
   for(const l of by.values()){if(l.length<2)continue;l.sort((p,q)=>(p.d||0)-(q.d||0));let run=[l[0]];const end=()=>{if(run.length>1)out.push(...run)};for(const s of l.slice(1)){if(s.d&&Math.abs(s.d-run.at(-1).d)<=2)run.push(s);else{end();run=[s]}}end()}return out};
-const CHECKS={'There twice':twice,'Without a cover':()=>HD.songs.filter(s=>!s.al.c&&!s.al.pic).sort(inOrder),'Without a year':()=>HD.songs.filter(s=>!s.al.y).sort(inOrder),'Without a composer':()=>HD.songs.filter(s=>!s.c?.length).sort(inOrder),
+const CHECKS={'There twice':twice,'Sound cut off early':()=>cutShort(),'Without a cover':()=>HD.songs.filter(s=>!s.al.c&&!s.al.pic).sort(inOrder),'Without a year':()=>HD.songs.filter(s=>!s.al.y).sort(inOrder),'Without a composer':()=>HD.songs.filter(s=>!s.c?.length).sort(inOrder),
   'Without a singer':()=>HD.songs.filter(s=>!s.a?.length).sort(inOrder),'Without ReplayGain':()=>HD.songs.filter(s=>s.ra==null&&s.rt==null).sort(inOrder)};
 const smartNames=()=>Object.keys(SMART).filter(n=>n!=='Downloaded'||!IS_FILE||HD.offline?.count()>0);
 const SKIPPED='Often skipped';
@@ -53,21 +53,26 @@ const wordsIn=t=>HD.fold(TAMIL.test(t)?HD.latin(t):t).split(' ').filter(Boolean)
 function search(){const text=understood().words,words=wordsIn(text);inLyrics=0;if(!words.length){found=0;sungToo=false;return}found=++hits;let any=false;
   const keys=words.map(soundOf);for(const{s}of rows())if(words.every(w=>wordsOf(s).includes(' '+w))||alike(words,keys,wordsOf(s),alikeOf(s))&&(s.far_=hits)){s.hit_=hits;any=true}
   if(!any)for(const{s}of rows())if(words.every(w=>wordsOf(s).includes(w))){s.hit_=hits;any=true}
+  /* those that come closest, when nothing was found, or when a word such as "songs" may have left some out */
+  closest_=null;if((!any||words.some(w=>FILLERS.has(w)))&&(closest_=HD.closest(words,rows().filter(r=>r.s.hit_!==hits&&r.s.al).map(r=>r.s),any)))for(const s of closest_.songs){s.hit_=s.near_=hits}
   /* the lyrics come into the list when no name matches, when the words are in Tamil, as they are in the lyrics, or when the line at the end is clicked */
   const asked=sungToo||TAMIL.test(text);
-  if(!longEnough(text)||!rows().some(r=>r.s.ly))return;if(!sungIndex){clearTimeout(sungSoon);if(!any||asked)sungSoon=setTimeout(()=>readSung(()=>found&&requery()),400);inLyrics=asked?-2:-1;return}
+  if(!longEnough(text)||!rows().some(r=>r.s.ly))return;if(!sungReady(text)){clearTimeout(sungSoon);if(!any||asked)sungSoon=setTimeout(()=>readSung(()=>found&&requery(),text),400);inLyrics=asked?-2:-1;return}
   const lines=sungLines(text);for(const{s}of rows()){if(s.hit_===hits)continue;const l=lines.get(sungKey(s));if(!l)continue;if(any&&!asked)inLyrics++;else{s.hit_=s.sung_=hits;s.line_=l}}}
 /* inLyrics: how many more songs have the words in their lyrics, -1 while that isn't known, or -2 while the lyrics are being read */
-let sungToo=false,sungSoon,inLyrics=0;const looksInLyrics=()=>!!found&&!sungIndex&&longEnough(understood().words)&&rows().some(r=>r.s.ly);
+let sungToo=false,sungSoon,inLyrics=0,closest_=null;const looksInLyrics=()=>!!found&&!sungReady(understood().words)&&longEnough(understood().words)&&rows().some(r=>r.s.ly);
 /* miss_ says why a song isn't shown: "" it is, "*" for the words or several filters, or the one filter that leaves it out. One look at each song serves the list and every count */
 function sift(){search();const picks=allPicks(),nots=Object.entries(HD.query.not);for(const{s}of rows()){let miss=found&&s.hit_!==found?'*':'';if(!miss)for(const[k,want]of picks)if(!keysOf(s,k).some(x=>want.has(x))){if(miss){miss='*';break}miss=k}if(miss!=='*')for(const[k,no]of nots)if(keysOf(s,k).some(x=>no.has(x))){if(miss&&miss!==k){miss='*';break}miss=k}s.miss_=miss}}
 const passes=(s,skip)=>s.miss_===''||s.miss_===skip;
 /* a picked value stays in its list, also when no song with it is left */
 const withPicked=(k,all)=>{const here=new Set(all.map(o=>o.key)),out=[...chosen(k)||[]].filter(key=>!here.has(key)).map(key=>({key,name:nameOf(k,key),n:0})).concat(all);out.all=all.all;return out};
-Object.defineProperty(HD,'view',{get:()=>seen??=(()=>{sift();const all=ordered(),l=apart(all.filter(r=>r.s.miss_===''));l.values=all.values;return l})()});
+Object.defineProperty(HD,'view',{get:()=>seen??=(()=>{sift();const all=ordered(),l=apart(oneOfEach(all.filter(r=>r.s.miss_==='')));l.values=all.values;return l})()});
+/* one line for all versions of a song, if that is chosen: the best that the list has. A playlist and the check-up keep all they have */
+const versionRank=s=>(fav.has(s.i)?1e6:0)+(/instrumental|karaoke/i.test(s.t+s.al.p)?-1e7:0)+detail(s.al)*10+(/- UNK\b/.test(s.al.p)?0:5)+Math.min(4,(s.al.s.length||0)/10);
+const oneOfEach=l=>{const{kind,name}=HD.query.source;if(!pane_.sone||kind==='list'||CHECKS[name])return l;const best=new Map();for(const r of l){const s=r.s;if(s.gone||!HD.versionsOf(s).length)continue;const k=versionKey(s),b=best.get(k);if(!b||versionRank(s)>versionRank(b.s))best.set(k,r)}return best.size?l.filter(r=>r.s.gone||!best.has(r.s.v_)||best.get(r.s.v_)===r):l};
 /* songs that only sound like the words come after the others, and those with the words in their lyrics after these. "parts" says where they begin */
-const apart=l=>{if(!found)return l;const far=l.filter(r=>r.s.far_===found),sung=l.filter(r=>r.s.sung_===found);if(!far.length&&!sung.length)return l;const near=l.filter(r=>r.s.far_!==found&&r.s.sung_!==found),all=[...near,...far,...sung];all.parts=[];
-  if(far.length)all.parts.push([near.length,near.length?'Sounds the same':TAMIL.test(HD.query.words)?'These names sound like it':'Nothing is spelled like this. These sound the same:']);if(sung.length)all.parts.push([near.length+far.length,'In the lyrics']);return all};
+const apart=l=>{if(!found)return l;const far=l.filter(r=>r.s.far_===found),sung=l.filter(r=>r.s.sung_===found),close=l.filter(r=>r.s.near_===found);if(!far.length&&!sung.length&&!close.length)return l;const near=l.filter(r=>r.s.far_!==found&&r.s.sung_!==found&&r.s.near_!==found),all=[...near,...far,...sung,...close];all.parts=[];
+  if(far.length)all.parts.push([near.length,near.length?'Sounds the same':TAMIL.test(HD.query.words)?'These names sound like it':'Nothing is spelled like this. These sound the same:']);if(sung.length)all.parts.push([near.length+far.length,'In the lyrics']);if(close.length)all.parts.push([all.length-close.length,(near.length||far.length||sung.length?'':'Nothing has all of these words. ')+closest_.said]);return all};
 /* values of one filter, counted with the other filters applied. "all" is how many songs that is together */
 HD.counts=k=>{HD.view;const m=new Map();let all=0;for(const{s}of rows())if(passes(s,k)&&++all)for(const key of keysOf(s,k))m.set(key,(m.get(key)||0)+1);const g=groups(k),rank=key=>g.get(key)?.rank??1e9;
   const out=[...m].map(([key,n])=>({key,name:nameOf(k,key),n}));out.all=all;return out.sort(FILTERS[k].order?(p,q)=>rank(p.key)-rank(q.key):(p,q)=>q.n-p.n||rank(p.key)-rank(q.key))};
@@ -88,4 +93,5 @@ $('savesearch').onclick=async()=>{const{words,pick,not}=HD.query,q=words.trim(),
   HD.store.change('smart',ls=>[...ls,{name:free(name,[...ls,...Object.keys({...SMART,...CHECKS}).map(name=>({name}))]),view:'songs',sort:'0',q,...Object.keys(picked).length?{pick:picked}:{},...Object.keys(left).length?{not:left}:{}}],[]);HD.say('Saved in the Playlists panel.')};
 HD.openSearch=l=>{const sets=o=>Object.fromEntries(Object.entries(o||{}).filter(([k,x])=>FILTERS[k]&&x.length).map(([k,x])=>[k,new Set(x)]));setQuery({kind:'library'},l.q,sets(l.pick),sets(l.not))};
 watchers.push(k=>{const src=HD.query.source;if(k==='lists'&&src.kind==='list'||k==='rules'&&src.kind==='rule'){if(!HD.store.get(k,[]).some(l=>l.name===src.name)){sel.clear();HD.query.source={kind:'library'};HD.query.sort=UI.sort}reread()}else if(k==='lists'||k==='smart'||k==='rules')HD.refresh('lists')});
-$('q').oninput=()=>HD.setWords($('q').value);
+/* the songs keep up with the typing. The lists of the filters, the playlists and the way back wait until it rests */
+let restSoon;$('q').oninput=()=>{const t=$('q').value;clearTimeout(restSoon);if(HD.fold(t)&&!HD.ui.shown('songs')&&!HD.ui.shown('albums')||!HD.fold(t))return HD.setWords(t);HD.query.words=t;seen=null;HD.refresh('songs','albums');step();restSoon=setTimeout(()=>{if(HD.query.words===t)requery()},180)};

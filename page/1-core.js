@@ -48,7 +48,7 @@ const dialog=(title,value,buttons)=>new Promise(done=>{const d=$('dlg'),input=d.
 HD.ask=(title,value='')=>dialog(title,value,['OK']);
 
 /* ---- saved in this browser ---- */
-const memory={},KEEP=['fav','plays','lists','smart','rate','rules','presets','phones','log','timed','marks','skips','mood'],watchers=[];let warned=false; // memory is only used when the browser is full
+const memory={},KEEP=['fav','plays','lists','smart','rate','rules','presets','phones','log','timed','marks','skips','mood','names','tops'],watchers=[];let warned=false; // memory is only used when the browser is full
 /* whose data it is: '' for that of this browser, or the id of a profile at a shared server (8z-people.js). Everyone has a place of their own for these, so people can share a device. All else, such as the look, is the device's */
 const EACH=new Set([...KEEP,'queue','place','queues','recent','changedAt','exportedAt','copiedAt','uncopied','brainz','brainzwait']);let PROFILE='';
 const storeAt=k=>'hdplayer:'+(PROFILE&&EACH.has(k)?'@'+PROFILE+':':'')+k;
@@ -110,16 +110,18 @@ const libraryWatchers=[];HD.onLibrary=f=>libraryWatchers.push(f);
 function indexLibrary(library,infoObj){
   window.LIBRARY=LIB=library||null;window.INFO=infoObj||{};
   every=LIB?LIB.albums:[];FILMS=window.INFO?.films||{};filmOf=window.INFO?.songs||{};hasFilms=Object.keys(FILMS).length>0;HD.byId=new Map();
-  for(const k in FILMS){const f=FILMS[k];f.d??=[];f.k??=[];f.x_=index([f.t,...f.d,...f.k])}
+  for(const k in FILMS){const f=FILMS[k];f.d??=[];f.k??=[];f.x_=index([f.t,...f.d,...f.k])+initials([...f.d,...f.k])}
   for(const a of every){indexAlbum(a);for(const s of a.s){const had=HD.byId.get(s.i);if(!had||(had.al.under&&!a.under))HD.byId.set(s.i,s)}}
   groupCache={};for(const f of libraryWatchers)try{f()}catch(e){}}
+/* "S. P. Balasubrahmanyam" is found by SPB too. Two spaces go before each of these, so that they are not taken for words that sound like something */
+const initials=names=>{let o='';for(const n of names){const w=HD.fold(n).split(' ');if(w.length>2&&w.length<7&&w.every(x=>/^[a-z]/.test(x)))o+='  '+w.map(x=>x[0]).join('')}return o};
 /* what a song and its album are found by */
 function indexAlbum(a){a.p??='';a.by??=[];a.t??='';a.under=a.p.startsWith('_');delete a.noCover;delete a.dirs_;
-    for(const s of a.s){s.al=a;s.a??=[];s.c??=[];s.l??=[];s.g??=[];delete s.k_;const f=filmOf[s.i];if(f){s.film=FILMS[f[0]];s.sure=!f[1]}else{delete s.film;delete s.sure}s.x_=index([s.t,a.t,a.y,...s.a,...s.c,...s.l])+(s.film?.x_||'')}
-    a.x_=index([a.t,a.y,...a.by])}
+    for(const s of a.s){s.al=a;s.a??=[];s.c??=[];s.l??=[];s.g??=[];delete s.k_;const f=filmOf[s.i];if(f){s.film=FILMS[f[0]];s.sure=!f[1]}else{delete s.film;delete s.sure}s.x_=index([s.t,a.t,a.y,...s.a,...s.c,...s.l])+initials(new Set([...s.a,...s.c,...s.l]))+(s.film?.x_||'')}
+    a.x_=index([a.t,a.y,...a.by])+initials(a.by)}
 if(window.LIBRARY)indexLibrary(window.LIBRARY,window.INFO);
-/* "S.P." and "S. P." are the same person. The spelling used most is the one shown. */
-const keyOf=n=>HD.fold(n)||n;
+/* "S.P." and "S. P." are the same person, and those that were joined in the check-up are too (4d-names.js). The spelling used most is the one shown. */
+const keyOf=n=>{const k=HD.fold(n)||n;return oneName.get(k)||k};
 /* key -> {name, songs, rank by name}, for one of the filters */
 const groups=k=>groupCache[k]??=(()=>{const F=FILTERS[k],m=new Map();for(const s of HD.songs)for(const n of new Set(F.of(s))){const key=F.plain?n:keyOf(n);let g=m.get(key);if(!g)m.set(key,g={key,names:new Map()});g.names.set(n,(g.names.get(n)||0)+1)}
   for(const g of m.values())g.name=F.label?F.label(g.key):[...g.names].sort((p,q)=>q[1]-p[1])[0][0];

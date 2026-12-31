@@ -36,8 +36,8 @@ HD.strip=(L,{word,first=()=>L.top(),row=i=>i,changed,land})=>{const s=el('div',n
   const label=()=>{const step=Math.max(1,Math.ceil(12/((s.clientHeight-8)/M.length)));cells.forEach((e,i)=>e.textContent=i===on||i%step===0?M[i].k:'·')};
   const here=()=>{if(s.hidden)return;const t=top(),now=M.findLastIndex(m=>m.n&&m.i<=t),at=now<0?M.reduce((a,m,i)=>m.n&&(a<0||m.i<M[a].i)?i:a,-1):now;if(at!==on){cells[on]?.classList.remove('on');on=at;cells[on]?.classList.add('on');label()}if(flyOf===let_)for(const b of fly.querySelectorAll('button'))b.classList.toggle('on',b.from<=t&&t<b.to)};
   const go=i=>{L.go(row(i));aim=[i,sc.scrollTop];here()};
-  /* not for a list that is short, or fits on the screen, or is too low for the letters */
-  const fit=()=>{const yes=setting('letterStrip',true)&&size>50&&M.filter(m=>m.n).length>2&&sc.scrollHeight>sc.clientHeight+1&&sc.clientHeight/M.length>4.5;if(yes===s.hidden){s.hidden=!yes;if(!yes&&flyOf===let_)shutFly();changed?.(yes?s.offsetWidth:0)}if(yes)label();here()};
+  /* not for a list that is short, or fits on the screen, or is so low that only every third letter could be read */
+  const fit=()=>{const yes=setting('letterStrip',true)&&size>50&&M.filter(m=>m.n).length>2&&sc.scrollHeight>sc.clientHeight+1&&sc.clientHeight/M.length>6.5;if(yes===s.hidden){s.hidden=!yes;if(!yes&&flyOf===let_)shutFly();changed?.(yes?s.offsetWidth:0)}if(yes)label();here()};
   const let_=()=>{for(const e of cells)e.classList.remove('at')};
   const parts=i=>{const m=M[i];if(!m.n)return shutFly();flyOut('parts',s,cells[i],box=>{el('div',m.say+' · '+many(m.n,word),box,'m');for(const x of m.sub){const b=el('button',null,box);b.tabIndex=-1;el('b',x.k.endsWith('.')?x.k.slice(0,-1)+' …':x.k,b);el('span',m.at?.(x.i)||'',b,'cut m');el('span',count(x.n),b,'m num');b.from=x.i;b.to=x.i+x.n;b.onclick=()=>go(x.i)}
       box.onpointerenter=()=>clearTimeout(flySoon);box.onpointerleave=()=>flySoon=setTimeout(shutFly,250)});flyOf=let_;cells[i].classList.add('at');here()};

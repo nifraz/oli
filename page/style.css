@@ -68,7 +68,7 @@ body{isolation:isolate}#light{position:fixed;inset:0;z-index:-1;overflow:hidden;
 #drop{position:fixed;z-index:30;background:color-mix(in srgb,var(--acc) 35%,transparent);border:2px solid var(--acc);border-radius:var(--rad);pointer-events:none}
 .vs{flex:1;overflow:hidden auto;scrollbar-gutter:stable;min-height:0;position:relative}.vl{position:relative}.vl>*{position:absolute;left:0;right:0}
 .none{flex:1;min-height:0;overflow:auto;display:grid;place-content:safe center;justify-items:center;gap:12px;padding:14px 16px;color:var(--mu);text-align:center}.none>svg{width:40px;height:40px;stroke-width:1.2;opacity:.6}.none p{margin:0;max-width:44ch;text-wrap:balance;overflow-wrap:anywhere}.none .row{justify-content:center}.none .btn{color:var(--fg)}.none .go{color:var(--on)}@container (max-height:190px){.none{gap:8px;padding:6px 12px}.none>svg{display:none}}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.cell_{display:contents}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* the strip of letters */
 .mid{flex:1;min-height:0;display:flex;position:relative}.mid:has(>.vs[hidden]){display:none}
 .abc{flex:none;width:26px;display:flex;flex-direction:column;justify-content:center;padding:4px 0;color:var(--mu);font-size:12px;line-height:0;touch-action:none;user-select:none;cursor:pointer}.abc.wide{width:38px}.sec .abc{width:20px;font-size:11px}
@@ -232,7 +232,7 @@ body.connecting #bh{margin-left:auto}body.connecting #bar,body.connecting #mnav{
 :is(#menu,#submenu)>button{min-height:42px}:is(#menu,#submenu)>[data-key]::after{content:none!important}.starsr button{min-width:40px;height:42px}
 #app{min-width:40px;min-height:40px;justify-content:center}.btn,select{min-height:40px}.st button{min-width:38px;min-height:40px}#det .marks .nm{padding-block:11px}.pane>header :is(select,.btn){height:40px}.sec>div:first-child{height:auto;min-height:44px}.sec select{min-height:40px}.sec .ic{width:40px!important;height:40px}
 .li{padding-right:48px}.qi{grid-template-columns:34px minmax(0,1fr) auto auto;gap:4px 9px;padding-right:2px;touch-action:pan-y}.qi>.num:not(.nr){display:none}.qi .ic{width:40px;height:40px;color:var(--mu)}.qi .rm{margin-right:-9px}.grip{touch-action:none;cursor:grab}
-#now{touch-action:pan-y}#pos:not(.intape)>button.time{min-height:34px}#bar{--stars:196px;--heart:40px}}
+#now{touch-action:pan-y}#bar:not(.a-phone) #now .nm{display:inline-block;padding-block:3px;min-height:24px;line-height:18px}#pos:not(.intape)>button.time{min-height:34px}#bar{--stars:196px;--heart:40px}}
 /* ---- a tablet ---- the songs, one panel beside them, and the filter on top */
 @media(pointer:coarse) and (min-width:680.02px) and (max-width:1400px) and (min-height:500.02px){
 .tab{height:40px;padding:0 14px}#top .btn{height:40px}#panels{font-size:0;gap:0}#q{height:40px;width:min(300px,22vw);font-size:16px}#q:placeholder-shown{padding-right:12px;text-overflow:ellipsis}#ck,#savesearch{display:none}
@@ -484,3 +484,17 @@ button.tally{display:grid;grid-template-columns:minmax(80px,44%) 1fr 4ch;gap:12p
 /* the remote for other devices */
 #remote{width:min(540px,94vw)}#remote .there{margin:10px 0 14px;display:grid;gap:10px}.far{display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px 12px;padding:11px;border:1px solid var(--ln);border-radius:var(--rad);background:var(--hi)}.far .pic{width:56px;height:56px}.far .t{display:grid;align-content:center}.far>:not(.pic,.t){grid-column:1/-1}.far .seek_{display:grid;grid-template-columns:3.2em minmax(0,1fr) 3.2em;gap:8px;align-items:center}.far .seek_ span:last-child{text-align:right}.far .pic{display:grid;place-items:center;overflow:hidden}.far .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.far .row .ic{display:grid;place-items:center;padding:0}.far .vol_{display:flex;align-items:center;gap:7px;margin-left:auto}.far .vol_ input{width:120px}
 .kept_{display:flex;align-items:center;gap:10px;margin:6px 0}.kept_>div{flex:1;min-width:0}.kept_ b{display:block}#offbox label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}#offbox .row{flex-wrap:wrap}
+/* ---- a very low window, or a page that is enlarged to 200% and more ---- one line at the top, and the slim player bar (8s-bar.js) */
+@media(max-height:479.98px) and (pointer:fine),(max-height:479.98px) and (pointer:none){#top{flex-wrap:nowrap;padding-block:3px}#top #tabs{flex:1 1 0;order:0}#top #q{flex:0 1 200px;min-width:86px;width:auto;order:0;margin-right:0}#top #panels{font-size:0;gap:0;padding:0 8px}#top :is(#ck,#savesearch,#sides,#bs,#bh){display:none}.pane>header{min-height:28px;height:auto}#ws{padding-bottom:0}.notice{padding-block:2px}}
+@media(max-height:479.98px) and (max-width:480px) and (pointer:fine),(max-height:479.98px) and (max-width:480px) and (pointer:none){#top #app{font-size:0;gap:0;padding:0 4px}#top #panels{display:none}#top #q{flex:0 1 96px}}
+@media(max-height:299.98px) and (pointer:fine),(max-height:299.98px) and (pointer:none){.hd{display:none!important}#one{padding-block:0 3px}#one button{height:24px;padding-block:0}.pane>header{min-height:26px;padding-block:0}}
+/* the size of the covers goes to the menu of the panel */
+@container (max-width:380px){.pane[data-k=albums]>header input[type=range]{display:none}}.pane[data-k=albums]>header .info{white-space:nowrap}
+/* a song without lyrics: what there is to read instead */
+#lyr .nowords{white-space:normal;font-size:var(--fs);line-height:1.6;max-width:68ch}#lyr .nowords .row{margin:8px 0 4px}#lyr .tale{margin-top:18px}#lyr .tale h3{margin:0 0 6px;font-size:1.25em}#lyr .tale h4{margin:12px 0 2px}#lyr .tale p{margin:0 0 .7em}#lyr.bare_{display:grid;place-content:safe center;text-align:center}#lyr.bare_ .row{justify-content:center}
+.vers_{position:absolute;left:6px;top:6px;padding:1px 7px;border-radius:99px;font-size:.85em;font-weight:600;background:color-mix(in srgb,var(--bg) 88%,transparent);color:var(--fg)}
+#names .ln{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:7px 0;border-bottom:1px solid var(--ln)}#names .ln .row{margin:0}#names h3{margin:20px 0 4px;font-size:1.1em}
+/* simple: fewer buttons, with words */
+.simple #end>.ic[data-word]:not([hidden]){width:auto;padding:0 12px;gap:7px;display:flex;align-items:center}.simple #end>.ic[data-word]::after{content:attr(data-word)}.simple :is(#sides,#panels,#ck){display:none}.simple #q:placeholder-shown{padding-right:12px}
+.simple .pane>header :is(.grow,.addfilter,.queues,.clock,.columns,.spot,.add,.rules,.split){display:none}.simple .pane>header :is(.play,.shuffle){width:auto;padding:0 10px;gap:6px;display:inline-flex;align-items:center}.simple .pane>header .play::after{content:'Play'}.simple .pane>header .shuffle::after{content:'Shuffle'}
+#det .marks,#det .marks>span{flex-wrap:wrap}#det .marks>span{min-width:0;max-width:100%}

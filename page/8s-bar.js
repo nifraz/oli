@@ -21,14 +21,16 @@ const barRead=()=>{const had=setting('bar'),o=had&&typeof had==='object'?had:{},
   b.lines=some(o.lines,b.lines)||b.lines;b.audio=some(o.audio,b.audio)||b.audio;b.off=some(o.off,b.tools)||b.off;if(Array.isArray(o.tools)){const t=[...new Set(o.tools)].filter(k=>Object.hasOwn(BARTOOLS,k));b.tools=[...t,...b.tools.filter(k=>!t.includes(k))]}
   /* from before there were styles */
   if(!had){b.off=[...b.off,...some(setting('baroff',[]),b.tools)||[]];if(setting('wavebar',true)===false)b.prog='line'}return b};
-let bar_=barRead();const barOff=()=>bar_.off;
+let bar_=barRead();
+/* a window that is very low, or a page that is much enlarged, keeps its height for the panels: there the bar is the slim one, whatever was chosen */
+const lowWindow=matchMedia('(max-height:479.98px)'),barNow=()=>lowWindow.matches&&!phone.matches?{...bar_,...BARSTYLES.slim[2],place:bar_.place,ten:false}:simple()?simpleBar(bar_):bar_;const barOff=()=>bar_.off;
 const setBar=o=>{bar_={...bar_,...o};const first=barFirst(bar_.style),kept={};for(const k in bar_)if(k==='style'||JSON.stringify(bar_[k])!==JSON.stringify(first[k]))kept[k]=bar_[k];
   HD.store.change('settings',s=>({...s,bar:Object.keys(kept).length>1||kept.style!=='two'?kept:undefined,baroff:undefined,wavebar:undefined,waveh:undefined}),{});dressBar(true)};
 /* a style brings its arrangement, height, progress and background. The rest stays as it was chosen */
 HD.barStyle=k=>{const o=BARSTYLES[k][2];setBar({...o,style:k,high:barLines(bar_.aud,o)})};
 /* the file under the names needs a fifth line, and so a higher bar, unless it is a low one with a single line */
 const barLines=(aud,o)=>{const need=o.arr==='wide'?158:o.look==='float'?108:104;return aud==='under'&&o.high>=64&&o.high<need?need:o.high};
-HD.setWavebar=v=>setBar({prog:v?'wave':'line'});const waveKind=()=>bar_.prog==='line'?'':bar_.prog==='stand'?'stand':'wave';
+HD.setWavebar=v=>setBar({prog:v?'wave':'line'});const waveKind=()=>{const{prog}=barNow();return prog==='line'?'':prog==='stand'?'stand':'wave'};
 
 const barButtons=()=>Object.keys(BARTOOLS).filter(k=>BARTOOLS[k]&&(!BARPANELS[k]||P[BARPANELS[k]])&&(k!=='mini'||window.documentPictureInPicture)).map(k=>[k,BARTOOLS[k][0]]);
 const showButton=(k,yes)=>setBar({off:yes?bar_.off.filter(x=>x!==k):[...bar_.off,k]});
@@ -43,7 +45,7 @@ const barTight=()=>{const wide=e=>e.clientWidth,text=$('now').clientWidth-barAt.
     /* what is in it may stick out on either side, also when it was pressed to no width at all */
     if(e.id!=='now')for(const c of e.children)if(c.offsetWidth&&getComputedStyle(c).position!=='absolute'){const x=c.getBoundingClientRect();o.l=Math.min(o.l,x.left);o.r=Math.max(o.r,x.right)}return o});
   return r.some((p,i)=>r.some((q,j)=>j>i&&p.l<q.r-1&&q.l<p.r-1&&p.t<q.b-1&&q.t<p.b-1))};
-function barShow(){const o=bar_,g=barAt.gone,b=$('bar'),can=new Set(barButtons().map(x=>x[0])),phone=barPhone(),shown=o.tools.filter(k=>!o.off.includes(k)&&(!BARTOOLS[k]||can.has(k)&&!(phone&&(k==='mini'||k==='full')))),folded=shown.filter(k=>BARTOOLS[k]&&g.has(k));
+function barShow(){const o=barNow(),g=barAt.gone,b=$('bar'),can=new Set(barButtons().map(x=>x[0])),phone=barPhone(),shown=o.tools.filter(k=>!o.off.includes(k)&&(!BARTOOLS[k]||can.has(k)&&!(phone&&(k==='mini'||k==='full')))),folded=shown.filter(k=>BARTOOLS[k]&&g.has(k));
   let song=o.song;for(const k of g)if(k.startsWith('song'))song=Math.min(song,+k.slice(4));b.style.setProperty('--song',song+'px');
   $('volu').hidden=o.vol==='none'||phone;$('volu').classList.toggle('opens',o.vol==='icon'||g.has('vol'));b.classList.toggle('nostars',o.marks!=='both'||g.has('stars'));b.classList.toggle('noheart',o.marks==='none');b.classList.toggle('nofile',o.aud!=='beside'||!o.audio.length||g.has('aud'));
   $('shuf').hidden=!o.shuf||g.has('shuf');$('rep').hidden=!o.rep||g.has('rep');$('bback').hidden=$('ahead').hidden=!o.ten||g.has('ten');
@@ -51,10 +53,10 @@ function barShow(){const o=bar_,g=barAt.gone,b=$('bar'),can=new Set(barButtons()
   let seen=false,line=null;for(const k in BARTOOLS)$(k).hidden=true;for(const k of shown){if(!BARTOOLS[k]){if(seen)line=k;continue}if(g.has(k))continue;if(line)$(line).hidden=false;line=null;$(k).hidden=false;seen=true}
   const m=$('barmore');m.hidden=!folded.length;m.folded=folded;const said='More: '+folded.map(k=>BARTOOLS[k][0]).join(', ');if(said!==barSaid)put(m,'dots',barSaid=said)}
 /* on a phone it is one row: the cover, the title and singers, play and next. All else is in the window of the song that plays, which a tap on it opens */
-function dressBar(must){const o=bar_,small=phone.matches,w=innerWidth,fs=setting('fs',13),root=document.documentElement,key=[w,fs,root.dataset.shape,...['rad','gap','ff','fh'].map(k=>root.style.getPropertyValue('--'+k))].join();if(!must&&key===barKey)return;barKey=key;const b=$('bar'),grow=Math.max(1,fs/13);
-  const rows=barPhone()||o.prog!=='edge'&&(w<940&&o.arr!=='wide'||w<=1200&&o.narrow==='rows'&&(o.arr==='row'||o.arr==='two')),arr=small?'phone':rows?'rows':o.arr==='row'&&w<1100&&o.prog!=='edge'?'two':o.arr,thin=small||o.prog==='edge'&&(arr==='row'||arr==='two'||arr==='centre');
+function dressBar(must){const o=barNow(),low=lowWindow.matches&&!phone.matches,small=phone.matches,w=innerWidth,fs=setting('fs',13),root=document.documentElement,key=[w,low,simple(),finger.matches,fs,root.dataset.shape,...['rad','gap','ff','fh'].map(k=>root.style.getPropertyValue('--'+k))].join();if(!must&&key===barKey)return;barKey=key;const b=$('bar'),grow=Math.max(1,fs/13);
+  const rows=!low&&barPhone()||o.prog!=='edge'&&(w<940&&o.arr!=='wide'||w<=1200&&o.narrow==='rows'&&(o.arr==='row'||o.arr==='two')),arr=small?'phone':rows?'rows':o.arr==='row'&&w<1100&&o.prog!=='edge'?'two':o.arr,thin=small||o.prog==='edge'&&(arr==='row'||arr==='two'||arr==='centre');
   const high=Math.round(Math.max(o.high,BARLOW[arr]||0)*grow),pad=small?5:high<64&&!rows?6:9,room=small?46:rows?Math.round(70*grow):high-2*pad-(o.look==='float'?2:0),cover=arr==='wide'?room-Math.round((room-4)*.36)-4:room,wave=arr==='wide'?room-cover-4:arr==='centre'?room-42:rows?44:room;
-  const was=[barAt.cover,barAt.fits].join();barAt={cover,wave:Math.max(16,wave),arr,thin,gone:new Set(),fits:Math.max(1,Math.floor((cover+3-1.4*fs)/(1.302*fs)))};
+  const was=[barAt.cover,barAt.fits].join();barAt={cover,wave:Math.max(16,wave),arr,thin,gone:new Set(),/* under a finger the names stand further apart */fits:Math.max(1,Math.floor((cover+3-1.4*fs)/(finger.matches?Math.max(24,1.302*fs):1.302*fs)))};
   b.className=['a-'+arr,'l-'+o.look,'p-'+(small?'plain':o.play),thin?'thin':''].join(' ').trim();document.body.classList.toggle('bartop',o.place==='top');for(const[k,v]of[['--cover',cover],['--pad',pad],['--wave',barAt.wave]])b.style.setProperty(k,v+'px');b.style.height=rows?'':high+'px';placeTimes();
   if($('end').lastChild!==$('barmore')||o.tools.some((k,i)=>$('end').children[i]!==$(k)))$('end').append(...o.tools.map(k=>$(k)),$('barmore'));
   const gone=barAt.gone;barShow();if(!small)for(const g of GIVES){if(!barTight())break;const wide=+g.slice(4);if(g.startsWith('song')?o.song<=wide||thin||rows||arr==='centre':g in BARTOOLS?$(g).hidden:g==='aud'?b.classList.contains('nofile'):g==='vol'?$('volu').hidden||o.vol!=='slider':g==='stars'?o.marks!=='both':!o[g])continue;gone.add(g);barShow()}

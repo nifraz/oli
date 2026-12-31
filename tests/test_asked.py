@@ -94,6 +94,7 @@ def test_with_the_filter_panel(page):
     """What was typed is marked there too, and a click there goes on from it."""
     row = "[...document.querySelectorAll('.sec')[1].querySelectorAll('.fr')].find(r => r.querySelector('.cut').textContent === '{}')"
     search(page, "ilaiyaraaja 80s")
+    page.js("new Promise(r => setTimeout(r, 250))")  # the filters wait until the typing rests
     assert page.js(f"{row.format('1980s')}.classList.contains('on')") and not page.js(f"{row.format('All')}.classList.contains('on')")
     page.js(f"{row.format('1990s')}.querySelector('.cut').click()")
     assert titles(page) == ["Four"] and page.js("document.querySelector('#q').value") == "ilaiyaraaja" and page.text(CHIPS) == ["Decade: 1990s"]

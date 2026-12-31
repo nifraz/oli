@@ -95,3 +95,39 @@ def test_nothing_measured_yet(open_page, tmp_path):
     p.js("HD.openMood(); 1")
     assert p.js("document.querySelector('#mood .have').hidden") and p.text("#mood .btn")[0] == "Start"
     assert "Calm or lively" not in p.js("document.querySelector('.pane[data-k=filter]')?.textContent || ''")
+
+
+# ---- where the sound ends ----
+
+@pytest.fixture(scope="module")
+def cut(tmp_path_factory):
+    """The same noise three times: as it is, through an MP3 of 128 kbps, and getting softer towards the top by itself."""
+    root = tmp_path_factory.mktemp("cut") / "lib"
+    folder = root / "Tamil/Noise (1990)"
+    folder.mkdir(parents=True)
+
+    def make(source, name, *more):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *source, *more, "-ac", "2", "-ar", "44100", "-sample_fmt", "s16", "-metadata", f"TITLE={name}", "-metadata", "ALBUM=Noise", str(folder / f"{name}.flac")], check=True)
+    noise = ["-f", "lavfi", "-i", "anoisesrc=d=70:c=pink:a=0.4:r=44100:seed=5"]
+    make(noise, "1 whole")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *noise, "-ac", "2", "-b:a", "128k", str(root / "a.mp3")], check=True)
+    make(["-i", str(root / "a.mp3")], "2 cut")
+    (root / "a.mp3").unlink()
+    make(noise, "3 soft", "-af", "lowpass=f=3000")
+    build(root, progress=lambda *_: None)
+    return root / "Player.html"
+
+
+def test_sound_cut_off_early(cut, open_page):
+    page = open_page(cut).connect()
+    line = "[...document.querySelectorAll('#check .ln')].find(l => l.textContent.includes('Sound cut off early'))"
+    page.js("HD.checkUp(); 1")
+    assert "Not measured yet" in page.js(f"{line}.textContent") and page.js(f"{line}.querySelector('button').textContent") == "Measure"
+    page.js("HD.moodScan.start()")
+    ends = page.js("Object.fromEntries(Object.entries(HD.store.get('tops')).map(([i, v]) => [HD.byId.get(i).t[0], v]))")
+    assert ends["1"] == ends["3"] == 0 and 150 <= ends["2"] <= 170
+    page.js("HD.checkUp(); 1")
+    page.js(f"{line}.querySelector('button').click(); 1")
+    assert page.js("HD.view.map(r => r.s.t)") == ["2 cut"]
+    page.js("HD.ui.show('details'); HD.show ? 1 : 1")
+    assert page.errors == []

@@ -174,6 +174,7 @@ def test_picked_values_stay_in_the_list(page):
     pick(page, "dec", "2000s")
     assert titles(page) == [] and rows(page) == [("Deva", "0"), ("A. R. Rahman", "3")]
     page.set("#q", "zzzz")
+    page.js("new Promise(r => setTimeout(r, 250))")  # the filters wait until the typing rests
     assert rows(page) == [("Deva", "0")] and rows(page, 1) == [("2000s", "0")]
     click_row(page, "Deva")
     assert page.js("Object.keys(HD.query.pick)") == ["dec"]

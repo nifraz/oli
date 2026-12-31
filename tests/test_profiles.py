@@ -7,6 +7,7 @@ import pytest
 
 import build_web
 from build_player import build
+import people
 import serve
 
 STORE = "HD.store.get('{0}')"
@@ -592,3 +593,26 @@ def test_filters_for_headphones_come_along(shared):
     two = shared.device()
     enter(two, "Asha")
     two.wait("HD.store.get('phones')?.[0]?.name === 'HD 600'")
+
+
+def test_what_was_said_about_names_goes_along(two):
+    a, b = two
+    a.js("HD.store.change('names', () => ({'chitra': {to: 'k s chithra', n: 'Chitra', t: 'K. S. Chithra'}}), {}); HD.store.change('tops', () => ({x: 160}), {}); 1")
+    synced(a)
+    synced(b)
+    assert b.js(STORE.format("names")) == {"chitra": {"to": "k s chithra", "n": "Chitra", "t": "K. S. Chithra"}} and b.js(STORE.format("tops")) == {"x": 160}
+
+
+def test_a_server_that_does_not_know_all_kinds(two, monkeypatch):
+    """One from before 3.5 refuses everything when there is something in it that it does not know. So that stays here, and the rest goes."""
+    a, b = two
+    monkeypatch.setattr(people, "KINDS", people.KINDS - {"names", "tops"})
+    a.js("delete HD.source.kinds; HD.store.change('names', () => ({a: {no: 1}}), {}); HD.love([HD.songs[0]], true); 1")
+    synced(a)
+    synced(b)
+    assert len(b.js(STORE.format("fav"))) == 1 and b.js("HD.store.get('names', {})") == {}
+    monkeypatch.undo()
+    a.js("HD.source.kinds = ['names', 'fav']; 1")
+    synced(a)
+    synced(b)
+    assert b.js("HD.store.get('names', {})") == {"a": {"no": 1}}

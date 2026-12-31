@@ -141,3 +141,14 @@ def test_two_tabs(library, open_page):
     two.wait("!HD.audio.paused && HD.audio.currentTime > 0")
     one.wait("HD.audio.paused")
     assert one.js("said") == ["Paused, because Oli now plays in another tab."] and not two.js("HD.audio.paused")
+
+
+def test_the_button_of_the_songs_leaves_the_same_out(odd):
+    """Over the whole library it is Shuffle everything. After a search it is what is in the list."""
+    page = odd(("Karaoke one", 200), ("Short", 40))
+    page.js("window.said = []; HD.say = t => said.push(t); HD.ui.use(1); 1")
+    page.click(".pane[data-k=songs] .shuffle")
+    assert page.js("HD.state.queue.length") == 6 and page.js("said") == ["Shuffling 6 songs, without karaoke, themes and what is shorter than 100 seconds."]
+    page.js("HD.setWords('other'); 1")
+    page.click(".pane[data-k=songs] .shuffle")
+    assert page.js("HD.state.queue.length") == 2 and page.errors == []

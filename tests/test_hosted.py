@@ -233,12 +233,60 @@ def test_the_server_is_off(music, web, tmp_path, open_page):
         server.kill()
         server.wait()
     page.reload()
-    offer = "[...document.querySelectorAll('.connect button')].find(b => b.textContent === 'Open offline library')"
-    page.wait(f"!!{offer}")
-    page.js(f"{offer}.click()")
-    page.wait("HD.songs?.length === 2")
+    page.wait("HD.songs?.length === 2 && HD.source.kind === 'offline'")  # by itself, although the computer has a network
+    assert "gives no answer" in page.text("#srvaway span")[0]
     song(page, "Two")
     page.wait(PLAYS)
+    # Oli says when it is back
+    server = subprocess.Popen([sys.executable, serve.__file__, str(music), "--host", "127.0.0.1", "--port", str(port), "--web-dir", str(web),
+                               "--cache-dir", str(tmp_path / "cache")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        page.wait("(HD.askServer?.(), document.querySelector('#srvaway span')?.textContent === 'The server is back.')")
+        page.js("HD.audio.pause(); [...document.querySelectorAll('#srvaway button')].find(b => b.textContent === 'Open the library').click()")
+        page.wait("window.HD?.songs?.length === 5 && HD.source.kind === 'http'")
+    finally:
+        server.kill()
+        server.wait()
+    # without downloads the first screen says what is wrong
+    page.js("new Promise(r => { const q = indexedDB.deleteDatabase('hdoffline'); q.onsuccess = q.onerror = q.onblocked = r }); 1")
+    page.reload()
+    page.wait("document.querySelector('#cstatus')?.textContent.startsWith('No answer from the server of this page')")
+    assert page.text("#cstatus button") == ["Try again"]
+
+
+def test_a_server_that_says_nothing(web, tmp_path, open_page):
+    """It takes the connection and never answers. The page then comes from the copy, after a moment."""
+    import http.server
+    import threading
+    stuck = threading.Event()
+
+    class Web(http.server.SimpleHTTPRequestHandler):
+        def do_GET(self):
+            if stuck.is_set():
+                time.sleep(20)
+            super().do_GET()
+
+        def end_headers(self):
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+
+        def log_message(self, *_):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), lambda *a: Web(*a, directory=str(web)))
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        page = open_page(f"http://127.0.0.1:{srv.server_address[1]}/")
+        page.wait("!!navigator.serviceWorker.controller")
+        page.reload()
+        page.wait("caches.match('./index.html').then(r => !!r)")
+        stuck.set()
+        began = time.time()
+        page.reload()
+        page.wait("!!document.querySelector('.connect')")
+        assert 2 < time.time() - began < 9
+    finally:
+        srv.shutdown()
 
 
 GUESS = "HD.game(); document.querySelector('#game .go').click()"

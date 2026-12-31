@@ -5,7 +5,7 @@ const heardAs=new Map(),soundOf=w=>{let k=heardAs.get(w);if(k==null){k=!/^[a-z]+
 const sounds=x=>{let o='';for(const w of x.split(' '))if(w)o+=' '+soundOf(w);return o};
 /* short words would sound like too many others, so they have to be spelled right */
 const alike=(want,keys,x,z)=>keys.every((k,i)=>k.length>2?z.includes(' '+k):x.includes(' '+want[i]));
-const alikeOf=s=>s.z_??=sounds(wordsOf(s));
+const alikeOf=s=>s.z_??=sounds(wordsOf(s).replace(/ {2}\S+/g,''));
 
 /* ---- versions of one song ---- the same title, without what is in brackets, on albums with the same name */
 const bare=t=>sounds(HD.fold(t.replace(/[([].*?[)\]]/g,' ')))||sounds(HD.fold(t)),versionKey=s=>s.v_??=bare(s.t)+'|'+bare(s.al.t);

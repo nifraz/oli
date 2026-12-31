@@ -279,10 +279,10 @@ def test_continue(library, open_page):
 
 def test_midnight(at_home):
     page = at_home(many("F", "G"), films=[("F", "2020-12-24"), ("G", "2020-12-25")], home=True)
-    assert page.js(ROWS)[0] == "On this day, 24 December"
+    assert page.js(ROWS)[0] == "On this day, 24 December, and around it"
     clock(page, datetime(2026, 12, 25, 0, 1))
     page.js("document.dispatchEvent(new Event('visibilitychange'));1")
-    assert page.js(ROWS)[0] == "On this day, 25 December"
+    assert page.js(ROWS)[0] == "On this day, 25 December, and around it"
 
 
 @pytest.mark.parametrize("width", [1400, 700])
@@ -475,12 +475,32 @@ def test_your_week(at_home):
     a = ids("A", 1)[0]
     played(page, (0, a), (2, a), (2, ids("A", 2)[0]), (6, a), (9, a))
     days = page.js("HD.week().map(d => d[1])")
-    assert days == [1800, 0, 0, 0, 3600, 0, 1800]  # the 24th is a Thursday, and the ninth day before is not of this week
+    assert days == [1800, 0, 0, 0, 3600, 0, 1800]  # the ninth day before is not of this week
     assert page.text("#home .week > .m") == ["2 h 0 min, the most on Tuesday"]
     assert page.text("#home .wplot .m") == ["Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Today"]
     high = page.js("[...document.querySelectorAll('#home .wplot i')].map(e => e.offsetHeight)")
     assert high[4] > 80 and abs(high[0] - high[4] / 2) <= 2 and high[1] == 0
     page.js("HD.store.change('log', l => [...l, [" + str(ago(0) + 60) + ", 'x', 5400]]);1")
-    page.wait("HD.week().at(-1)[1] === 7200 && document.querySelector('#home .week > .m').textContent.includes('Thursday')")
+    page.wait("HD.week().at(-1)[1] === 7200 && document.querySelector('#home .week > .m').textContent.endsWith('the most today')")
     page.click("#home .week")
     page.wait("HD.ui.shown('stats')")
+
+
+def test_jump_back_in_has_each_film_once(at_home):
+    """Two pressings of one film are one cover: the one that was played last."""
+    page = at_home([album("Roja", "1992"), album("Roja", "1992", songs=6, folder="Tamil/Roja again"), album("Aasai", "1995")], home=True,
+                   heard={**heard(1, "Tamil/Roja again#1"), **heard(2, *ids("Aasai", 1)), **heard(3, *ids("Roja", 1))})
+    assert page.js("[...document.querySelectorAll('#home [data-r=continue] .al')].map(b => b.album.p)") == ["Tamil/Roja again", "Tamil/Aasai"]
+
+
+def test_the_days_around(at_home):
+    """One film on this day leaves room for those of the same week, the nearest first."""
+    page = at_home(many("Today", "Before", "After", "Far", "Young"), home=True,
+                   films=[("Today", "2000-12-24"), ("Before", "1999-12-22"), ("After", "1998-12-25"), ("Far", "1990-12-04"), ("Young", "2026-12-23")])
+    assert page.js("HD.nearThisDay().map(x => [x.n, x.title, x.years])") == [[1, "After", 28], [-1, "Young", 0], [-2, "Before", 27]]
+    assert page.js("[...document.querySelectorAll('#home [data-r=day] .al')].map(b => b.album.t)") == ["Today", "After", "Young", "Before"]
+
+
+def test_new_year(at_home):
+    page = at_home(many("A", "B"), films=[("A", "2000-12-31"), ("B", "2001-01-02")], now=datetime(2026, 12, 31, 9), home=True)
+    assert page.js("HD.nearThisDay().map(x => [x.n, x.title, x.years])") == [[2, "B", 26]]
