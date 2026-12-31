@@ -20,7 +20,9 @@ to install. It only ever reads your music files. The pictures here are from a li
 - **Ctrl+K** finds a song, an album or a person, and does nearly everything Oli can do, from "Stop after this song" to any setting.
 - **Search that forgives spelling.** "kadhal" also finds "Kaadhal"; songs that only sound the same come after the exact ones. A line you
   remember finds its song by the lyrics, in Tamil or in English letters.
-- **Filters that combine:** composer, singer, lyricist, decade, language, genre, quality, label, rating and folder. Each list can be
+- **Say what you want:** "ilaiyaraaja 80s unplayed" finds the songs of Ilaiyaraaja from the 1980s that you never played. Decades, languages, "5 stars", "favourites",
+  "played" and, once the songs are measured, "calm" and "lively" work like this. Each shows as a filter above the songs that you can take out.
+- **Filters that combine:** composer, singer, lyricist, decade, language, genre, quality, label, rating, favourites, played or not, and folder. Each list can be
   searched, sorted by name or by number of songs, and made taller or shorter. Different spellings of one name, such as "S.P." and
   "S. P.", count as one.
 - **Back to where you were:** Alt+← or the back button of the mouse goes to the search, filter, album or tab before, at the same place in

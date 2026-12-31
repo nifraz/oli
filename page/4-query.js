@@ -17,7 +17,8 @@ const quality=q=>q&&(q==='Mixed'?'Mixed formats':q.replace('-','-bit / ')+' kHz'
 const FILTERS=HD.FILTERS={c:{name:'Composer',of:s=>s.c},a:{name:'Singer',of:s=>s.a},l:{name:'Lyricist',of:s=>s.l},dir:{name:'Director',of:s=>s.film?.d||[]},act:{name:'Actor',of:s=>s.film?.k||[]},
   dec:{name:'Decade',plain:true,order:down,of:s=>s.al.y?[s.al.y.slice(0,3)+'0s']:[]},y:{name:'Year',plain:true,order:down,of:s=>s.al.y?[s.al.y]:[]},
   lang:{name:'Language',plain:true,of:s=>{const[top,next]=s.al.p.split('/');return[top==='Other'?next||top:top||TOP]}},g:{name:'Genre',of:s=>s.g},q:{name:'Quality',plain:true,of:s=>s.al.q?[quality(s.al.q)]:[]},lab:{name:'Label',of:s=>s.al.o?[s.al.o]:[]},
-  mood:{name:'Calm or lively',plain:true,live:true,order:(p,q)=>[...MOODS,'Not measured'].indexOf(p.name)-[...MOODS,'Not measured'].indexOf(q.name),of:s=>[moodOf(s)]},rate:{name:'Rating',plain:true,order:(p,q)=>starsIn(q.name)-starsIn(p.name),live:true,of:s=>[rate[s.i]?'★'.repeat(rate[s.i]):'Not rated']},folder:{name:'Folder',plain:true,order:byPath,label:k=>k.split('/').pop()||TOP,of:s=>dirs(s.al)},al:{name:'Album',plain:true,label:k=>albumAt(k)?.t||k,of:s=>[s.al.p]}};
+  mood:{name:'Calm or lively',plain:true,live:true,order:(p,q)=>[...MOODS,'Not measured'].indexOf(p.name)-[...MOODS,'Not measured'].indexOf(q.name),of:s=>[moodOf(s)]},rate:{name:'Rating',plain:true,order:(p,q)=>starsIn(q.name)-starsIn(p.name),live:true,of:s=>[rate[s.i]?'★'.repeat(rate[s.i]):'Not rated']},
+  fav:{name:'Favourite',plain:true,live:true,alone:true,first:'Favourites',order:(p,q)=>(q.name==='Favourites')-(p.name==='Favourites'),of:s=>[fav.has(s.i)?'Favourites':'Not a favourite']},heard:{name:'Played',plain:true,live:true,alone:true,first:'Played',order:(p,q)=>(q.name==='Played')-(p.name==='Played'),of:s=>[plays[s.i]?'Played':'Never played']},folder:{name:'Folder',plain:true,order:byPath,label:k=>k.split('/').pop()||TOP,of:s=>dirs(s.al)},al:{name:'Album',plain:true,label:k=>albumAt(k)?.t||k,of:s=>[s.al.p]}};
 const starsIn=n=>n[0]==='★'?n.length:0;
 const known=k=>!!FILTERS[k]&&k!=='al'&&(hasFilms||k!=='dir'&&k!=='act')&&(k!=='mood'||Object.keys(moods).length>0); // directors and actors come with the film details
 const albumAt=p=>(groupCache.at??=new Map(every.map(a=>[a.p,a]))).get(p);
@@ -49,20 +50,20 @@ const wordsOf=s=>s.x_??=index([s.t,...s.a]);
 /* words written in Tamil find the names by their sound */
 const wordsIn=t=>HD.fold(TAMIL.test(t)?HD.latin(t):t).split(' ').filter(Boolean);
 /* marks the songs that match the words, or sound like them (far_). "rahman" must not bring up every Balasubrahmanyam, unless nothing else matches */
-function search(){const words=wordsIn(HD.query.words);inLyrics=0;if(!words.length){found=0;sungToo=false;return}found=++hits;let any=false;
+function search(){const text=understood().words,words=wordsIn(text);inLyrics=0;if(!words.length){found=0;sungToo=false;return}found=++hits;let any=false;
   const keys=words.map(soundOf);for(const{s}of rows())if(words.every(w=>wordsOf(s).includes(' '+w))||alike(words,keys,wordsOf(s),alikeOf(s))&&(s.far_=hits)){s.hit_=hits;any=true}
   if(!any)for(const{s}of rows())if(words.every(w=>wordsOf(s).includes(w))){s.hit_=hits;any=true}
   /* the lyrics come into the list when no name matches, when the words are in Tamil, as they are in the lyrics, or when the line at the end is clicked */
-  const asked=sungToo||TAMIL.test(HD.query.words);
-  if(!longEnough(HD.query.words)||!rows().some(r=>r.s.ly))return;if(!sungIndex){clearTimeout(sungSoon);if(!any||asked)sungSoon=setTimeout(()=>readSung(()=>found&&requery()),400);inLyrics=asked?-2:-1;return}
-  const lines=sungLines(HD.query.words);for(const{s}of rows()){if(s.hit_===hits)continue;const l=lines.get(sungKey(s));if(!l)continue;if(any&&!asked)inLyrics++;else{s.hit_=s.sung_=hits;s.line_=l}}}
+  const asked=sungToo||TAMIL.test(text);
+  if(!longEnough(text)||!rows().some(r=>r.s.ly))return;if(!sungIndex){clearTimeout(sungSoon);if(!any||asked)sungSoon=setTimeout(()=>readSung(()=>found&&requery()),400);inLyrics=asked?-2:-1;return}
+  const lines=sungLines(text);for(const{s}of rows()){if(s.hit_===hits)continue;const l=lines.get(sungKey(s));if(!l)continue;if(any&&!asked)inLyrics++;else{s.hit_=s.sung_=hits;s.line_=l}}}
 /* inLyrics: how many more songs have the words in their lyrics, -1 while that isn't known, or -2 while the lyrics are being read */
-let sungToo=false,sungSoon,inLyrics=0;const looksInLyrics=()=>!!found&&!sungIndex&&longEnough(HD.query.words)&&rows().some(r=>r.s.ly);
+let sungToo=false,sungSoon,inLyrics=0;const looksInLyrics=()=>!!found&&!sungIndex&&longEnough(understood().words)&&rows().some(r=>r.s.ly);
 /* miss_ says why a song isn't shown: "" it is, "*" for the words or several filters, or the one filter that leaves it out. One look at each song serves the list and every count */
-function sift(){search();const picks=Object.entries(HD.query.pick),nots=Object.entries(HD.query.not);for(const{s}of rows()){let miss=found&&s.hit_!==found?'*':'';if(!miss)for(const[k,want]of picks)if(!keysOf(s,k).some(x=>want.has(x))){if(miss){miss='*';break}miss=k}if(miss!=='*')for(const[k,no]of nots)if(keysOf(s,k).some(x=>no.has(x))){if(miss&&miss!==k){miss='*';break}miss=k}s.miss_=miss}}
+function sift(){search();const picks=allPicks(),nots=Object.entries(HD.query.not);for(const{s}of rows()){let miss=found&&s.hit_!==found?'*':'';if(!miss)for(const[k,want]of picks)if(!keysOf(s,k).some(x=>want.has(x))){if(miss){miss='*';break}miss=k}if(miss!=='*')for(const[k,no]of nots)if(keysOf(s,k).some(x=>no.has(x))){if(miss&&miss!==k){miss='*';break}miss=k}s.miss_=miss}}
 const passes=(s,skip)=>s.miss_===''||s.miss_===skip;
 /* a picked value stays in its list, also when no song with it is left */
-const withPicked=(k,all)=>{const here=new Set(all.map(o=>o.key)),out=[...HD.query.pick[k]||[]].filter(key=>!here.has(key)).map(key=>({key,name:nameOf(k,key),n:0})).concat(all);out.all=all.all;return out};
+const withPicked=(k,all)=>{const here=new Set(all.map(o=>o.key)),out=[...chosen(k)||[]].filter(key=>!here.has(key)).map(key=>({key,name:nameOf(k,key),n:0})).concat(all);out.all=all.all;return out};
 Object.defineProperty(HD,'view',{get:()=>seen??=(()=>{sift();const all=ordered(),l=apart(all.filter(r=>r.s.miss_===''));l.values=all.values;return l})()});
 /* songs that only sound like the words come after the others, and those with the words in their lyrics after these. "parts" says where they begin */
 const apart=l=>{if(!found)return l;const far=l.filter(r=>r.s.far_===found),sung=l.filter(r=>r.s.sung_===found);if(!far.length&&!sung.length)return l;const near=l.filter(r=>r.s.far_!==found&&r.s.sung_!==found),all=[...near,...far,...sung];all.parts=[];
@@ -76,9 +77,9 @@ function setQuery(source,words,pick,not={}){const same=HD.query.source.kind===so
 HD.setSource=source=>setQuery(source,'',{});
 HD.setWords=t=>{typed(t);seen=null;if(HD.fold(t)&&!HD.ui.shown('songs')&&!HD.ui.shown('albums'))need('songs');requery()};
 /* picking what is picked already lets go of it. With "add", several values can be picked */
-HD.setPick=(k,key,add)=>{const pick=HD.query.pick,now=pick[k];if(key==null){delete pick[k];delete HD.query.not[k]}else if(HD.query.not[k]?.has(key))return HD.leaveOut(k,key);else if(add&&now){now.has(key)?now.delete(key):now.add(key);if(!now.size)delete pick[k]}else if(now?.size===1&&now.has(key))delete pick[k];else pick[k]=new Set([key]);requery()};
+HD.setPick=(k,key,add)=>{absorb(k);const pick=HD.query.pick,now=pick[k];if(key==null){delete pick[k];delete HD.query.not[k]}else if(HD.query.not[k]?.has(key))return HD.leaveOut(k,key);else if(add&&now){now.has(key)?now.delete(key):now.add(key);if(!now.size)delete pick[k]}else if(now?.size===1&&now.has(key))delete pick[k];else pick[k]=new Set([key]);requery()};
 /* everything but this one. The second time it is back */
-HD.leaveOut=(k,key)=>{const{pick,not}=HD.query,s=not[k]??=new Set();if(s.has(key))s.delete(key);else{s.add(key);pick[k]?.delete(key);if(!pick[k]?.size)delete pick[k]}if(!s.size)delete not[k];need('songs');requery()};
+HD.leaveOut=(k,key)=>{absorb(k);const{pick,not}=HD.query,s=not[k]??=new Set();if(s.has(key))s.delete(key);else{s.add(key);pick[k]?.delete(key);if(!pick[k]?.size)delete pick[k]}if(!s.size)delete not[k];need('songs');requery()};
 HD.setOnly=(k,key)=>setQuery({kind:'library'},'',{[k]:new Set([key])});HD.only=(k,name)=>k==='al'&&guestAlbums.has(name)?HD.say('This album is not in your library.'):HD.setOnly(k,toKey(k,name));
 /* in a playlist the third click brings its own order back */
 HD.sortBy=k=>{const C=COLUMNS[k],q=HD.query,first=C.down?-1:1;if(q.sort?.[0]!==k)q.sort=[k,first];else if(q.source.kind!=='library'&&q.sort[1]!==first)q.sort=null;else q.sort=[k,-q.sort[1]];if(q.source.kind==='library'){UI.sort=q.sort;saveUI()}requery()};

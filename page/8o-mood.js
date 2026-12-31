@@ -8,7 +8,7 @@ function MOOD_WORKER(){const f=DSP.fft(1024),w=Float64Array.from({length:1024},(
 /* places from 0 to 1 among all songs that are measured */
 const ranksOf=()=>moodRanks??=(()=>{const ids=Object.keys(moods).filter(i=>HD.byId.has(i)),m=new Map(),n=Math.max(1,ids.length-1);for(const at of[0,1])[...ids].sort((p,q)=>moods[p][at]-moods[q][at]).forEach((i,k)=>{const r=m.get(i)||[];r[at]=k/n;m.set(i,r)});return m})();
 const rushOf=s=>ranksOf().get(s.i)?.[0],moodOf=s=>{const r=rushOf(s);return r==null?'Not measured':MOODS[Math.min(2,Math.floor(r*3))]};
-watchers.push(k=>{if(k!=='mood')return;moods=HD.store.get('mood',{});moodRanks=null;delete groupCache.mood;if(HD.query.pick.mood||HD.query.not.mood){seen=null;HD.refresh('songs','albums')}HD.refresh('filter');paintMood()});
+watchers.push(k=>{if(k!=='mood')return;moods=HD.store.get('mood',{});moodRanks=null;delete groupCache.mood;asked_={};if(uses('mood')){seen=null;HD.refresh('songs','albums')}HD.refresh('filter');paintMood()});
 
 /* the excerpt as the sound of one channel. A FLAC file can be entered at any frame, so only that part is read */
 async function excerptOf(s){const file=await openSong(s),h=await openFlac(file),secs=h.total/h.rate||s.d,from=Math.max(0,Math.min(60,secs-EXCERPT-5)),per=(file.size-h.start)/secs,b=await bytes(file,h.start+Math.floor(from*per),h.start+Math.ceil((from+EXCERPT+2)*per));let i=0;

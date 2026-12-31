@@ -1,7 +1,7 @@
 /* ---- playlists that fill themselves ---- a rule is {name, all, when: [{f, op, v}], limit, order}, saved under "rules" */
 const DAYS={played:{name:'Last played',of:s=>plays[s.i]?.[1]||0},added:{name:'Added',of:s=>s.m||0}};
 const NUMBERS={rate:{name:'Rating',unit:'stars',of:s=>rate[s.i]||0},plays:{name:'Plays',unit:'times',of:s=>plays[s.i]?.[0]||0},length:{name:'Length',unit:'minutes',of:s=>(s.d||0)/60}};
-const named=k=>k!=='al'&&k!=='rate'&&!!FILTERS[k],OPS=f=>NUMBERS[f]?{atleast:'is at least',atmost:'is at most'}:DAYS[f]?{within:'is in the last',notwithin:'is not in the last'}:f==='fav'?{is:'is'}:{is:'is',not:'is not'};
+const named=k=>!['al','rate','fav','heard'].includes(k)&&!!FILTERS[k],OPS=f=>NUMBERS[f]?{atleast:'is at least',atmost:'is at most'}:DAYS[f]?{within:'is in the last',notwithin:'is not in the last'}:f==='fav'?{is:'is'}:{is:'is',not:'is not'};
 const ORDERS={album:'By album',random:'In any order',newest:'Newest first',most:'Most played first',least:'Longest unheard first'};
 /* what one condition asks of a song. A condition this page doesn't know matches nothing */
 function meets({f,op,v}){if(!(named(f)||NUMBERS[f]||DAYS[f]||f==='fav')||!Object.hasOwn(OPS(f),op))return()=>false;

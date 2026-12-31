@@ -9,6 +9,7 @@ const HELP=[
   ['Back to where you were','<Alt+←> or the back button of the mouse goes to the search, the filter, the album or the tab before, and <Alt+→> forward again.',null,'history undo'],
   ['What you looked for last','Click the empty search box for your last searches and albums.',theBox,'recent history'],
   ['By a line you remember','Type some words of the lyrics in the search box or in <Ctrl+K>, in Tamil or in English letters.',theBox,'lyrics sung'],
+  ['Words that are a filter','“ilaiyaraaja 80s unplayed” finds the songs of Ilaiyaraaja from the 1980s that you never played. A decade, a language, “5 stars”, “favourites”, “played”, “unplayed” and, once the songs are measured, “calm” and “lively” work like this. If a title has the word too, Oli looks for the title and offers the filter above the songs.',theBox,'decade year language rating stars favourites never played calm lively'],
   ['Find or do anything','<Ctrl+K> finds songs, albums and people, and does nearly everything Oli can do. “+ 2 versions” there opens the other versions of a song, also with <→>. Details lists them too.',()=>visible_($('ck'))||$('q'),'commands versions'],
   ['Only some songs','Click names in Filter. Ctrl+click picks several. Right-click a name for all songs by that person, or to leave them out.',()=>inPane('filter'),'composer singer actor year genre'],
   ['Keep a search','“Save search”, beside the search box, or on a phone in the menu there, keeps the words and filters in the Playlists panel.',()=>visible_($('savesearch'))||$('q'),'save'],

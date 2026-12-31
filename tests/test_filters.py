@@ -74,7 +74,7 @@ def test_counts_ignore_own_filter(page):
 def test_every_filter(page):
     page.js("HD.setPick('c', 'deva')")
     got = {k: counts(page, k) for k in page.js("Object.keys(HD.FILTERS)")}
-    assert list(got) == "c a l dir act dec y lang g q lab mood rate folder al".split()
+    assert list(got) == "c a l dir act dec y lang g q lab mood rate fav heard folder al".split()
     assert (got["y"], got["lang"], got["g"], got["q"]) == ([("1995", 3)], [("Tamil", 3)], [("Soundtrack", 3)], [("16-bit / 44.1 kHz", 3)])
     assert (got["lab"], got["rate"], got["al"], got["dir"], got["act"]) == ([("Pyramid", 3)], [("Not rated", 3)], [("Aasai", 3)], [], []) and got["mood"] == [("Not measured", 3)]
 
