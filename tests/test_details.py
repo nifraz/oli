@@ -76,8 +76,72 @@ def test_songs_of_the_album(page):
     assert page.text("#det h3") == ["Gokulam song 5"] and page.text("#det .sg.on .cut") == ["Gokulam song 5"]
     page.tap("#det .sg", 6, clicks=2)
     assert page.js("[HD.state.queue.length, HD.state.pos]") == [9, 6]
+    page.js("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")  # the song that plays is shown a frame later
     about(page, "Alone")
     assert titles(page) == []
+
+
+ROWS = "document.querySelector('#det .sgs').getBoundingClientRect().top"
+
+
+def press(page, x, y, count=1):
+    for kind in ("mousePressed", "mouseReleased"):
+        page._mouse(kind, x, y, button="left", clickCount=count)
+
+
+@pytest.fixture
+def uneven(page):
+    """Every second song has many singers, so its facts are taller and the songs of the album stand lower."""
+    page.size(1400, 1700)
+    page.js("HD.albums.find(a => a.t === 'Gokulam').s.forEach((s, i) => { if (i % 2) s.a = Array.from({length: 24}, (_, k) => 'A Long Singer ' + k) })")
+    about(page, n=1)
+    return page
+
+
+def test_rows_wait_for_a_second_click(uneven):
+    """The first click marks the song at once. Its details, which move the rows, come when no second click can follow."""
+    page, top = uneven, uneven.js(ROWS)
+    press(page, *page.at("#det .sg", 0))
+    assert page.text("#det .sg.on .cut") == ["Gokulam song 1"] and page.text("#det h3") == ["Gokulam song 2"] and page.js(ROWS) == top
+    page.wait("document.querySelector('#det h3').textContent === 'Gokulam song 1'")
+    assert page.js(ROWS) < top - 50 and page.text("#det .sg.on .cut") == ["Gokulam song 1"] and page.js("HD.state.queue.length") == 0
+
+
+@pytest.mark.parametrize("count", [2, 1])
+def test_double_click_after_the_rows_moved(uneven, count):
+    """Also when it was too slow for the system, which then counts two single clicks."""
+    page = uneven
+    x, y = page.at("#det .sg", 0)
+    page.js("window.now_ = Date.now; const t = Date.now(); Date.now = () => t; 1")  # a busy computer must not make it slower than Oli allows
+    press(page, x, y)
+    page.wait("document.querySelector('#det h3').textContent === 'Gokulam song 1'")
+    assert not page.js(f"document.elementFromPoint({x}, {y}).closest('.sg')")
+    press(page, x, y, count)
+    page.js("Date.now = now_; 1")
+    assert page.js("[HD.state.queue.length, HD.state.pos]") == [9, 0]
+
+
+def test_second_click_follows_the_row(uneven):
+    page = uneven
+    page.js("window.now_ = Date.now; const t = Date.now(); Date.now = () => t; 1")
+    press(page, *page.at("#det .sg", 0))
+    page.wait("document.querySelector('#det h3').textContent === 'Gokulam song 1'")
+    press(page, *page.at("#det .sg", 0))
+    page.js("Date.now = now_; 1")
+    assert page.js("[HD.state.queue.length, HD.state.pos]") == [9, 0]
+
+
+def test_two_clicks_on_two_songs_play_nothing(uneven):
+    page = uneven
+    press(page, *page.at("#det .sg", 0))
+    press(page, *page.at("#det .sg", 4))
+    page.wait("document.querySelector('#det h3').textContent === 'Gokulam song 5'")
+    assert page.js("HD.state.queue.length") == 0
+    # what is shown from elsewhere meanwhile stays
+    press(page, *page.at("#det .sg", 0))
+    about(page, "Alone")
+    page.js("new Promise(r => setTimeout(r, 600))")
+    assert page.text("#det h3") == ["Alone song 1"]
 
 
 def test_songs_only_as_far_as_they_fit(page):

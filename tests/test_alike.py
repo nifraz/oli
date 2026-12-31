@@ -91,7 +91,7 @@ def test_versions_in_details(page):
     page.js("HD.about(HD.byId.get('s1')); 1")
     assert page.text(".versions .cut") == ["CD · Sony · 12 · 16-bit / 44.1 kHz", "Download · Sony · 24-bit / 48 kHz · short"]
     page.tap(".versions .sg", 1)
-    assert page.text("#det h3") == ["Kaadhal (Reprise)"]
+    page.wait("document.querySelector('#det h3').textContent === 'Kaadhal (Reprise)'")  # when no second click can follow
     page.js("HD.about(HD.byId.get('s3')); 1")
     assert page.text(".versions") == []
 
