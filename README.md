@@ -27,6 +27,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 - **Filters that combine:** composer, singer, lyricist, decade, language, genre, quality, label, rating, favourites, played or not, and folder. Each list can be
   searched, sorted by name or by number of songs, and made taller or shorter. Different spellings of one name, such as "S.P." and
   "S. P.", count as one. For others, such as Vani Jairam and Vani Jayaram, the check-up asks you once. A double-click on a name filters and plays, and the arrow keys and Enter do the same.
+- **Duets:** pick two singers, and a button in the heading asks for the songs that have both. The names of the song that plays have a dot.
 - **Back to where you were:** Alt+← or the back button of the mouse goes to the search, filter, album or tab before, at the same place in
   the list. The empty search box offers your last searches and albums.
 - **A strip of letters** beside long lists: click K, point at it for Ka, Ki and Ko, or drag along it. Sorted by year or time, it shows
@@ -51,6 +52,8 @@ to install. It only ever reads your music files. The pictures here are from a li
 - **What plays, in large:** press G, and the radio, the record or the cassette of your skin fills the screen, with the title and the next song. The
   screen stays on.
 - **Bookmarks and notes** at a moment of a song, shown on the progress bar, or for the whole song.
+- **Practise a part.** Press R, set where it starts and ends, and it comes again and again, at 50% to 125% of the speed and at the same pitch. With
+  timed lyrics it can be a line. Parts are saved with the song.
 - **A sleep timer** that gets quiet slowly.
 - **It goes on when the drive drops out.** The next three songs are kept in memory, and after that Oli waits for the drive.
 
@@ -60,6 +63,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 
 - **Home** brings back what you forgot: films released on this day or in the same week, albums you like and haven't played for a long time, and
   albums you never played. *Your week* counts what you played on each day. A wide window has two columns.
+- **Your mix for today:** about 30 songs that you like, have not heard for long or never played, each with its reason. It stays the same all day.
 - **Journeys:** choose two songs, and Oli finds a way from one to the other in which each song fits the one before it.
 - **Mixes** of songs like the one you pick, and an endless queue that goes on with similar songs.
 - **Five DJs,** each with one idea, who line up songs and say why each one is there.
@@ -88,7 +92,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 ![Now playing: the cover, the lyrics, the live view and the queue](screens/playing.webp)
 
 **Lyrics** follow the song. Tamil can be shown in English letters, or both. Tap along once to give each line its time, save that as an
-`.lrc` file, and *Sing along* with the words big on the whole screen. When the lyrics say who sings, each voice of a duet has a
+`.lrc` file, and *Sing along* with the words big on the whole screen, with a moving picture behind them if you like. When the lyrics say who sings, each voice of a duet has a
 colour, and you can pick your part: the lines of the other voice are dimmed.
 
 A song without lyrics shows the story of its film, or offers the words of another version. If you turn it on, Oli also looks for lyrics at
@@ -101,19 +105,22 @@ singer or composer, and the album of each song that is looked for. What is found
 
 - **A live picture of the sound:** a scrolling spectrogram with 13 colour sets. Point at it for the frequency, the note and the levels,
   drag back through the last five minutes, and double-click to play from there. Or see the whole song at once.
-- **Six views of it:** the curve beside its history, either of them alone, a waterfall, mountains, and a piano whose keys light up with the
+- **Seven views of it:** the curve beside its history, either of them alone, a waterfall, mountains, a note wheel, and a piano whose keys light up with the
   notes. A bar with the frequencies parts the left side from the right. The loudest tones have their names beside the curve. Colours, contrast, scale, range, lines and more can be set. Start from one of nine
   ready-made looks, or save your own.
 
-![The six views: curve and history, history only, curve only, waterfall, mountains and piano](screens/views.webp)
+![Six of the views: curve and history, history only, curve only, waterfall, mountains and piano](screens/views.webp)
 
+- **The note wheel** shows the twelve notes in a circle, how much each was heard, and the key that the song seems to be in. Click a note to make it Sa,
+  and it names the swaras.
 - **Balance:** music has much more bass than treble, so the picture lifts the treble by 3 dB an octave from 1 kHz. That can be changed or turned
   off. The levels that you read by pointing are always the real ones.
 - **Visuals:** six moving pictures made from the music. They look best on the full screen.
 - **Meters:** a stereo scope, loudness, balance and correlation of what you hear.
 - **The song's waveform** in the progress bar, coloured by its sound: red is bass, yellow is the middle with the voice, blue
   is high. Its loudness, true peak and tempo are in Details. If the file has a BPM tag, that is the tempo shown.
-- **Sound tools:** an equaliser of 10, 15 or 18 bands with 98 presets, filters for thousands of headphones from [AutoEq](https://github.com/jaakkopasanen/AutoEq), volume levelling, crossfade, skipping silence, and joining songs without a gap.
+- **Sound tools:** an equaliser of 10, 15 or 18 bands with more than 100 presets, filters for thousands of headphones from [AutoEq](https://github.com/jaakkopasanen/AutoEq), volume levelling, crossfade, skipping silence, and joining songs without a gap.
+- **Old recordings:** presets for songs from before 1980, from the eighties and from the nineties. Oli can choose by the year of each song, if you turn it on.
 - **Which speaker:** Oli can play through another one than the rest of the computer, and each can have its own equaliser. Browsers name the speakers
   only to a page that may use the microphone, so Oli asks for that once and closes it at once.
 
@@ -127,8 +134,8 @@ singer or composer, and the album of each song that is looked for. What is found
 
 ![Oli as it starts, and the skins Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text, Nineties, Record, Cinema, Lamps, Signboard and Palm leaf](screens/skins.webp)
 
-- **Fifteen skins:** Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text, Nineties, Record, Cinema, Lamps, Signboard, Palm leaf, and one that you mix yourself. Each has a light and a
-  dark form and draws the song's progress in its own way, from the needle of a dial to the reels of a tape. Cassette also puts album covers in plastic cases (or on a shelf of spines), splits albums into Side A and Side B, marks the playing song with a pen stroke, and turns the mini player into a cassette. Radio, Record, Cinema, Lamps, Signboard and Palm leaf have an object of their own too. Panels and buttons stay where they are.
+- **Sixteen skins:** Glass, Radio, Cassette, Kolam, Song book, Silk, Amplifier, Text, Nineties, Record, Cinema, Lamps, Signboard, Palm leaf, Compact Disc, and one that you mix yourself. Each has a light and a
+  dark form and draws the song's progress in its own way, from the needle of a dial to the reels of a tape. Cassette also puts album covers in plastic cases (or on a shelf of spines), splits albums into Side A and Side B, marks the playing song with a pen stroke, and turns the mini player into a cassette. Radio, Record, Cinema, Lamps, Signboard, Palm leaf and Compact Disc have an object of their own too. Panels and buttons stay where they are. If you turn it on, the skin follows the age of the song, from the radio to the Compact Disc.
 - **What plays, in large:** press `G`, and the object of the skin fills the window or the whole screen, to be seen from across the room.
 
 ![A record, a radio, oil lamps and a cinema in large, each with the song that plays](screens/stage.webp)

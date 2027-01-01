@@ -83,6 +83,8 @@ function giveUp(){bad.add(cur.i);failed++;if(!want){mark();return}
   if(failed>=3){want=false;failed=0;const end=queue.slice(Math.max(0,pos-2),pos+1).map(e=>/\.\w+$/.exec(e.s.f||'')?.[0].toLowerCase());HD.say(end[0]&&end[0]!=='.flac'&&end.every(x=>x===end[0])?'This browser cannot play these '+end[0]+' songs.':'Three songs in a row would not play. Is the drive connected?');paintState();return}
   HD.say('Cannot play '+cur.t+'. Skipping it.');mark();skipTimer=setTimeout(()=>HD.step(way,true),700)}
 
+/* what is practised now: {s: the song, a and b: from and to in seconds or null, rep: again and again, rate in percent}. See 8gb-practice.js */
+let drill=null;
 /* seconds of this song that are here already, from where it is */
 const ahead=a=>{const t=a.currentTime,b=a.buffered;for(let i=0;i<b.length;i++)if(b.start(i)<=t+.1&&t<=b.end(i))return b.end(i)>=a.duration-1||a.readyState===4&&a.networkState===1?1/0:b.end(i)-t;return 0}; // a browser that rests has as much as it wants
 /* Over a network the song that plays comes first. Others are loaded once it has enough for a while */
@@ -107,10 +109,10 @@ const growing=a=>Object.defineProperties(a,{duration:{configurable:true,get(){re
   currentTime:{configurable:true,get(){return PLACE.get.call(a)},set(t){const here=()=>{for(let i=0;i<a.buffered.length;i++)if(a.buffered.start(i)<=t&&t<a.buffered.end(i))return true;return false};
     if(!unfinished(a)||!HD.source.whole||a.src.endsWith('&whole=1')||noEnd(a)&&here())return PLACE.set.call(a,t);
     const on=!a.paused,u=a.u;a.at=t;a.due=true;a.addEventListener('loadedmetadata',()=>{if(a.u===u){PLACE.set.call(a,t);a.due=false}},{once:true});a.src=HD.source.whole(a.src);if(on)a.play().catch(()=>{})}}});
-const wire=a=>{if(!a.flow)growing(a);a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
-  a.onplay=a.onpause=mine(()=>{if(a.paused){if(!a.ended)endFade();note();joinNext()}paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark();paintLine()});a.onseeking=mine(()=>{last=a.currentTime;silentFrom=null});a.onseeked=mine(()=>{paintTime();paintLine()});
-  a.ontimeupdate=mine(()=>{listen(a);if(endIsSilent(a)){silentFrom=null;return over()}paintTime();prepare(a);joinNext();crossfade(a);paintLine();if(Math.abs(a.currentTime-savedAt)>5)savePlace()});a.ondurationchange=mine(paintTime);
-  a.onended=mine(()=>{listen(a);note();if(!tooEarly(a))return over();const s=cur,t=a.currentTime;if(!rescue(t))HD.driveGone().then(gone=>{if(cur===s&&want)gone?waitForDrive(t):over()})});a.onerror=()=>{if(!a.u)return;if(a.flow&&!a.lost)return otherwise(a);if(a===A[live])fail();else a.u=''}};A.forEach(wire);
+const wire=a=>{if(!a.flow){growing(a);a.defaultPlaybackRate=a.playbackRate=drill?drill.rate/100:1}a.preload='auto';const mine=f=>()=>{if(a===A[live]&&cur)f()};
+  a.onplay=a.onpause=mine(()=>{if(a.paused){if(!a.ended)endFade();note();joinNext()}paintState();savePlace()});a.onplaying=mine(()=>{failed=0;if(bad.delete(cur.i))mark();paintLine()});a.onseeking=mine(()=>{last=a.currentTime;silentFrom=null});a.onseeked=mine(()=>{paintTime();paintLine();drillAt()});
+  a.ontimeupdate=mine(()=>{listen(a);if(drillNow(a)){paintTime();paintLine()}else{if(endIsSilent(a)){silentFrom=null;return over()}paintTime();prepare(a);joinNext();crossfade(a);paintLine()}if(Math.abs(a.currentTime-savedAt)>5)savePlace()});a.ondurationchange=mine(paintTime);
+  a.onended=mine(()=>{listen(a);if(looping()){a.currentTime=drill.a;return start(a)}note();if(!tooEarly(a))return over();const s=cur,t=a.currentTime;if(!rescue(t))HD.driveGone().then(gone=>{if(cur===s&&want)gone?waitForDrive(t):over()})});a.onerror=()=>{if(!a.u)return;if(a.flow&&!a.lost)return otherwise(a);if(a===A[live])fail();else a.u=''}};A.forEach(wire);
 /* volume = slider x levelling x crossfade. The page can only turn songs down, so a positive gain counts as 1. */
 let volume_=setting('volume',100),muted=false,level=setting('level','ra'),fadeFor=setting('fade',0),fading=null;
 /* a song without tags is levelled by its measured loudness, to the -18 LUFS that ReplayGain aims at. The figure comes from this browser or from the server */
@@ -130,7 +132,7 @@ function endFade(){if(!fading)return;clearInterval(fading.timer);fading=null;con
 /* starts the next song while this one still sounds. Not into or out of songs shorter than two fades */
 function crossfade(a){if(!fadeFor||fading||!want||repeat==='one'||lastOne()||!a.duration||a.duration-a.currentTime>fadeFor)return;const n=follows(),e=queue[n],b=A[1-live];
   if(!e||n===pos||a.duration<2*fadeFor||b.u!==url(e.s)||!b.duration||b.duration<2*fadeFor)return;
-  fading={at:performance.now(),ms:Math.max(100,(a.duration-a.currentTime)*1000)};sleepCount();load(n,true,0,true);fading.timer=setInterval(volume,50)}
+  fading={at:performance.now(),ms:Math.max(100,(a.duration-a.currentTime)*1000/(a.playbackRate||1))};sleepCount();load(n,true,0,true);fading.timer=setInterval(volume,50)}
 
 /* saved so that the page can carry on after it is reopened */
 /* songs a to b of the queue. base holds their places in the order without shuffle */

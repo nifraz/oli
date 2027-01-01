@@ -17,7 +17,8 @@ import time
 from pathlib import Path
 from typing import NamedTuple
 
-KINDS = {"fav", "base", "lists", "smart", "rate", "rules", "presets", "phones", "log", "timed", "marks", "skips", "mood", "names", "tops"}
+KINDS = {"fav", "base", "lists", "smart", "rate", "rules", "presets", "phones", "log", "timed", "marks", "skips", "mood", "names", "tops",
+         "drills", "daily", "tonic"}
 LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # none that looks like another
 NAME, LABEL, KEY = 40, 60, 400  # characters
 BIGGEST = 8_000_000  # characters of one record. A playlist is one

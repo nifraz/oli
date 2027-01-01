@@ -608,3 +608,57 @@ def test_a_bar_with_the_frequencies_parts_the_sides(page):
     page.js("HD.live.set({channels: 'mix'})")
     assert page.wait("(p => p?.one && [p.mid])(HD.live.plan())") == [None]  # there is one side only
     assert page.errors == []
+
+
+# ---- the note wheel
+
+def test_key_from_the_notes(page):
+    """Songs in all twelve keys: the notes of their scale, with the chords I, IV and V, or i, iv and v."""
+    for at in range(12):
+        for minor, third in ((False, 4), (True, 3)):
+            heard = [0.0] * 12
+            for root in (0, 0, 5, 7):
+                for step in (0, 0, third, 7):
+                    heard[(at + root + step) % 12] += 1
+            assert page.js(f"HD.keyOf({heard})") == {"at": at, "minor": minor}, (at, minor)
+    assert page.js("HD.keyOf(Array(12).fill(1))") is None and page.js("HD.keyOf(Array(12).fill(0))") is None
+
+
+def test_the_wheel_hears_the_note(page):
+    page.js("HD.live.set({view: 'wheel'})")
+    play(page, 0, 300)
+    notes = page.js("HD.live.notes()")
+    assert [i for i, v in enumerate(notes["petals"]) if v > .1] == [11] and max(notes["heard"]) == notes["heard"][11]  # B, at 988 Hz
+    plan = page.js("(p => [p.panes.length, p.curves.length, p.wheel])(HD.live.plan())")
+    assert plan[:2] == [0, 0]
+    drawn = page.js(f"(() => {{ const c = document.querySelector('{OVER}'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = new Set(); for (let i = 0; i < d.length; i += 16) s.add(d[i] >> 3 << 10 | d[i + 1] >> 3 << 5 | d[i + 2] >> 3); return s.size }})()")
+    assert drawn > 10
+    page.js("HD.play(HD.songs, 1); window.high = 0; setInterval(() => high = Math.max(high, HD.live.notes().petals[6]), 50)")
+    page.wait("HD.audio.currentTime > 1.5")
+    assert page.js("high") < .05  # 3 kHz is an overtone, and not a note that somebody sings
+    page.js("HD.play(HD.songs, 2)")
+    page.wait("HD.live.notes().petals[6] > .1")  # F sharp, at 90 Hz. A new song starts afresh
+    assert page.js("HD.live.notes().heard[11]") < .05
+
+
+def test_sa_is_chosen_on_the_wheel(page):
+    page.js("HD.live.set({view: 'wheel'})")
+    play(page, 0, 30)
+    spot = "(() => { const w = HD.live.plan().wheel, a = (30 * %d - 90) * Math.PI / 180, r = HD.live.plan().R, b = document.querySelector('.live').getBoundingClientRect(); return [b.left + (w.x + w.r * .7 * Math.cos(a)) / r, b.top + (w.y + w.r * .7 * Math.sin(a)) / r] })()"
+    song = page.js("HD.songs[0].i")
+
+    def tap(n):
+        x, y = page.js(spot % n)
+        page._mouse("mouseMoved", x, y)
+        page._mouse("mousePressed", x, y, button="left", clickCount=1)
+        page._mouse("mouseReleased", x, y, button="left", clickCount=1)
+    tap(2)
+    assert page.js("HD.store.get('tonic')") == {song: 2}
+    page.wait(f"document.querySelector('{OVER}').getAttribute('aria-label').startsWith('Note wheel: Sa is D')")
+    tap(7)  # Sa is at the top now, so this is Pa, and it becomes Sa
+    assert page.js("HD.store.get('tonic')") == {song: 9}
+    page.key("ArrowRight", OVER)
+    assert page.js("HD.store.get('tonic')") == {song: 10}
+    tap(0)
+    assert page.js("HD.store.get('tonic')") == {} and page.errors == []
+    assert "damaged" in page.js("HD.importData({...HD.exportData(), tonic: {x: 12}}, 'merge')")

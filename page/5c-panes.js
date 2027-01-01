@@ -11,7 +11,7 @@ const PANETICKS={lock:false,merge:true,scov:true,sone:false,fbar:true,fnum:true,
 const PANESIZES={gap:[1,20,3],srow:[22,46,0],frow:[22,46,0],lsize:[12,36,0],lspace:[130,240,175],hsize:[90,240,136]};
 /* what these panels show, in the order they have at first */
 const PANEPARTS={dparts:{names:'Singers, music, lyrics',film:'Film, director, cast',sound:'Sound and volume',played:'Played and added',file:'File and folder',versions:'Versions of this song',songs:'Songs of this album, always at the bottom',more:'More by the composer'},
-  hrows:{start:'Start something',day:'On this day',week:'Your week',added:'New',old:'Not played for a long time',new:'Never played',year:'Your year'}},PANEOFF={dparts:'doff',hrows:'hoff'};
+  hrows:{start:'Start something',mix:'Your mix for today',day:'On this day',week:'Your week',added:'New',old:'Not played for a long time',new:'Never played',year:'Your year'}},PANEOFF={dparts:'doff',hrows:'hoff'};
 const paneFirst=style=>({style,...Object.fromEntries([...Object.entries(PANECHOICES).map(([k,l])=>[k,l[0][0]]),...Object.entries(PANESIZES).map(([k,x])=>[k,x[2]]),...Object.keys(PANEPARTS).flatMap(k=>[[k,Object.keys(PANEPARTS[k])],[PANEOFF[k],[]]])]),...PANETICKS,...PANESTYLES[style][2]});
 /* only what is right is taken, one by one */
 const paneRead=()=>{const had=setting('panels'),o=had&&typeof had==='object'?had:{},p=paneFirst(Object.hasOwn(PANESTYLES,o.style)?o.style:'snug');

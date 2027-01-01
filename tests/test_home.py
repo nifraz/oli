@@ -121,7 +121,7 @@ def test_details_line(at_home):
 
 TABS = "[...document.querySelectorAll('#tabs .tab')].map(e=>e.textContent)"
 OPEN = "document.querySelector('#tabs [aria-selected=true]').textContent"
-ROWS = "[...document.querySelectorAll('#home h3')].filter(e=>!e.closest('[data-r=start],[data-r=continue],[data-r=back]')).map(e=>e.textContent)"  # the albums that are suggested. "Start something" is always there
+ROWS = "[...document.querySelectorAll('#home h3')].filter(e=>!e.closest('[data-r=mix],[data-r=start],[data-r=continue],[data-r=back]')).map(e=>e.textContent)"  # the albums that are suggested. "Start something" is always there
 
 
 def tiles(page, row):
@@ -207,7 +207,7 @@ def test_rows(at_home):
     page = at_home([*many(*FILMS), *many(*old), *many("New 1", "New 2")], home=True, films=[(f, f"20{f[1:]}-12-24") for f in FILMS],
                    heard={**heard(400, *[i for t in old for i in ids(t, 1, 2, 3)]), **heard(1, *[i for t in FILMS for i in ids(t, 1)])})
     assert page.js(ROWS) == ["On this day, 24 December", "Not played for a long time", "Never played"]
-    assert page.text("#home h3")[:3] == ["Jump back in", "Start something", "On this day, 24 December"]
+    assert page.text("#home h3")[:4] == ["Jump back in", "Start something", "Your mix for Thursday", "On this day, 24 December"]
     assert tiles(page, "day") == FILMS[:5:-1]  # two rows of four, beside the parts on the left
     assert page.text("#home [data-r=day] .al .m")[0] == "2013, 13 years ago"
     page.click("#home [data-r=day] .all")

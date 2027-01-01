@@ -6,7 +6,7 @@ import pytest
 from test_bar import AASAI
 from test_layout import PAIRS
 
-NEW = ["record", "cinema", "lamps", "board", "leaf"]
+NEW = ["record", "cinema", "lamps", "board", "leaf", "cd"]
 OTHERS = ["glass", "radio", "cassette", "kolam", "book", "silk", "amp", "text", "nine", *NEW, "own"]
 DRAWN = ["radio", "cassette", "kolam", "book", "silk", "amp", "text", "nine", *NEW]
 ROW = ".pane[data-k=songs] .tr"
@@ -330,7 +330,7 @@ def test_pictures_in_the_settings(page):
     assert page.js("[...document.querySelectorAll('#skins canvas')].every(c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(x => x))")
     grounds = "[...document.querySelectorAll('#skins .sk')].map(e => getComputedStyle(e).backgroundColor + getComputedStyle(e).backgroundImage)"
     before = page.js(grounds)
-    assert len(set(before)) == 16
+    assert len(set(before)) == 17
     page.tap("#skins button", 2)
     assert saved(page)["skin"] == "radio" and page.text("#skins [aria-pressed=true]")[0].endswith("Radio") and page.js(grounds) == before
     assert not page.js("document.querySelector('#set').hidden") and "wooden" in page.text("#skinis")[0]
@@ -493,3 +493,18 @@ def test_only_oli_has_black_and_the_light_of_the_cover(page):
     assert page.js("!!document.querySelector('#light .cov') && document.body.classList.contains('whole')")
     page.js("HD.skin('oli')")
     assert css(page, "body", "background-color") == "rgb(0, 0, 0)"
+
+
+def test_the_skin_follows_the_age_of_the_song(page):
+    page.js("HD.skin('silk'); HD.settings('look')")
+    shape = "document.documentElement.dataset.shape"
+    dated = "(y => { for (const s of HD.songs) { s.sure = 0; s.al.y = y } HD.play(HD.songs, 0); HD.audio.pause(); return " + shape + " })"
+    assert page.js(f"{dated}('1965')") == "silk"  # off at first
+    page.click("#skinage")
+    assert [page.js(f"{dated}('{y}')") for y in ("1965", "1975-01-01", "1984", "1999", "2015", "")] == ["radio", "record", "cassette", "cd", "glass", "silk"]
+    page.js(f"{dated}('1984')")
+    assert page.js("document.querySelector('#skins [aria-pressed=true]').dataset.k") == "cassette"
+    page.reload()
+    assert page.js(f"{dated}('1975')") == "record"
+    page.js("HD.skin('kolam')")  # a skin that is chosen by hand stays
+    assert page.js(f"{dated}('1975')") == "kolam" and not page.js("document.querySelector('#skinage').checked") and page.errors == []

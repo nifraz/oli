@@ -29,18 +29,21 @@ const clockMenu=b=>{const s=cur;if(!ownTimes(s))return HD.timeLines();menuUnder(
 const timingBar=par=>{const d=el('div',null,par,'timing');el('span','Press Space when the marked line begins.',d);for(const[t,f]of[['Now',tapLine],['One back',tapBack],['Done',()=>endTiming(true)],['Cancel',()=>endTiming(false)]])el('button',t,d,'btn'+(t==='Now'?' go':'')).onclick=f};
 
 /* ---- singing along ---- the lines in big letters. Without times they roll as far as the song is, unless you have just moved them */
-let singAll=[],singOn=null,singMoved=-1e9,singAt=0;const sing=$('sing'),singWords=sing.querySelector('.words'),singLetters=letterChoice(sing.querySelector('.tools_'));
+let singAll=[],singOn=null,singMoved=-1e9,singAt=0;const sing=$('sing'),singWords=sing.querySelector('.words'),singLetters=letterChoice(sing.querySelector('.tools_'));put(el('button',null,sing.querySelector('.tools_'),'ic'),'rep','Practise a part (R)').onclick=()=>HD.practise();
 function paintSing(){if(!sing.open)return;singAll=[];singOn=null;singAt=0;singMoved=-1e9;singWords.replaceChildren();singWords.scrollTop=0;sing.querySelector('h2').textContent=cur?.t||'';sing.querySelector('.by').textContent=cur?[list(cur.a),cur.al?.t].filter(Boolean).join(' · '):'';singLetters.paint();paintParts();
   if(!cur?.ly||!window.LYRICS?.[cur.i]){el('p','This song has no lyrics.',singWords,'m');return}const l=linesOf(cur);for(const x of l){if(!x.t.trim()){el('div',null,singWords,'gap');continue}x.e=words(el('div',null,singWords,'line'+(sung(x)?'':' head')),x.t);if(x.at!=null)x.e.onclick=()=>A[live].currentTime=x.at}
   paintParts(l);singAll=inTime(l).filter(x=>x.e);singWords.classList.toggle('free',!singAll.length)}
 const singFrame=()=>{if(!sing.open)return;requestAnimationFrame(singFrame);const a=A[live],now=a.currentTime;if(singAll.length){const x=singAll.findLast(x=>x.at<=now+.05)||null;if(x===singOn)return;singOn?.e.classList.remove('on');singOn=x;x?.e.classList.add('on');singWords.scrollTo({top:x?x.e.offsetTop+x.e.offsetHeight/2-singWords.clientHeight/2:0,behavior:'smooth'})}
   else if(performance.now()-singMoved>6000){const to=(singWords.scrollHeight-singWords.clientHeight)*Math.min(1,now/(a.duration||cur?.d||1/0));singAt+=(to-singAt)*.12;if(Math.abs(singWords.scrollTop-singAt)>=1)singWords.scrollTop=singAt}};
-HD.sing=()=>{if(sing.open)return sing.close();if(!cur||cur.gone)return HD.say('Play a song first.');sing.showModal();withLyrics(paintSing);singWords.focus();requestAnimationFrame(singFrame);keepOn()};
+HD.sing=()=>{if(sing.open)return sing.close();if(!cur||cur.gone)return HD.say('Play a song first.');sing.showModal();paintSingPic();withLyrics(paintSing);singWords.focus();requestAnimationFrame(singFrame);keepOn()};
 const singMove=()=>{singMoved=performance.now();singAt=singWords.scrollTop};singWords.onwheel=singWords.ontouchmove=singMove;
 put(sing.querySelector('.shut'),'x','Close (Escape)').onclick=()=>sing.close();const singFull=()=>document.fullscreenElement?document.exitFullscreen():sing.requestFullscreen().catch(()=>HD.say('The browser did not allow full screen.'));put(sing.querySelector('.big_'),'full','Full screen').onclick=singFull;
-sing.onclose=()=>{if(document.fullscreenElement===sing)document.exitFullscreen()};
+/* a picture made from the sound behind the words. It needs the sound tools */
+const singPic=put(el('button',null,sing.querySelector('.tools_'),'ic'),'spectrum','Moving picture behind the words'),paintSingPic=()=>{const on=setting('singpic',false)===true&&snd.on;singPic.setAttribute('aria-pressed',on);sing.classList.toggle('pic_',on&&sing.open);HD.visuals.lend(on&&sing.open?sing:null)};
+singPic.onclick=async()=>{const on=!(setting('singpic',false)===true&&snd.on);if(on&&!snd.on)await snd.ask();if(on&&!snd.on)return;setSetting('singpic',on||undefined);paintSingPic()};HD.on('tools',()=>{if(sing.open)paintSingPic()});
+sing.onclose=()=>{sing.classList.remove('pic_');HD.visuals.lend(null);if(document.fullscreenElement===sing)document.exitFullscreen()};
 sing.onkeydown=e=>{if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT')return;const k=e.key.toLowerCase(),keys_=HD.KEYS,a=Object.keys(ACTIONS).find(a=>keys_[a]===k);if(k==='arrowup'||k==='arrowdown'){singWords.scrollBy(0,k==='arrowup'?-120:120);singMove()}else if(a==='full')singFull();
-  else if(['play','next','prev','back','forward','sing'].includes(a)&&!(k===' '&&e.target.tagName==='BUTTON'))ACTIONS[a][2]();else return;e.preventDefault();e.stopPropagation()};
+  else if(['play','next','prev','back','forward','sing','practise'].includes(a)&&!(k===' '&&e.target.tagName==='BUTTON'))ACTIONS[a][2]();else return;e.preventDefault();e.stopPropagation()};
 HD.on('song',paintSing);
 
 /* ---- the screen stays on ---- on a phone or a tablet, while the song that plays has words and they are in sight. The browser lets go whenever Oli is not in front, so it is asked again after that */

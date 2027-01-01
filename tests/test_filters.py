@@ -471,3 +471,72 @@ def test_only_visible_rows_and_speed(tmp_path, open_page):
 def test_empty_library(tmp_path, open_page):
     page = open_page(made_up(tmp_path / "x", []))
     assert titles(page) == [] and rows(page) == [] and page.errors == []
+
+
+# ---- any of the picked ones, or all of them together
+
+def test_duets(page):
+    choose_filter(page, "a")
+    both = "document.querySelector('.sec .both_')"
+    assert page.js(f"{both}.hidden")
+    pick(page, "a", "s p balasubrahmanyam")
+    assert page.js(f"{both}.hidden")  # one alone has nobody to be together with
+    pick(page, "a", "k s chithra", add=True)
+    assert sorted(titles(page)) == ["Meenamma", "Émile’s Tune"] and not page.js(f"{both}.hidden")
+    page.js(f"{both}.click()")
+    assert titles(page) == ["Meenamma"] and page.js(f"{both}.getAttribute('aria-pressed')") == "true"
+    assert page.js("document.querySelector('.sec option:checked').textContent").endswith("2 together")
+    assert dict(counts(page, "a")) == {"S. P. Balasubrahmanyam": 1, "K. S. Chithra": 1}  # only who is in these songs too
+    pick(page, "a", "k s chithra", add=True)
+    assert page.js("HD.query.both") == {} and titles(page) == ["Meenamma"]
+    pick(page, "a", "k s chithra", add=True)
+    assert len(titles(page)) == 2  # it begins with any of them again
+
+
+def test_duets_go_back_and_are_saved(page):
+    choose_filter(page, "a")
+    pick(page, "a", "s p balasubrahmanyam")
+    pick(page, "a", "k s chithra", add=True)
+    page.js("HD.setBoth('a', true)")
+    search = {"name": "Duets", "view": "songs", "sort": "album", "q": "", "pick": {"a": ["s p balasubrahmanyam", "k s chithra"]}, "both": ["a", "nonsense"]}
+    page.js("HD.setPick('a', null)")
+    assert len(titles(page)) > 2
+    page.js(f"HD.openSearch({json.dumps(search)})")
+    assert titles(page) == ["Meenamma"] and page.js("HD.query.both") == {"a": True}
+    page.js("HD.setPick('a', null)")
+    page.js("history.back()")
+    page.wait("HD.query.both.a")
+    assert titles(page) == ["Meenamma"] and page.errors == []
+
+
+def test_not_together_where_a_song_has_one(page):
+    """A song has one year, so there is nothing to choose."""
+    choose_filter(page, "y")
+    pick(page, "y", "1995")
+    pick(page, "y", "2000", add=True)
+    assert page.js("document.querySelector('.sec .both_').hidden") and len(titles(page)) == 6
+
+
+def test_the_names_of_the_song_that_plays_are_marked(page):
+    choose_filter(page, "a")
+    page.js("for (const a of HD.players) { a.play = () => Promise.resolve(); a.onerror = null } HD.play(HD.songs.filter(s => s.t === 'Meenamma'), 0)")
+    marked = "[...document.querySelectorAll('.sec')][0].querySelectorAll('.fr.plays_').values().map(r => r.querySelector('.cut').textContent).toArray().sort()"
+    assert page.js(marked) == ["K. S. Chithra", "S. P. Balasubrahmanyam"]
+    page.js("HD.play(HD.songs.filter(s => s.t === 'Pulveli'), 0)")
+    assert page.js(marked) == ["Unnikrishnan"]
+
+
+def test_a_finger_can_pick_several(page):
+    page.phone()
+    page.js("HD.ui.show('filter')")
+    choose_filter(page, "c")
+    assert page.js("!document.querySelector('.also_')")
+    pick(page, "c", "deva")
+    label = "[...document.querySelectorAll('.sec')[0].querySelectorAll('.also_')].map(b => b.getAttribute('aria-label'))"
+    assert page.js(label) == ["Also A. R. Rahman"]
+    page.finger(".sec .also_")
+    page.wait("HD.query.pick.c?.size === 2")
+    page.wait(f"{label}.join() === 'Unpick A. R. Rahman,Unpick Deva'")
+    page.finger(".sec .also_")
+    page.wait("HD.query.pick.c?.size === 1")
+    assert page.js(PICKED) == {"c": ["deva"]} and page.errors == []

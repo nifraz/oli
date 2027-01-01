@@ -134,8 +134,8 @@ def presets(tmp_path, songs):
 def test_preset_choice(presets):
     page = presets
     groups = page.js(f"[...document.querySelectorAll('{EQ} optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)])")
-    assert groups[0] == ["Your headphones", ["KZ AS16 Pro", "Moondrop Chu II"]] and [g[0] for g in groups] == ["Your headphones", "Genres", "Tone & space", "More"]
-    assert "Rock" in groups[3][1] and "Bass boost" in groups[3][1]  # yours, and those that come with Oli
+    assert groups[0] == ["Your headphones", ["KZ AS16 Pro", "Moondrop Chu II"]] and [g[0] for g in groups] == ["Your headphones", "Age of the recording", "Genres", "Tone & space", "More"]
+    assert "Rock" in groups[4][1] and "Bass boost" in groups[4][1]  # yours, and those that come with Oli
     page.set(f"{EQ} select", "KZ AS16 Pro")
     assert page.js("[HD.eq.on, HD.eq.name, HD.eq.bands[6]]") == [True, "KZ AS16 Pro", -2.1]
     assert page.js(f"document.querySelectorAll('{EQ} input[type=range]').length") == 15
@@ -447,3 +447,54 @@ def test_wheel_moves_a_band(tone):
     for selector, dy in [("#bands input", -100), ("#bands input", -100), ("#bands label .m", 100)]:
         wheel(page, selector, dy)
     assert page.js("HD.store.get('eq').bands.slice(0, 2)") == [.5, 0] and page.text("#bands .num")[0] == "0.5" and page.js("HD.store.get('eq').name") == "Custom"
+
+
+# ---- by the age of the recording
+
+AGED = f"{EQ} .aged_"
+
+
+def year(page, y):
+    page.js(f"HD.songs[0].al.y = '{y}'; HD.play(HD.songs, 0)")
+
+
+def test_presets_by_age(presets):
+    page = presets
+    page.set(f"{EQ} select", "Eighties")
+    assert page.js("[HD.eq.on, HD.eq.name, HD.eq.bands.length]") == [True, "Eighties", 10]
+    groups = page.js(f"[...document.querySelectorAll('{EQ} optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)])")
+    assert ["Age of the recording", ["Fifties to seventies", "Eighties", "Nineties"]] in groups and sum("Nineties" in g[1] for g in groups) == 1
+
+
+def test_by_the_year_of_the_song(presets):
+    page = presets
+    gains = "HD.eqAge()"
+    assert page.js(gains) == [None, [0] * 10]  # off at first
+    year(page, 1965)
+    page.click(AGED + " input")
+    assert page.js("HD.eq.on") and page.js("HD.store.get('settings').eqage") is True
+    name, old = page.js(gains)
+    assert name == "Fifties to seventies" and old[2] > 2 and old[6] < -2 and "1965" in page.text(AGED)[0]
+    year(page, 1995)
+    assert page.js(gains)[0] == "Nineties"
+    year(page, 2012)
+    assert page.js(gains) == [None, [0] * 10] and "as it is" in page.text(AGED)[0]
+    year(page, 1985)
+    page.set(f"{EQ} select", "Rock")  # beside any other preset
+    assert page.js(gains)[0] == "Eighties"
+    page.set(f"{EQ} select", "Nineties")  # but not on top of one of these
+    assert page.js(gains) == [None, [0] * 10]
+    page.set(f"{EQ} select", "Flat")
+    page.click(AGED + " input")
+    assert page.js(gains) == [None, [0] * 10] and "eqage" not in page.js("HD.store.get('settings')") and page.errors == []
+
+
+def test_the_year_is_heard(presets):
+    """A tone at 4 kHz is softer in a song of the sixties, and the boost elsewhere is counted so that nothing distorts."""
+    page = presets
+    year(page, 1965)
+    page.click(AGED + " input")
+    f = [125, 4000]
+    filters = page.js(f"(() => {{ const f = Float32Array.from({f}), m = new Float32Array(2), p = new Float32Array(2), all = [0, 0]; for (const b of HD.ageFilters()) {{ b.getFrequencyResponse(f, m, p); all[0] += 20 * Math.log10(m[0]); all[1] += 20 * Math.log10(m[1]) }} return all }})()")
+    assert filters[0] > 2 and filters[1] < -2
+    assert "Turned down" in " ".join(page.text(f"{EQ} .m"))

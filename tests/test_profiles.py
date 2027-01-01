@@ -603,11 +603,24 @@ def test_what_was_said_about_names_goes_along(two):
     assert b.js(STORE.format("names")) == {"chitra": {"to": "k s chithra", "n": "Chitra", "t": "K. S. Chithra"}} and b.js(STORE.format("tops")) == {"x": 160}
 
 
+def test_what_was_made_for_practice_goes_along(two):
+    """Parts of a song, its Sa and the mix of the day, which is the same on every device."""
+    a, b = two
+    a.js("HD.store.change('drills', () => ({x: [[1, 5.5, 'The high one', 75]]}), {}); HD.store.change('tonic', () => ({x: 0}), {}); HD.store.change('daily', () => ({'2026-12-24': [['x', 'You like it']]}), {}); 1")
+    synced(a)
+    synced(b)
+    assert [b.js(STORE.format(k)) for k in ("drills", "tonic", "daily")] == [{"x": [[1, 5.5, "The high one", 75]]}, {"x": 0}, {"2026-12-24": [["x", "You like it"]]}]
+    b.js("HD.store.change('daily', () => ({'2026-12-25': [['y', 'You like it']]}), {}); HD.store.change('tonic', () => ({}), {}); 1")
+    synced(b)
+    synced(a)
+    assert a.js(STORE.format("daily")) == {"2026-12-25": [["y", "You like it"]]} and a.js("HD.store.get('tonic', {})") == {}
+
+
 def test_a_server_that_does_not_know_all_kinds(two, monkeypatch):
     """One from before 3.5 refuses everything when there is something in it that it does not know. So that stays here, and the rest goes."""
     a, b = two
-    monkeypatch.setattr(people, "KINDS", people.KINDS - {"names", "tops"})
-    a.js("delete HD.source.kinds; HD.store.change('names', () => ({a: {no: 1}}), {}); HD.love([HD.songs[0]], true); 1")
+    monkeypatch.setattr(people, "KINDS", people.KINDS - {"names", "tops", "drills", "daily", "tonic"})
+    a.js("delete HD.source.kinds; HD.store.change('drills', () => ({x: [[1, 5, '', 75]]}), {}); HD.store.change('names', () => ({a: {no: 1}}), {}); HD.love([HD.songs[0]], true); 1")
     synced(a)
     synced(b)
     assert len(b.js(STORE.format("fav"))) == 1 and b.js("HD.store.get('names', {})") == {}

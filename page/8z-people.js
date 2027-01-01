@@ -17,7 +17,7 @@ const byName_=k=>({take:()=>new Map(HD.store.get(k,[]).map(({name,...r})=>[name,
 const byId_=k=>({take:()=>new Map(Object.entries(HD.store.get(k,{}))),put:m=>HD.store.change(k,()=>Object.fromEntries(m))});
 const SYNCED={fav:{take:()=>new Map(HD.store.get('fav',[]).map(i=>[i,1])),put:m=>HD.store.change('fav',()=>[...m.keys()])},lists:{take:()=>new Map(HD.store.get('lists',[]).filter(l=>!l.shared).map(({name,...r})=>[name,r])),
     /* those that are shared come from elsewhere (8z-shared.js), and give way when one's own has their name */
-    put:m=>HD.store.change('lists',old=>{const all=[...m].map(([name,r])=>({name,...r}));for(const l of old)if(l.shared)all.push({...l,name:free(l.name,all)});return all},[])},smart:byName_('smart'),rules:byName_('rules'),presets:byName_('presets'),phones:byName_('phones'),rate:byId_('rate'),timed:byId_('timed'),marks:byId_('marks'),skips:byId_('skips'),mood:byId_('mood'),names:byId_('names'),tops:byId_('tops'),
+    put:m=>HD.store.change('lists',old=>{const all=[...m].map(([name,r])=>({name,...r}));for(const l of old)if(l.shared)all.push({...l,name:free(l.name,all)});return all},[])},smart:byName_('smart'),rules:byName_('rules'),presets:byName_('presets'),phones:byName_('phones'),rate:byId_('rate'),timed:byId_('timed'),marks:byId_('marks'),skips:byId_('skips'),mood:byId_('mood'),names:byId_('names'),tops:byId_('tops'),drills:byId_('drills'),daily:byId_('daily'),tonic:byId_('tonic'),
   log:{take:()=>new Map(HD.store.get('log',[]).map(e=>[e[0]+'|'+e[1],e[2]]))},
   base:{take:()=>{const n=logCount(HD.store.get('log',[])),all=HD.store.get('plays',{}),m=new Map();for(const i in all){const[k,at]=n.get(i)||[0,0],b=all[i][0]-k;if(b>0)m.set(i,[b,!at||all[i][1]>at+7200?all[i][1]:sync.known.base?.get(i)?.[1]??0])}return m}}};
 /* the plays, from both. ids: the songs that something came for */
@@ -68,7 +68,7 @@ const agree3=(k,o,mine,theirs,newer)=>k==='log'?mine===null||theirs===null?newer
     sync.ready=true;for(const x of kinds)look_(x,false);saveWhen()};
 
   /* a server from before 3.5 refuses all that comes when it does not know one kind of it. Those wait here until it is a newer one */
-  const NEWER=['names','tops'],goes=k=>HD.source.kinds?HD.source.kinds.includes(k):!NEWER.includes(k);
+  const NEWER=['names','tops','drills','daily','tonic'],goes=k=>HD.source.kinds?HD.source.kinds.includes(k):!NEWER.includes(k);
   const PARTS=2000,LONG=3e6;
   const once=async()=>{for(let n=0;n<200;n++){lookNow();const all=[];let long=0,more=false;for(const k of kinds.filter(goes))for(const[key,[at,v]]of sync.when[k]){if(key.length>400)continue;const size=typeof v==='object'?JSON.stringify(v).length:20;if(all.length&&(all.length>=PARTS||long+size>LONG)){more=true;break}long+=size;all.push([k,key,v,at])}
       const p=PROFILE,r=await askServer('sync',{since:sync.rev,changes:all});if(p!==PROFILE)return;if(Number.isFinite(r.now))sync.offset=r.now-Date.now()/1000;

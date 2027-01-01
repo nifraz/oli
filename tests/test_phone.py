@@ -321,7 +321,7 @@ def test_now_playing_has_the_waveform(sheet):
     assert not sheet.js(f"{SEEN}('.mprog canvas')") and sheet.js(f"{SEEN}('.mprog input')")
 
 
-@pytest.mark.parametrize("skin", ["radio", "cassette", "kolam", "book", "silk", "amp", "text", "nine", "glass", "record", "cinema", "lamps", "board", "leaf"])
+@pytest.mark.parametrize("skin", ["radio", "cassette", "kolam", "book", "silk", "amp", "text", "nine", "glass", "record", "cinema", "lamps", "board", "leaf", "cd"])
 def test_now_playing_and_the_bar_in_every_skin(sheet, skin):
     sheet.js(f"HD.skin('{skin}'); 1")
     sheet.wait(f"{INK} > 100")

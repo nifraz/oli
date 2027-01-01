@@ -4,7 +4,7 @@ import pytest
 from test_mini import CLIPPED, W, opened, page, sized  # noqa: F401
 
 
-@pytest.mark.parametrize("name", ["oli", "glass", "radio", "cassette", "kolam", "book", "silk", "amp", "text", "nine", "record", "cinema", "lamps", "board", "leaf", "own"])
+@pytest.mark.parametrize("name", ["oli", "glass", "radio", "cassette", "kolam", "book", "silk", "amp", "text", "nine", "record", "cinema", "lamps", "board", "leaf", "cd", "own"])
 def test_mini_player_in_a_skin(page, name):  # noqa: F811
     mini = opened(page)
     page.js("HD.whole.learn(HD.songs.find(s => s.t === 'Pulveli'), {v: 2, wave: Array.from({length: 2000}, (_, i) => 60 + i % 190)}); 1")
@@ -41,7 +41,8 @@ MOVES = {
     "cinema": "b => [b.querySelectorAll('.th-frame.lit').length]",
     "lamps": "b => [b.querySelectorAll('.th-lamp.lit').length]",
     "board": "b => [+b.querySelector('.th-paintin').getAttribute('width')]",
-    "leaf": "b => [b.querySelectorAll('.th-bar.lit').length]"}
+    "leaf": "b => [b.querySelectorAll('.th-bar.lit').length]",
+    "cd": "b => [parseFloat(b.querySelector('.th-laser').style.transform.slice(11)), +b.querySelector('.th-read').getAttribute('stroke-width')]"}
 
 
 def test_things(page):  # noqa: F811

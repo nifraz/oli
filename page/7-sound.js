@@ -36,6 +36,17 @@ if(IS_FILE)folderStore().then(async h=>{if(!h||snd.handle)return;snd.handle=h;if
 const LOUDEST=15,FREQUENCIES={10:[32,64,125,250,500,1000,2000,4000,8000,16000],15:[32,50,80,125,200,300,500,750,1200,1900,3000,4600,7000,11000,18000],18:[55,77,110,156,220,311,440,622,880,1200,1800,2500,3500,5000,7000,10000,14000,20000]};
 /* the presets of Oli are those of github.com/xSwagboy69x/EQ-Presets, for 18 bands, in presets-pack.json. These few are more, for 10 bands, and your own file _Player/presets.json adds to them */
 const PRESETS={'Bass boost':[6,5,4,2,.5,0,0,0,0,0],'Less bass':[-6,-5,-4,-2,-.5,0,0,0,0,0],'Treble boost':[0,0,0,0,0,.5,2,3.5,5,6],'Less treble':[0,0,0,0,0,-.5,-2,-3.5,-5,-6],'Voices':[-3,-2.5,-1,1,2.5,3.5,3,1.5,0,-1],'Bass and treble':[5,4,2,0,-1,-1,0,2,4,5],'Quiet listening':[7,5,2.5,.5,0,0,.5,1.5,3.5,5],'Small speakers':[-6,-2,3,3,1.5,0,0,1,2,2],'Warm':[2,2.5,2.5,2,1,0,-1,-2,-2.5,-3],'Clear':[-1,-1,-1.5,-2,-1,.5,2,3,2.5,2]};
+/* ---- by the age of the recording ---- measured on 176 film songs, 22 of each decade. Old ones have little below 100 Hz and above 8 kHz, where there is only rumble and hiss to lift, and much around 2 to 4 kHz, which sounds sharp.
+   So these even out what lies between, towards how songs sound since 2010, and leave the ends alone */
+const AGES={old:['Fifties to seventies',[-4,0,4,3,2.5,-.5,-3.5,-2,0,-4]],e80:['Eighties',[0,3,2.5,2.5,2,0,-2,-3,.5,0]],n90:['Nineties',[1.5,3.5,1.5,2.5,1.5,-.5,-1.5,-3.5,-2.5,-1]]},AGENAMES=Object.values(AGES).map(x=>x[0]);
+for(const[n,b]of Object.values(AGES))PRESETS[n]=b;
+/* the year of the film where it is known for sure, since an album can be a later collection */
+const yearMade=s=>+String(s?.sure&&s.film?.r||s?.al?.y||'').slice(0,4)||0,ageKey=s=>{const y=yearMade(s);return!y||y>=2000?null:y<1980?'old':y<1990?'e80':'n90'};
+/* what counts for the song that plays, if that is turned on. Not on top of one of these presets */
+const byAge=()=>setting('eqage',false)===true,ageNow=()=>byAge()&&cur&&!(AGENAMES.includes(eq.name)&&!eq.own)?AGES[ageKey(cur)]||null:null,ageBands=()=>ageNow()?.[1]||Array(10).fill(0);
+/* for the tests */HD.eqAge=()=>[ageNow()?.[0]||null,ageBands()];HD.ageFilters=()=>snd.age||[];
+HD.setAge=on=>{setSetting('eqage',on?true:undefined);if(on&&!eq.on)HD.setEq({on:true});if(snd.on)chain();HD.refresh('eq');tell('eq')};
+HD.on('song',()=>{if(!byAge())return;if(snd.on)gains();HD.refresh('eq')});
 let fetchedPack=null;
 const packOf=()=>window.EQ_PRESETS||window.INFO?.eqPack||fetchedPack;
 if(!IS_FILE&&!window.EQ_PRESETS)fetch('presets-pack.json').then(r=>r.ok?r.json():null).then(d=>{if(d?.presets){fetchedPack=d;HD.refresh('eq');tell('eq')}}).catch(()=>{});
@@ -54,7 +65,7 @@ const curveOf=(filters,rate)=>{const sums=audibleOf(filters,rate).map(f=>peqSums
 HD.peqAt=(filters,hz,rate=48000)=>curveOf(filters,rate)(hz);
 const bandQ=n=>n===10?1.41:n===15?2.15:2.87,bandFilters=bands=>bands.map((g,i)=>({k:'PK',f:FREQUENCIES[bands.length][i],g,q:bandQ(bands.length)}));
 /* how far to turn down, in dB. "down" is for when it is on: the top of the curve of all filters, since neighbours add up to more than the highest slider. "same" makes the sound without them as loud as with them. For that every octave counts the same, which is about how loud music is to the ear */
-const eqRate=()=>snd.context?.sampleRate||48000,eqFilters=()=>audibleOf([...bandFilters(eq.bands),...eq.phones.on?eq.phones.filters:[]],eqRate());
+const eqRate=()=>snd.context?.sampleRate||48000,eqFilters=()=>audibleOf([...bandFilters(eq.bands),...bandFilters(ageBands()),...eq.phones.on?eq.phones.filters:[]],eqRate());
 const eqDown=()=>{const rate=eqRate(),all=eqFilters();if(!all.length)return{down:0,same:0};
   const at=curveOf(all,rate),top=rate*.499;let down=0,sum=0,n=0;for(let i=0;i<=300;i++){const hz=10*(top/10)**(i/300),g=at(hz);down=Math.max(down,g);if(hz>=40&&hz<=16000){sum+=10**(g/10);n++}}for(const f of all)down=Math.max(down,at(f.f));return{down,same:down-10*Math.log10(sum/n)}};
 /* "Filter 1: ON PK Fc 105 Hz Gain -3.2 dB Q 0.70". The line with Preamp is not needed: Oli works out itself how far to turn down */
@@ -68,9 +79,9 @@ const allTheirs=()=>({...PRESETS,...packOf()?.presets,...window.INFO?.presets}),
   eqChanged=()=>{const b=presetNow();return!!b&&(b.length!==eq.bands.length||b.some((v,i)=>v!==eq.bands[i]))},eqName=()=>eq.name+(eqChanged()?', changed':'');
 /* after it is turned off, the song stays as loud as it was. Or whatever is louder would seem to be better */
 let matching=false;HD.on('song',()=>{if(!matching)return;matching=false;if(snd.on)gains();HD.refresh('eq')});
-function gains(){const t=snd.context.currentTime;snd.bands.forEach((b,i)=>b.gain.setTargetAtTime(eq.on?eq.bands[i]:0,t,.03));const{down,same}=eqDown();snd.pre.gain.setTargetAtTime(10**(-(eq.on?down:matching?same:0)/20),t,.03)}
-function chain(){snd.pre.disconnect();for(const b of[...snd.phones||[],...snd.bands])b.disconnect();const rate=snd.context.sampleRate;snd.phones=eq.on&&eq.phones.on?audibleOf(eq.phones.filters,rate).map(f=>snd.context.createIIRFilter(...peqSums(f,rate))):[];const n=eq.bands.length;snd.bands=FREQUENCIES[n].map((f,i)=>{const b=snd.context.createBiquadFilter();b.type='peaking';b.frequency.value=f;b.Q.value=bandQ(n);b.gain.value=eq.on?eq.bands[i]:0;return b});
-  let last=snd.pre;for(const b of[...snd.phones,...snd.bands])last=last.connect(b);last.connect(snd.analyser);gains()}
+function gains(){const t=snd.context.currentTime;snd.bands.forEach((b,i)=>b.gain.setTargetAtTime(eq.on?eq.bands[i]:0,t,.03));{const age=ageBands();snd.age?.forEach((b,i)=>b.gain.setTargetAtTime(eq.on?age[i]:0,t,.03))}const{down,same}=eqDown();snd.pre.gain.setTargetAtTime(10**(-(eq.on?down:matching?same:0)/20),t,.03)}
+function chain(){snd.pre.disconnect();for(const b of[...snd.phones||[],...snd.age||[],...snd.bands])b.disconnect();const rate=snd.context.sampleRate;snd.phones=eq.on&&eq.phones.on?audibleOf(eq.phones.filters,rate).map(f=>snd.context.createIIRFilter(...peqSums(f,rate))):[];const make=all=>FREQUENCIES[all.length].map((f,i)=>{const b=snd.context.createBiquadFilter();b.type='peaking';b.frequency.value=f;b.Q.value=bandQ(all.length);b.gain.value=eq.on?all[i]:0;return b});snd.bands=make(eq.bands);snd.age=byAge()?make(ageBands()):[];
+  let last=snd.pre;for(const b of[...snd.phones,...snd.age,...snd.bands])last=last.connect(b);last.connect(snd.analyser);gains()}
 HD.setEq=change=>{if(change.bands&&!levels(change.bands))return;const n=eq.bands.length,was=eq.on;eq={...eq,...change};if(eq.on)matching=false;else if(was&&snd.on)matching=true;eq.bands=limited(eq.bands);eq.phones=phonesOf(eq.phones);HD.store.put('eq',eq);if(snd.on)eq.bands.length===n&&!change.phones&&(eq.on===was||!eq.phones.on)?gains():chain();tell('eq')};
 
 const HEADPHONES=/\b(kz|moondrop|sony|skullcandy|sennheiser|akg|audio-technica|beyerdynamic|bose|jbl|shure|hifiman|airpods|buds|iem|(head|ear)phones?)\b/i;
@@ -78,7 +89,9 @@ const toolsNote=body=>{const d=el('div',null,body,'none');d.append(ic('vol'));co
   d.update=()=>{p.textContent=HD.source.supportsDirectAudio?'Click below or press Play to turn on the equaliser, spectrum and meters.':'This needs access to your music folder. The page only reads it. After the browser restarts, it asks again the first time you press play.'};d.update();return d};
 HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('button','',tools,'btn right'),box=el('div',null,body);box.id='eq';
   const row=el('div',null,box,'row'),pick=el('select',null,row);pick.setAttribute('aria-label','Preset');
-  const keep=el('button','Save',row,'btn keep'),undo=el('button','Undo',row,'btn undo'),save=el('button','Save as…',row,'btn save'),feqIn=el('input',null,row),info=el('div','',box,'m s'),bands=el('div',null,box);bands.id='bands';const phones=phonesPart(box,()=>head(),()=>paint());
+  const keep=el('button','Save',row,'btn keep'),undo=el('button','Undo',row,'btn undo'),save=el('button','Save as…',row,'btn save'),feqIn=el('input',null,row),info=el('div','',box,'m s'),aged=el('label',null,box,'c aged_'),ageOn=el('input',null,aged),ageSaid=el('span','',aged),bands=el('div',null,box);bands.id='bands';const phones=phonesPart(box,()=>head(),()=>paint());
+  ageOn.type='checkbox';ageOn.onchange=()=>HD.setAge(ageOn.checked);aged.hint='Brings back warmth and takes the sharpness off, as far as the recording needs it. It works together with any other preset';
+  const paintAge=()=>{ageOn.checked=byAge();const y=yearMade(cur),a=ageNow();ageSaid.textContent='Even out old recordings by their year'+(!byAge()||!cur?'':a?'. This one: '+y+', “'+a[0]+'”':AGENAMES.includes(eq.name)&&!eq.own?'. Not while one of these presets is chosen':y?'. This one: '+y+', as it is':'. This one has no year')};
   feqIn.type='file';feqIn.accept='.feq,.json';feqIn.hidden=true;
   const own=()=>HD.store.get('presets',[]),edited=()=>presetNow()?{}:{name:'Custom',own:false};
   keep.hint='Keep the changes in this preset';undo.hint='Back to the preset as it was';
@@ -106,12 +119,12 @@ HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('butto
   const paint=()=>{note.update?.();note.hidden=snd.on;box.hidden=on.hidden=!snd.on;if(!snd.on)return;on.textContent=eq.on?'On':'Off';on.classList.toggle('go',eq.on);on.setAttribute('aria-pressed',eq.on);
     const pack=packOf(),packPresets=pack?.presets||{},packCats=pack?.categories||{};
     const theirs=allTheirs(),names=Object.keys(theirs),mine=names.filter(n=>HEADPHONES.test(n));
-    const moreNames=[...new Set([...Object.keys(PRESETS),...Object.keys(window.INFO?.presets||{})])].filter(n=>!mine.includes(n)&&(!packPresets[n]||window.INFO?.presets?.[n]));
+    const moreNames=[...new Set([...Object.keys(PRESETS),...Object.keys(window.INFO?.presets||{})])].filter(n=>!mine.includes(n)&&!AGENAMES.includes(n)&&(!packPresets[n]||window.INFO?.presets?.[n]));
     const packOnly=Object.keys(packPresets).filter(n=>!mine.includes(n)&&!moreNames.includes(n));
     const genres=packOnly.filter(n=>packCats[n]==='Genres'),tones=packOnly.filter(n=>packCats[n]!=='Genres');
     pick.replaceChildren();
-    for(const[label,list]of[['',['Flat','Custom']],['Saved by you',own().map(p=>p.name)],['Your headphones',mine],['Genres',genres],['Tone & space',tones],['More',moreNames]]){if(!list.length)continue;const p=label?el('optgroup',null,pick):pick;if(label)p.label=label;for(const n of list.sort(label?compare:()=>0))el('option',n,p).value=label==='Saved by you'?'own:'+n:n}
-    named();phones.paint();bands.replaceChildren(picture);bands.classList.toggle('off_',!eq.on);box.classList.toggle('off',!eq.on);
+    for(const[label,list]of[['',['Flat','Custom']],['Saved by you',own().map(p=>p.name)],['Your headphones',mine],['Age of the recording',[...AGENAMES]],['Genres',genres],['Tone & space',tones],['More',moreNames]]){if(!list.length)continue;const p=label?el('optgroup',null,pick):pick;if(label)p.label=label;for(const n of list.sort(label&&label!=='Age of the recording'?compare:()=>0))el('option',n,p).value=label==='Saved by you'?'own:'+n:n}
+    named();paintAge();phones.paint();bands.replaceChildren(picture);bands.classList.toggle('off_',!eq.on);box.classList.toggle('off',!eq.on);
     FREQUENCIES[eq.bands.length].forEach((f,i)=>{const l=el('label',null,bands),v=el('span',eq.bands[i].toFixed(1),l,'num'),r=el('input',null,l);r.type='range';r.min=-LOUDEST;r.max=LOUDEST;r.step=.1;r.dataset.notch=.5;r.value=eq.bands[i];fill(r);r.hint='Double-click for 0';r.setAttribute('aria-label',f+' Hz');el('span',f>=1000?f/1000+'k':f,l,'m');
       r.oninput=()=>{fill(r);const x=+r.value;v.textContent=x.toFixed(1);HD.setEq({...edited(),bands:eq.bands.with(i,x)});named();head();phones.offer()};r.ondblclick=()=>{r.value=0;r.oninput()}});head()};
   const again=()=>{HD.refresh('eq');tell('eq')};watchers.push(k=>(k==='presets'||k==='phones')&&again());HD.onLibrary(again);

@@ -13,6 +13,8 @@ const ARM={x:236,y:36,cx:104,cy:96,long:120,from:76,to:36},armAt=p=>{const{x,y,c
 /* lamps in three rows, the shortest at the top: [x, y] of each, in the order they are lit */
 const LAMPS=[[7,84],[9,124],[11,168]].flatMap(([n,y])=>Array.from({length:n},(_,i)=>[160+(i-(n-1)/2)*27,y]));
 
+/* the disc: its middle, how big it is, and where the first song begins */
+const DISC={x:237,y:83,r:70,from:23};
 Object.assign(THINGS,{
   radio:{name:'Radio',w:320,h:204,
     text:{one:[44,92,56,9,'th-dial'],two:[100,92,48,9,'th-dial'],three:[172,92,56,9,'th-dial'],four:[226,92,52,9,'th-dial'],t:[66,150,188,15,'th-gold th-mid th-title'],a:[66,171,188,10,'th-gold th-mid']},
@@ -41,6 +43,21 @@ Object.assign(THINGS,{
       `<g class="th-disc" style="transform-origin:${cx}px ${cy}px"><path d="M${cx} ${cy-28}A28 28 0 0 0 ${cx} ${cy+28}Z" fill="#e2ab35"/><path d="M${cx} ${cy-28}A28 28 0 0 1 ${cx} ${cy+28}Z" fill="#c43323"/><g fill="#1a1a1a" opacity=".75"><rect x="${cx-20}" y="${cy-9}" width="3" height="18"/><rect x="${cx-14}" y="${cy-6}" width="2" height="12"/><rect x="${cx+14}" y="${cy-8}" width="2.4" height="16"/></g></g><circle cx="${cx}" cy="${cy}" r="3" fill="#f3efe4" stroke="#0006" stroke-width=".6"/>`+
       `<circle cx="${x}" cy="${y}" r="17" fill="url(#th-steel-${id})" stroke="#0004"/><g class="th-arm" style="transform-origin:${x}px ${y}px"><path d="M${x-14} ${y}H${x+long-22}L${x+long-4} ${y+5}" fill="none" stroke="#8b9298" stroke-width="4.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M${x-14} ${y-1}H${x+long-22}" stroke="#fff9" stroke-width="1"/><rect x="${x+long-14}" y="${y-1}" width="20" height="9" rx="2" fill="#33383d" transform="rotate(14 ${x+long-4} ${y+4})"/><rect x="${x-22}" y="${y-5}" width="11" height="10" rx="2" fill="#6d747a"/></g><circle cx="${x}" cy="${y}" r="6.5" fill="#e6eaed" stroke="#0005"/>`},
     step(box,o){const e=box.querySelector('.th-arm');if(e)e.style.transform='rotate('+(o?.s?armAt(thOf(o)):armAt(0)-14).toFixed(2)+'deg)';thOn(box,o)}},
+
+  /* a case beside an open player. The laser goes from the inside to the outside, as it does on a real disc */
+  cd:{name:'Compact Disc',w:320,h:204,cover:[22,14,138,138],
+    text:{t:[20,163,202,14,'th-white th-title'],a:[20,182,202,10,'th-white'],no:[236,167,64,8,'th-lcd th-mid'],y:[236,178,64,11,'th-lcd th-mid']},
+    values(o){const s=o?.s||null,n=s?.al?.s?.indexOf(s)+1;return{t:thTitle(s),a:s?[thBy(s),s.al?.t].filter(Boolean).join(', '):'',no:n>0?'TRACK '+String(n).padStart(2,'0'):'NO DISC',y:(s?.al?.y||'').slice(0,4)||'- -'}},
+    svg:(o,id)=>{const{x,y,r,from}=DISC,wedge=(a,b,c,k)=>{const at=q=>(x+r*Math.cos(q*Math.PI/180)).toFixed(1)+' '+(y+r*Math.sin(q*Math.PI/180)).toFixed(1);return`<path d="M${x} ${y}L${at(a)}A${r} ${r} 0 0 1 ${at(b)}Z" fill="${c}" opacity="${k}"/>`};let rays='';for(const turn of[-62,118])for(let i=0;i<9;i++)rays+=wedge(turn+i*7,turn+i*7+7.5,`hsl(${i*36} 90% 62%)`,(.5-Math.abs(i-4)*.07).toFixed(2));
+      return `<defs><linearGradient id="th-deck-${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e6eaed"/><stop offset="1" stop-color="#aab3ba"/></linearGradient><radialGradient id="th-silver-${id}"><stop offset=".3" stop-color="#f3f6f8"/><stop offset=".75" stop-color="#c6ced5"/><stop offset="1" stop-color="#eef1f3"/></radialGradient></defs>`+
+      `<rect x=".5" y=".5" width="319" height="203" rx="9" fill="url(#th-deck-${id})" stroke="#0005"/><circle cx="${x}" cy="${y}" r="${r+5}" fill="#8a949c"/><circle cx="${x}" cy="${y}" r="${r+3}" fill="#20252a"/>`+
+      `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#th-silver-${id})"/>${rays}<circle class="th-read" cx="${x}" cy="${y}" r="${from}" fill="none" stroke="#14294f" stroke-opacity=".3" stroke-width="0"/>`+
+      [60,52,44,36].map(q=>`<circle cx="${x}" cy="${y}" r="${q}" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width=".5"/>`).join('')+
+      `<circle cx="${x}" cy="${y}" r="${from-2}" fill="#dfe5e9" stroke="#9aa4ac" stroke-width=".8"/><g class="th-disc" style="transform-origin:${x}px ${y}px">${Array.from({length:9},(_,i)=>`<rect x="${x-1}" y="${y-from+4.5}" width="2" height="${i%3?3:5}" fill="#6a757e" transform="rotate(${i*40} ${x} ${y})"/>`).join('')}</g><circle cx="${x}" cy="${y}" r="10" fill="#2a3036"/><circle cx="${x}" cy="${y}" r="6" fill="#c3cad0"/>`+
+      `<g class="th-laser"><path d="M${x+from} ${y}h${r-from}" stroke="none"/><circle cx="${x+from}" cy="${y}" r="5.5" fill="#ff2a1a" opacity=".3"/><circle cx="${x+from}" cy="${y}" r="2.2" fill="#ff2a1a"/></g>`+
+      `<rect x="9" y="8" width="157" height="150" rx="3" fill="#ffffff" fill-opacity=".55" stroke="#0006"/><rect x="9" y="8" width="11" height="150" rx="2" fill="#23282d"/>${Array.from({length:14},(_,i)=>`<path d="M11 ${18+i*10}h7" stroke="#555f68"/>`).join('')}<rect x="21" y="13" width="140" height="140" fill="#dfe4e8" stroke="#0004"/>`+
+      `<rect x="8" y="161" width="304" height="36" rx="5" fill="#15191d" stroke="#0008"/><rect x="232" y="164" width="72" height="30" rx="3" fill="#0d2a22" stroke="#000"/>`},
+    step(box,o){const p=thOf(o),{r,from}=DISC,e=box.querySelector('.th-laser'),q=box.querySelector('.th-read'),far=(r-from-2)*p;if(e)e.style.transform='translateX('+far.toFixed(1)+'px)';if(q){q.setAttribute('r',(from+far/2).toFixed(2));q.setAttribute('stroke-width',far.toFixed(2))}thOn(box,o)}},
 
   cinema:{name:'Cinema',w:320,h:204,cover:[42,34,236,94],
     text:{t:[58,132,204,14,'th-screen th-mid th-title']},values:o=>({t:thTitle(o?.s)}),

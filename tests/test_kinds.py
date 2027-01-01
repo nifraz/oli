@@ -376,11 +376,11 @@ def test_the_presets_of_oli(mixed):
     song(page, "mp3")
     page.wait(PLAYS)
     page.js("HD.ui.show('eq')")
-    page.wait("document.querySelectorAll('#eq optgroup').length === 3")
+    page.wait("document.querySelectorAll('#eq optgroup').length === 4")
     assert page.js("[HD.eq.bands.length, HD.eq.name, HD.eq.on]") == [18, "Flat", False]
     groups = page.js("[...document.querySelectorAll('#eq optgroup')].map(g => [g.label, [...g.children].map(o => o.textContent)])")
     pack = json.loads((build_player.PACK).read_text("utf-8"))["presets"]
-    assert [g[0] for g in groups] == ["Genres", "Tone & space", "More"] and set(groups[0][1] + groups[1][1]) == set(pack)
-    assert "Bass boost" in groups[2][1] and "Clear" not in groups[2][1]
+    assert [g[0] for g in groups] == ["Age of the recording", "Genres", "Tone & space", "More"] and set(groups[1][1] + groups[2][1]) == set(pack)
+    assert "Bass boost" in groups[3][1] and "Clear" not in groups[3][1]
     page.set("#eq select", "Clear")
     assert page.js("[HD.eq.on, HD.eq.name, HD.eq.bands]") == [True, "Clear", pack["Clear"]]

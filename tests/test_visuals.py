@@ -127,3 +127,21 @@ def test_without_webgl(_tones, open_page):
     play(page, 2)
     page.wait("document.querySelector('.pane[data-k=spectrum] select').value==='bars'")
     assert any("visuals" in x for x in page.js("said")) and page.errors == []
+
+
+def test_behind_the_words(page):
+    """The picture goes behind the words while you sing along, and back to its panel afterwards."""
+    play(page, 2)
+    page.js("HD.sing(); document.querySelector('#sing [aria-label=\"Moving picture behind the words\"]').click()")
+    page.wait("document.querySelector('#sing > .vis') && HD.visuals.stats().frames > 20", 40)
+    page.wait(f"{LIGHT}.then(l => l[0] > 60)")
+    page.js("HD.sing()")
+    page.wait("document.querySelector('.pane[data-k=spectrum] .vis:not([hidden])') && !document.querySelector('#sing > .vis')")
+    was = page.js("HD.visuals.stats().frames")
+    page.wait(f"HD.visuals.stats().frames > {was + 5}", 20)  # it goes on in the panel
+    page.set(".pane[data-k=spectrum] select", "bars")
+    page.js("HD.sing()")  # the choice stays
+    page.wait("document.querySelector('#sing > .vis:not([hidden])') && HD.visuals.stats().shown")
+    page.js("HD.sing()")
+    page.wait("!HD.visuals.stats().shown && document.querySelector('.pane[data-k=spectrum] .vis').hidden")
+    assert page.errors == []

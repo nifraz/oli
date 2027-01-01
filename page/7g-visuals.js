@@ -30,7 +30,7 @@ for(const[name,v]of Object.entries(VISUALS))SHADERS['visual '+name]=VISUAL_HEAD+
 void main(){vec2 a=vec2(size.x/size.y,1),p=(uv-.5)*a,q=from(p)/a+.5;vec2 in_=step(vec2(0),q)*step(q,vec2(1));vec3 old=max(texture(prev,q).rgb*keep-.004,0.)*in_.x*in_.y,c=clamp(light(p),0.,1.);color=vec4(old+c*(1.-old),1);}`;
 SHADERS.shown=`uniform sampler2D src;void main(){vec2 p=uv-.5;vec3 c=texture(src,uv).rgb;color=vec4(c*(1.15-dot(p,p)*.6),1);}`;
 
-{let box,canvas,which,G=null,sound,old,next,shown=false,going=0,then=0,rested=0,frames=0,name='',since=0,turn=0,hue=0,top=-30;const NAMES=Object.keys(VISUALS),BINS=512,PIXELS=6e5,F=new Float32Array(4096),T=new Float32Array(8192),S=new Float32Array(BINS*4),bins=new Float64Array(BINS),smooth=new Float32Array(BINS);let beat;
+{let box,canvas,which,G=null,sound,old,next,shown=false,going=0,then=0,rested=0,frames=0,name='',since=0,turn=0,hue=0,top=-30,wanted=false,guest=null,home=null;const NAMES=Object.keys(VISUALS),BINS=512,PIXELS=6e5,F=new Float32Array(4096),T=new Float32Array(8192),S=new Float32Array(BINS*4),bins=new Float64Array(BINS),smooth=new Float32Array(BINS);let beat;
   const visuals=HD.visuals={every:30,stats:()=>({shown,name,frames})};
   const other=(now=performance.now())=>{const all=NAMES.filter(n=>n!==name);name=all[Math.floor(Math.random()*all.length)];since=now};
   const choose=()=>{const c=which.value;if(c==='all')other();else name=NAMES.find(n=>n.toLowerCase()===c)};
@@ -41,16 +41,18 @@ SHADERS.shown=`uniform sampler2D src;void main(){vec2 p=uv-.5;vec3 c=texture(src
     top=Math.max(most,top-dt*3,-70);beat.update(bins,dt);let from=0;for(let i=1;i<4096;i++)if(T[i-1]<0&&T[i]>=0){from=i;break}let peak=.02;for(let i=0;i<4096;i++)peak=Math.max(peak,Math.abs(T[from+i]));
     for(let i=0;i<BINS;i++){const v=Math.max(0,Math.min(1,(bins[i]-top+48)/48));smooth[i]=Math.max(v,smooth[i]-dt*2.5);S[4*i]=smooth[i]*smooth[i];S[4*i+1]=T[from+i*4]/peak}};
   const size=()=>{const r=devicePixelRatio,W=Math.round(box.clientWidth*r),H=Math.round(box.clientHeight*r);if(!W||!H)return false;if(canvas.width!==W||canvas.height!==H||!old){canvas.width=W;canvas.height=H;const k=Math.min(1,Math.sqrt(PIXELS/W/H)),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k));G.free(old);G.free(next);old=G.target(w,h);next=G.target(w,h);const{gl}=G;for(const t of[old,next]){G.to(t);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT)}}return true};
-  const frame=now=>{going=0;if(!shown||!G||!box.isConnected||!HD.ui.shown('spectrum'))return;if(G.gl.isContextLost())return fail();if(sounding())rested=0;else if((rested||=now)&&now-rested>1500)return;going=requestAnimationFrame(frame);if(!size())return;
+  const frame=now=>{going=0;if(!shown||!G||!box.isConnected||!guest&&!HD.ui.shown('spectrum'))return;if(G.gl.isContextLost())return fail();if(sounding())rested=0;else if((rested||=now)&&now-rested>1500)return;going=requestAnimationFrame(frame);if(!size())return;
     const dt=Math.min(.05,Math.max(.001,(now-then)/1000)),calm=less.matches;then=now;listen(dt);const due=since+visuals.every*1000;if(which.value==='all'&&now>due&&(beat.hit||now>due+8e3))other(now);
     const low=part(0,170),mid=part(170,370),high=part(370,BINS),loud=Math.min(1,(low+mid+high)*.8);turn+=dt*(calm?.3:.6+low*1.4);hue=(hue+dt*.012)%1;
     const{gl}=G,step_=dt*60*(calm?.35:1);try{gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,sound);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,BINS,1,gl.RGBA,gl.FLOAT,S);gl.disable(gl.BLEND);G.to(next);
       G.draw('visual '+name,{prev:old.t,sound,size:[next.w,next.h],turn,low,mid,high,loud,beat:calm?0:beat.pulse,s:step_,keep:VISUALS[name].keep**step_,hue});G.to(null);G.draw('shown',{src:next.t});[old,next]=[next,old];frames++}catch(e){return fail(e)}};
   const run=()=>{if(shown&&!going){then=performance.now();rested=0;going=requestAnimationFrame(frame)}};
-  const fail=e=>{if(e)console.warn(e);G=old=next=null;shown=false;view.stop('bars');HD.say('This graphics chip cannot draw the visuals, so here are the bars.')};
+  const fail=e=>{if(e)console.warn(e);G=old=next=null;shown=false;if(guest){visuals.lend(null);HD.say('This graphics chip cannot draw the visuals.');if(!wanted)return}wanted=false;view.stop('bars');HD.say('This graphics chip cannot draw the visuals, so here are the bars.')};
   visuals.build=(body,kind)=>{which=el('select',null,null,'which');kind.after(which);which.setAttribute('aria-label','Visual');which.hidden=true;el('option','All by turns',which).value='all';for(const n of NAMES)el('option',n,which).value=n.toLowerCase();which.value=setting('visual','all');if(!which.value)which.value='all';
     which.onchange=()=>{setSetting('visual',which.value==='all'?undefined:which.value);choose();run()};choose();
     box=el('div',null,body,'live vis');box.hidden=true;canvas=el('canvas',null,box);canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Moving picture made from the music');canvas.onclick=()=>{if(which.value==='all'){other();run()}};
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(shown&&G)fail()});new ResizeObserver(run).observe(box)};
-  visuals.see=yes=>{yes=!!yes&&snd.on;box.hidden=which.hidden=!yes;if(yes&&!G){try{G=graphics(canvas);if(G){const{gl}=G;sound=G.texture(BINS,1,gl.RGBA16F,gl.RGBA,gl.FLOAT,true);old=next=null;beat=DSP.features(60)}}catch(e){console.warn(e);G=null}if(!G)return fail()}
+  /* for a while it is behind something else, such as the words of a song (8e-lyrics.js). null brings it back */
+  visuals.lend=to=>{if(to===guest)return;if(to){made('spectrum');/* its panel may not have been seen yet */home??=[box.parentNode,box.nextSibling];guest=to;to.prepend(box)}else{guest=null;home[0].insertBefore(box,home[1])}old=null;visuals.see(wanted)};
+  visuals.see=yes=>{wanted=!!yes;yes=(wanted||!!guest)&&snd.on;box.hidden=!yes;which.hidden=!wanted||!snd.on;if(yes&&!G){try{G=graphics(canvas);if(G){const{gl}=G;sound=G.texture(BINS,1,gl.RGBA16F,gl.RGBA,gl.FLOAT,true);old=next=null;beat=DSP.features(60)}}catch(e){console.warn(e);G=null}if(!G)return fail()}
     if(yes&&!shown)since=performance.now();shown=yes;run()}}
