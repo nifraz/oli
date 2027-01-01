@@ -21,7 +21,7 @@ def _tones(tmp_path_factory):
     root = tmp_path_factory.mktemp("live") / "lib"
     (root / "Tones").mkdir(parents=True)
     for n, (title, sound) in enumerate([("Left", ".5*sin(2*PI*1000*t)|0"), ("Both", ".25*sin(2*PI*3000*t)|.25*sin(2*PI*3000*t)"),
-                                        ("Beat", ".8*sin(2*PI*90*t)*exp(-18*mod(t\\,.5))|.8*sin(2*PI*90*t)*exp(-18*mod(t\\,.5))")], 1):
+                                        ("Beat", ".8*sin(2*PI*92.5*t)*exp(-18*mod(t\\,.5))|.8*sin(2*PI*92.5*t)*exp(-18*mod(t\\,.5))")], 1):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc={sound}:s=44100:d=20", "-metadata", f"TITLE={title}",
                         "-metadata", "ALBUM=Tones", "-metadata", f"TRACKNUMBER={n}", str(root / "Tones" / f"0{n}.flac")], check=True)
     build(root, progress=lambda *_: None)
@@ -637,7 +637,7 @@ def test_the_wheel_hears_the_note(page):
     page.wait("HD.audio.currentTime > 1.5")
     assert page.js("high") < .05  # 3 kHz is an overtone, and not a note that somebody sings
     page.js("HD.play(HD.songs, 2)")
-    page.wait("HD.live.notes().petals[6] > .1")  # F sharp, at 90 Hz. A new song starts afresh
+    page.wait("HD.live.notes().petals[6] > .1")  # F sharp, at 92.5 Hz. A new song starts afresh
     assert page.js("HD.live.notes().heard[11]") < .05
 
 
