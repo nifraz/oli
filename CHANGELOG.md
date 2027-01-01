@@ -3,6 +3,37 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.6.0
+
+Play and practise:
+
+- **Practise a song.** Press R: set where a part starts and ends, and it comes again until you stop it, at 50% to 125% of the speed and at the same
+  pitch. With timed lyrics a part can be a line, or several. Parts are saved with the song, with a name and their speed. It works in
+  *Sing along* and on a phone too.
+- **Your mix for today,** on Home: about 30 songs out of those you like, those you have not heard for long, and new ones by the same people. Each says why
+  it is there. It stays the same all day, on all devices of a profile, and can be saved as a playlist.
+
+Finding:
+
+- **Duets.** When you pick several singers, a button in the heading of the filter asks for the songs that have all of them. It works for composers,
+  lyricists, actors, directors and genres too.
+- **The people of the song that plays** have a dot in the filter.
+- **With a finger,** each name gets a button to pick it as well, once something is picked.
+
+Sound:
+
+- **Old recordings.** Three presets for songs from before 1980, from the eighties and from the nineties, which have less bass, or a sharper middle, than
+  newer ones. Oli can choose by the year of each song, on top of your own preset. That is off until you turn it on.
+- **The note wheel,** a seventh live view: the twelve notes in a circle, how much each was heard, and the key that the song seems to be in. Click a note
+  to make it Sa, and the wheel names the swaras. Oli keeps the Sa of each song.
+
+Make it yours:
+
+- **Compact Disc,** a skin after the players of the nineties, with the disc and its laser in large and in the mini player.
+- **A skin by the age of the song:** the radio before 1970, then the record, the cassette, the Compact Disc, and Glass from 2000. It is off until you turn
+  it on.
+- **Moving pictures behind the words** in *Sing along*.
+
 ## 3.5.0
 
 Finding:
