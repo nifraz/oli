@@ -625,7 +625,24 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             takes = {k.strip().lower(): q.strip().replace(" ", "") for k, _, q in (part.partition(";") for part in self.headers.get("Accept-Encoding", "").split(","))}
             return takes.get("gzip", "q=0") not in ("q=0", "q=0.0", "q=0.00", "q=0.000")
 
+        unread = False  # something came along that nobody has read yet
+
+        def _length(self):
+            """How much comes along, or None when that is not said, or not as it has to be."""
+            size = self.headers.get("Content-Length") or "0"
+            return int(size) if size.isascii() and size.isdigit() and len(size) < 16 and not self.headers.get("Transfer-Encoding") else None
+
+        def _leave(self):
+            """What came along with a request that is refused must not be taken for the next request of this connection: it could be a request that a website hid there."""
+            if self.unread:
+                self.unread, size = False, self._length()
+                if size is not None and size <= ASKED:
+                    self.rfile.read(size)
+                else:
+                    self.close_connection = True
+
         def _send_json(self, status, payload, headers=()):
+            self._leave()
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8", "replace")
             packed_ = len(body) > 4096 and self._takes_gzip()
             if packed_:
@@ -637,6 +654,8 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            if self.close_connection:
+                self.send_header("Connection", "close")
             for name, value in headers:
                 self.send_header(name, value)
             self.end_headers()
@@ -788,13 +807,12 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
 
         def _body(self, most):
             """The JSON that came along, or {} without any."""
-            try:
-                size = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                size = -1
-            if size < 0 or size > most:
-                self.close_connection = True  # what comes is not read
-                raise people.Refused(413 if size > 0 else 400, "That is too much at once" if size > 0 else "That can't be read")
+            size = self._length()
+            if size is None:
+                raise people.Refused(400, "That can't be read")
+            if size > most:
+                raise people.Refused(413, "That is too much at once")
+            self.unread = False
             raw = self.rfile.read(size)
             try:
                 found = json.loads(raw) if raw else {}
@@ -886,14 +904,13 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 return self._send_error(HTTPStatus.FORBIDDEN, "Not from this website")
             if not profiles:
                 return self._send_error(HTTPStatus.NOT_FOUND, "This server has no profiles, and so no agents. Start serve.py with --profiles")
-            size = self.headers.get("Content-Length")
-            if size is None or self.headers.get("Transfer-Encoding"):
-                self.close_connection = True
-                return self._send_error(HTTPStatus.LENGTH_REQUIRED, "How long is it?", [("Connection", "close")])
-            if not size.isascii() or not size.isdigit() or int(size) > ASKED:
-                self.close_connection = True  # what comes is not read
-                return self._send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "That is too much at once", [("Connection", "close")])
-            raw = self.rfile.read(int(size))
+            size = self._length()
+            if size is None:
+                return self._send_error(HTTPStatus.LENGTH_REQUIRED, "How long is it?")
+            if size > ASKED:
+                return self._send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "That is too much at once")
+            self.unread = False
+            raw = self.rfile.read(size)
             kind, _, key = self.headers.get("Authorization", "").partition(" ")
             agent = listeners.agent(key.strip()) if kind.lower() == "bearer" else None
             if not agent:
@@ -971,6 +988,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             self.end_headers()
 
         def do_POST(self):
+            self.unread = True
             parsed = urlparse(self.path)
             if parsed.path == "/mcp":
                 return self._mcp()
@@ -999,6 +1017,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
 
         def do_DELETE(self):
             """Only programs that speak MCP try this, to end a session. There are none."""
+            self.unread = True
             if urlparse(self.path).path == "/mcp":
                 return self._send_error(HTTPStatus.METHOD_NOT_ALLOWED, "Agents ask with POST", [("Allow", "POST")])
             self._send_error(HTTPStatus.NOT_FOUND, "Not found")
@@ -1010,6 +1029,8 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             self._dispatch(head_only=False)
 
         def _dispatch(self, head_only=False):
+            if self.headers.get("Transfer-Encoding") or self._length() != 0:
+                self.close_connection = True  # nothing comes along with these, and if it does, it is no next request
             parsed = urlparse(self.path)
             qs = parse_qs(parsed.query)
             raw_path = unquote(parsed.path).lstrip("/")

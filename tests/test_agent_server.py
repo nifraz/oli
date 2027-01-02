@@ -1,6 +1,8 @@
 """The address for AI agents at a real server: who gets in, and what a device can say about them."""
 import http.client
 import json
+import re
+import socket
 import threading
 
 import pytest
@@ -201,3 +203,54 @@ def test_what_agents_changed(home):
             assert post(home.port, f"/api/people/{what}", {"id": change}, headers=headers)[0] == 403
     assert post(home.port, "/api/people/agent-undo", {"id": change}, home.device) == (200, {"undone": 1, "left": 0})
     assert post(home.port, "/api/people/agent-undo", {"id": change}, home.device)[0] == 409
+
+
+def raw(port, *requests):
+    """Sends these over one connection, and gives all that comes back until it ends or is silent."""
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+        s.sendall(b"".join(requests))
+        s.settimeout(.4)
+        out = b""
+        try:
+            while part := s.recv(65536):
+                out += part
+        except TimeoutError:
+            pass
+    return out
+
+
+def request(port, path, body, **headers):
+    lines = {"Host": f"127.0.0.1:{port}", "Content-Length": str(len(body)), **{k.replace("_", "-"): v for k, v in headers.items()}}
+    return f"POST {path} HTTP/1.1\r\n".encode() + b"".join(f"{k}: {v}\r\n".encode() for k, v in lines.items() if v is not None) + b"\r\n" + body
+
+
+@pytest.mark.parametrize("path", ["/mcp", "/api/people/me", "/api/scan", "/nothing"])
+@pytest.mark.parametrize("headers", [{"Origin": "https://evil.example"}, {"Host": "evil.example"}, {}])
+def test_what_is_refused_is_no_next_request(start, path, headers):
+    """A body that looks like a request of its own. Any website could send one that way."""
+    port = start()
+    hidden = request(port, "/api/people/add", b'{"name": "Hidden", "device": "x"}')
+    out = raw(port, request(port, path, hidden, **headers))
+    assert out.count(b"HTTP/1.1 ") == 1 and start.server.people.everyone() == []
+
+
+@pytest.mark.parametrize("profiles", [True, False])
+def test_the_connection_stays_useful(start, profiles):
+    port = start(profiles=profiles)
+    out = raw(port, request(port, "/mcp", b'{"jsonrpc": "2.0"}', Origin="https://evil.example"), request(port, "/mcp", b"{}"))
+    assert re.findall(rb"HTTP/1.1 (\d+)", out) == [b"403", b"401" if profiles else b"404"]
+
+
+def test_a_body_in_pieces_is_not_taken(start):
+    port = start()
+    hidden = request(port, "/api/people/add", b'{"name": "Hidden", "device": "x"}')
+    out = raw(port, request(port, "/api/people/me", hex(len(hidden))[2:].encode() + b"\r\n" + hidden + b"\r\n0\r\n\r\n", Content_Length=None, Transfer_Encoding="chunked"))
+    assert out.count(b"HTTP/1.1 ") == 1 and start.server.people.everyone() == []
+
+
+def test_a_length_that_makes_no_sense(start, capfd):
+    port = start()
+    for length in ("9" * 5000, "-5", "+5", "1_0", "five"):
+        out = raw(port, request(port, "/mcp", b"", Content_Length=length))
+        assert out.startswith(b"HTTP/1.1 4") and b"Connection: close" in out, length[:9]
+    assert "Traceback" not in "".join(capfd.readouterr())
