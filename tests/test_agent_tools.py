@@ -357,6 +357,7 @@ class Device:
 
     def __init__(self, box, tab="tab1", label="Chrome on Linux", asleep=False, can=("resume", "add", "sync"), **state):
         self.box, self.tab, self.label, self.heard, self.can = box, tab, label, [], can
+        self.unknown = ()  # songs that are not in the library that it has open
         self.state = playing(**state)
         if can:
             self.state["can"] = list(can)
@@ -373,7 +374,7 @@ class Device:
                 self.heard.append(x)
                 self.obey(x)
                 if self.can:
-                    self.state["done"] = [x.get("no")]
+                    self.state["done"] = [[x.get("no"), sum(i in self.unknown for i in x.get("ids", []))]]
                 self.tell()
 
     def obey(self, x):
@@ -474,7 +475,7 @@ def test_a_browser_that_will_not_play(box):
     d = Device(box, on=False)
     d.obey = lambda x: d.state.update(id=x["ids"][x["n"]], ids=x["ids"], n=x["n"])
     said = trouble(box, "play_songs", ids=[DIL])
-    assert said == "Chrome on Linux has the songs, but it does not play them. Its browser may want a click on that page first."
+    assert said == "Chrome on Linux has the songs, but it does not play them. Its browser may want a click on that page first, or can't play them."
     box.links.close()
 
 
@@ -591,3 +592,65 @@ def test_play_may_not_change(box):
     changing = {"save_playlist", "rate_songs", "undo"}
     assert not changing & {t["name"] for t in box.tools.tools("play")} and len(box.tools.tools("change")) == 11
     assert all(t["annotations"]["destructiveHint"] for t in box.tools.tools("change") if t["name"] in changing)
+
+
+OLDER = "Chrome on Linux does not play these songs. It may have an older library open. Load Oli again there."
+
+
+@pytest.mark.parametrize("when", ["now", "next", "last"])
+def test_songs_that_the_open_page_does_not_have(quick, when):
+    """New songs are in the library, and the page was open before."""
+    d = Device(quick)
+    d.unknown = (DIL, AASAI)
+    assert trouble(quick, "play_songs", ids=[DIL, AASAI], when=when) == OLDER
+    said = quick("play_songs", ids=[THENPANDI, DIL, AASAI], when=when)
+    assert said["note"] == "2 of these songs are not in the library that is open there. Load Oli again there to play them too."
+    assert "note" not in quick("play_songs", ids=[THENPANDI], when=when)
+
+
+def later(d, seconds, **state):
+    def go():
+        d.state.update(state)
+        d.tell()
+    threading.Timer(seconds, go).start()
+
+
+def test_it_plays_when_there_is_sound(quick):
+    """A browser says that it plays before the song has come."""
+    d = Device(quick, on=False)
+    obey = d.obey
+    d.obey = lambda x: (obey(x), d.state.update(runs=False), later(d, .3, runs=True))
+    for tool, args in (("play_songs", {"ids": [DIL]}), ("control", {"action": "next"})):
+        d.state["ids"] = [DIL, AASAI, THENPANDI]
+        said = quick(tool, **args)
+        assert said["playing"] is True and "loading" not in said and d.state["runs"] is True
+
+
+def test_a_song_that_does_not_come(box):
+    d = Device(box, on=False)
+    obey = d.obey
+    d.obey = lambda x: (obey(x), d.state.update(runs=False))
+    still = "Chrome on Linux has the songs and is still loading. Nothing plays yet."
+    assert trouble(box, "play_songs", ids=[DIL]) == still and trouble(box, "control", action="resume") == still
+    d.state["ids"] = [DIL, AASAI]
+    said = box("control", action="next")
+    assert said["playing"] is False and said["loading"] is True and box("now_playing")["devices"][0]["loading"] is True
+    d.obey = lambda x: (obey(x), d.state.update(runs=False), later(d, .1, on=False))  # the drive is gone
+    assert "does not play them" in trouble(box, "play_songs", ids=[DIL])
+    box.links.close()
+
+
+def test_orders_do_not_pile_up(box):
+    """A phone that sleeps must not skip three songs when it wakes up."""
+    Device(box, asleep=True)
+    for _ in range(3):
+        assert "did not answer" in trouble(box, "control", action="next")
+    assert box.links.here(box.who, "x", "tab1", None, .05)["do"] == []
+
+
+@pytest.mark.parametrize("name", ["ශ්\u200dරී ලංකා", "👨\u200d👩\u200d👧 music", "می\u200cخواهم"])
+def test_names_with_joiners(box, name):
+    """Invisible letters that Sinhala, Persian and some emoji need"""
+    assert box("save_playlist", name=f" {name}\x07", how="new", ids=[DIL])["name"] == name
+    assert box("save_playlist", name=name, how="add", ids=[AASAI])["songs"] == 2 and ids_of(box, name) == [DIL, AASAI]
+    assert '"name"' in trouble(box, "save_playlist", name="\u200d", how="new", ids=[DIL])

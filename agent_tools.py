@@ -170,6 +170,15 @@ def _none_of(unknown, where):
         raise Trouble(f"These IDs are not in the {where}: {', '.join(unknown[:5])}. Nothing was changed.")
 
 
+def _loads(state):
+    """It is to play, and there is no sound yet. An older page does not say that."""
+    return state.get("on") is True and state.get("runs") is False
+
+
+def _plays(state):
+    return state.get("on") is True and not _loads(state)
+
+
 def _after(state):
     """The songs that come next, from what a page says"""
     queue, place = state.get("ids"), state.get("n")
@@ -439,9 +448,9 @@ class Toolbox:
             v = s.get(key)
             return v if _is_number(v) else 0
         s, by_id = x["state"], self.catalogue.by_id()
-        on = s.get("on") is True
+        on = _plays(s)
         singers = s.get("a")
-        return {"device": x["label"], "tab": x["tab"], "playing": on, "song": self._known(s.get("id"), s.get("t"), [singers] if singers else [], taste),
+        return {"device": x["label"], "tab": x["tab"], "playing": on, **({"loading": True} if _loads(s) else {}), "song": self._known(s.get("id"), s.get("t"), [singers] if singers else [], taste),
                 "at": round(number("at") + (x["age"] if on else 0), 1), "seconds": number("d"), "volume": number("v"),
                 "next": [self._song(by_id[i], taste) for i in _after(s) if isinstance(i, str) and i in by_id][:MOST_NEXT]}
 
@@ -461,28 +470,37 @@ class Toolbox:
             raise Trouble(f'More than one device is there. Choose one with "device": {names}')
         return found[0]
 
-    def _ordered_to(self, agent, device, what, good=lambda s: True):
-        """Asks a page to do something and waits until it says that it did. `good`: what its state has to be then."""
+    def _ordered_to(self, agent, device, what, good=lambda s: True, needs=False):
+        """Asks a page to do something and waits until it says that it did. `good`: what its state should be then. With `needs`, all else is a failure."""
         who, tab, label, no = self._who(agent), device["tab"], device["label"], secrets.token_hex(4)
         can = device["state"].get("can")
         can = can if isinstance(can, list) else []
         if what["do"] in ("resume", "add") and what["do"] not in can:
             raise Trouble(f"{label} has an older page open. Load Oli again there.")
 
-        def did(s):  # an older page does not say what it has done. It only says what plays when that has changed
-            return not can or isinstance(s.get("done"), list) and no in s["done"]
-        known = self.links.told(who, tab)
-        self.links.tell(who, tab, {**what, "no": no, "by": agent.name})
-        state, fine = self.links.until(who, tab, known, lambda s: did(s) and good(s), self.wait)
-        if state is None or not did(state):
+        def did(s):
+            """How many of the songs the page does not have, or None when it has not done it. An older page does not say what it has done, and tells only when something has changed."""
+            if not can:
+                return 0
+            done = s.get("done")
+            return next((x[1] for x in done if isinstance(x, list) and len(x) == 2 and x[0] == no and type(x[1]) is int), None) if isinstance(done, list) else None
+        known, what = self.links.told(who, tab), {**what, "no": no, "by": agent.name}
+        self.links.tell(who, tab, what)
+        ids = what.get("ids", ())
+        state, fine = self.links.until(who, tab, known, lambda s: (missing := did(s)) is not None and (good(s) or 0 < len(ids) <= missing), self.wait)
+        missing = None if state is None else did(state)
+        if missing is None:
+            self.links.take_back(who, tab, what)
             raise Trouble(f"{label} did not answer. Its browser may be asleep. Nothing is known about what it plays now.")
-        if not fine and "ids" in what and state.get("id") not in what["ids"]:
+        if ids and missing >= len(ids) or needs and not fine and ids and state.get("id") not in ids:
             raise Trouble(f"{label} does not play these songs. It may have an older library open. Load Oli again there.")
-        if not fine:
-            raise Trouble(f"{label} has the songs, but it does not play them. Its browser may want a click on that page first.")
+        if needs and not fine:
+            raise Trouble(f"{label} has the songs and is still loading. Nothing plays yet." if _loads(state) else
+                          f"{label} has the songs, but it does not play them. Its browser may want a click on that page first, or can't play them.")
         x = self._device({"tab": tab, "label": label, "state": state, "age": 0}, self._taste(agent))
         left = state.get("left")
-        return {**{k: x[k] for k in ("device", "playing", "song", "at", "volume")}, "queued": left if type(left) is int and left >= 0 else len(_after(state))}
+        return {**{k: x[k] for k in ("device", "playing", "loading", "song", "at", "volume") if k in x}, "queued": left if type(left) is int and left >= 0 else len(_after(state)),
+                **({"note": f"{missing} of these songs {'is' if missing == 1 else 'are'} not in the library that is open there. Load Oli again there to play {'it' if missing == 1 else 'them'} too."} if missing else {})}
 
     def _control(self, agent, action, value=None, device=None):
         what = {"do": ORDERS[action]}
@@ -492,8 +510,8 @@ class Toolbox:
             if action == "volume" and value > 100:
                 raise Trouble('"value" has to be a number from 0 to 100')
             what["t" if action == "seek" else "v"] = value
-        good = {"resume": lambda s: s.get("on") is True, "pause": lambda s: s.get("on") is not True}.get(action, lambda s: True)
-        return self._ordered_to(agent, self._device_for(agent, device), what, good)
+        good = {"resume": _plays, "pause": lambda s: s.get("on") is not True, "volume": lambda s: True}.get(action, lambda s: not _loads(s))
+        return self._ordered_to(agent, self._device_for(agent, device), what, good, needs=action == "resume")
 
     def _play_songs(self, agent, ids, when="now", start=0, device=None):
         self._all_known(ids)
@@ -502,7 +520,7 @@ class Toolbox:
         there = self._device_for(agent, device)
         if when != "now":
             return self._ordered_to(agent, there, {"do": "add", "ids": ids, "next": when == "next"})
-        return self._ordered_to(agent, there, {"do": "play", "ids": ids, "n": start}, lambda s: s.get("on") is True and s.get("id") in ids)
+        return self._ordered_to(agent, there, {"do": "play", "ids": ids, "n": start}, lambda s: _plays(s) and s.get("id") in ids, needs=True)
 
     # ---- changing
     def _all_known(self, ids):
@@ -525,8 +543,9 @@ class Toolbox:
                     self.links.tell(self._who(agent), x["tab"], {"do": "sync"})
 
     def _save_playlist(self, agent, name, how, ids):
-        name = "".join(c for c in " ".join(name.split()) if c.isprintable())
-        if not name:
+        if how == "new":  # joiners are not printable, and Sinhala, Persian and some emoji need them
+            name = "".join(c for c in " ".join(name.split()) if c.isprintable() or c in "\u200c\u200d").strip()
+        if not any(c.isprintable() and not c.isspace() for c in name):
             raise Trouble('"name" has to be a text of 1 to 200 letters')
         by_id = self._all_known(ids) if how in ("new", "add") else {}
         done = {}

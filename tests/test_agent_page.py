@@ -342,3 +342,36 @@ def test_help_is_silent_without_agents(open_page, library):
     page.js("(i => { i.value = 'agent'; i.dispatchEvent(new Event('input', {bubbles: true})) })(document.querySelector('#help nav input'))")
     page.js("new Promise(r => setTimeout(r, 200))")
     assert POINT not in page.js("document.querySelector('#help').innerText")
+
+
+# ---- what a page says is so
+
+def test_a_page_with_an_older_library(computer):
+    one, two = (computer.ids[t] for t in computer.others[:2])
+    computer.js(f"HD.byId.delete({json.dumps(one)}); 1")
+    for when in ("next", "last", "now"):
+        assert "older library" in computer.ask("play_songs", ids=[one], when=when), when
+    assert computer.js(QUEUE) == ["Long 1", "Long 2"]
+    assert computer.ask("play_songs", ids=[two, one], when="next")["note"].startswith("1 of these songs is not")
+
+
+def test_a_song_whose_file_is_gone(computer, own_library):
+    """The browser says for a moment that it plays."""
+    for f in own_library.parent.rglob("*.flac"):
+        if "Long" not in f.parts:
+            f.unlink()
+    said = computer.ask("play_songs", ids=[computer.ids[computer.others[0]]])
+    assert isinstance(said, str) and ("does not play" in said or "still loading" in said), said
+
+
+def test_playing_means_sound(computer):
+    said = computer.ask("play_songs", ids=[computer.ids["Long 2"]])
+    assert said["playing"] is True and computer.js("HD.audio.readyState") > 2
+
+
+def test_agents_are_no_devices(anna):
+    connect(anna)
+    home(anna)
+    wait(anna, "#who .agents_ li:has(select)")
+    assert anna.js("document.querySelectorAll('#who .whos_ li').length") == 1
+    assert anna.js("getComputedStyle(document.querySelector('#who .agents_')).listStyleType") == "none"

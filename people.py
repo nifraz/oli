@@ -145,6 +145,12 @@ class Links:
             there["do"] = [*there["do"], what][-self.WAITING:]
             self.news.notify_all()
 
+    def take_back(self, who, tab, what):
+        """It was asked for and not heard yet. So it won't be done later, when nobody expects it."""
+        with self.news:
+            if there := self._tabs(who).get(tab):
+                there["do"] = [x for x in there["do"] if x is not what]
+
     def told(self, who, tab):
         """How often this page has said what it plays."""
         with self.news:
