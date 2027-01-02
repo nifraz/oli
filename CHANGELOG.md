@@ -3,13 +3,21 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
-### Not released yet
+## 3.9.0
 
-- **Let an agent find and play music.** An AI agent such as Claude Code can look through your library, your lyrics and what you played, play songs on a device
-  where Oli is open, and keep playlists, ratings and favourites. You connect it on the page of your profile, and say whether it may only look, also play, or also
-  change things. It needs your own server with profiles, and is off until you connect one.
-- **What agents changed** is listed there, each change with *Undo*.
+Let an agent find and play music:
+
+- **Connect an AI agent** such as Claude Code, on the page of your profile. Ask it to play songs by a composer that you have not heard for a year, what you
+  listened to in December, or for a playlist for a rainy evening. It needs your own server with profiles, and is off until you connect one.
+- **You say what it may do:** only look, also play on a device where Oli is open, or also change playlists, ratings and favourites. What it reads goes to the
+  company that runs it.
+- **What agents changed** is listed there, each change with *Undo*. No agent can delete a playlist.
 - **For apps that only start programs,** such as Claude Desktop, there is `agent_bridge.py`.
+
+Put right:
+
+- The server left part of a request that it refused unread, and took it for the next one. Another website could get past the check of who may use the
+  server that way. If you run `serve.py`, use this version.
 
 ## 3.8.0
 
