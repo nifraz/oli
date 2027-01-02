@@ -38,7 +38,7 @@ const sign=into.querySelector('#app svg')||into.querySelector('svg');if(sign){co
 const say=document.createElement('p');say.setAttribute('role','status');say.textContent='Reading your songs…';box.append(into,say);b.append(box);
 let done=false;window.BOOTED=()=>{if(done)return;done=true;r.classList.remove('boot');box.classList.add('go');setTimeout(()=>box.remove(),250)};addEventListener('load',BOOTED)}
 </script>
-<div id="set" role="dialog" aria-labelledby="sett" hidden><nav></nav><div class="pg"><header role="none"><h2 id="sett"></h2><button class="ic shut"></button></header>
+<div id="set" role="dialog" aria-labelledby="sett" hidden><nav><input type="search" id="setfind" placeholder="Find a setting" aria-label="Find a setting" autocomplete="off" spellcheck="false"></nav><div class="pg"><header role="none"><h2 id="sett"></h2><button class="ic shut"></button></header>
 <section data-s="look"><label class="c"><input type="checkbox" id="simple"><span>Simple<br><span class="m s">Fewer buttons, with words on them. The menus and Ctrl+K still have everything</span></span></label><div id="skins" class="styles" role="group" aria-label="Skin"></div><p id="skinis" class="m" role="status"></p><label class="c"><input type="checkbox" id="skinage"><span>The skin follows the age of the song<br><span class="m s">A radio until 1969, a record in the seventies, a cassette in the eighties, a Compact Disc in the nineties, and glass since then</span></span></label><div id="skinown" hidden></div><button class="btn" id="skinback" hidden>Back to this skin</button>
 <div class="ln"><span>Theme</span><select id="theme" aria-label="Theme"><option value="">Same as computer</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
 <div class="ln"><span>Dark background</span><div class="ops" id="black"></div></div>
@@ -46,9 +46,9 @@ let done=false;window.BOOTED=()=>{if(done)return;done=true;r.classList.remove('b
 <label class="ln" id="hueline"><span>Your colour</span><input type="range" id="hue" min="0" max="359"></label>
 <div class="ln"><span>Light of the cover</span><div class="ops" id="lights"></div></div>
 <div class="ln"><span>Density</span><div class="ops" id="density"></div></div>
-<label class="ln"><span>Row height</span><input type="range" id="rowh" min="22" max="46"></label><label class="ln"><span>Text size</span><input type="range" id="fsz" min="11" max="17"></label>
-<div class="ln"><span>Corners</span><div class="ops" id="corners"></div></div>
-<div class="ln"><span>Letters</span><div class="ops" id="letters_"></div></div><div class="ln"><span>Pattern</span><div class="ops" id="patterns"></div></div><div class="ln"><span>Contrast</span><div class="ops" id="contrast"></div></div></section>
+<label class="ln"><span>Text size</span><input type="range" id="fsz" min="11" max="17"></label>
+<div class="ln"><span>Contrast</span><div class="ops" id="contrast"></div></div>
+<details class="more_"><summary>More of the look</summary><label class="ln"><span>Row height</span><input type="range" id="rowh" min="22" max="46"></label><div class="ln"><span>Corners</span><div class="ops" id="corners"></div></div><div class="ln"><span>Letters</span><div class="ops" id="letters_"></div></div><div class="ln"><span>Pattern</span><div class="ops" id="patterns"></div></div></details></section>
 <section data-s="panels"></section>
 <section data-s="bar"></section>
 <section data-s="menus"><div class="ln top"><span>In the menu of a song<br><span class="m s">Play, the queue, stars and heart are always there</span></span><div class="ticks_" id="menuticks"></div></div></section>

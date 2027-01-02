@@ -57,7 +57,7 @@ let topUpSoon;HD.on('song',()=>{clearTimeout(topUpSoon);topUpSoon=setTimeout(()=
 /* ---- the sleep timer ---- */
 const FADE=30; // seconds
 let sleepAt=null,sleepLeft=0,sleepTimer,hush=1;const sleepText=()=>'Sleep timer'+(sleepAt==='end'?': after this song':sleepAt==='album'?': after this album':sleepAt==='songs'?': after '+(sleepLeft>1?sleepLeft+' more songs':'this song'):sleepAt?': '+Math.max(1,Math.ceil((sleepAt-Date.now())/60000))+' min left':'');
-const paintSleep=()=>put($('sleep'),'timer',sleepText()).setAttribute('aria-pressed',!!sleepAt);
+let sleptOn=false;const paintSleep=()=>{put($('sleep'),'timer',sleepText()).setAttribute('aria-pressed',!!sleepAt);if(sleptOn!==!!sleepAt){sleptOn=!!sleepAt;dressBar(true)}};
 /* minutes, or "end" for after this song, "album" for after its album, "songs" for after so many, or null for off */
 HD.sleep=(when,n=3)=>{clearTimeout(sleepTimer);sleepAt=when>0?Date.now()+when*60000:when||null;sleepLeft=n;if(hush<1){hush=1;volume()}if(when>0){const ms=when*60000,fade=Math.min(FADE*1000,ms/2);sleepTimer=setTimeout(()=>hushDown(fade),ms-fade)}paintSleep()};
 /* it gets quiet slowly, and is silent at the time that was asked for */

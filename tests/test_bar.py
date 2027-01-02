@@ -32,7 +32,17 @@ def names(page):
 
 
 def bar(page):
-    return page.js("HD.store.get('settings', {}).bar")
+    """What was chosen. v says that it was kept by 3.8 or later."""
+    b = page.js("HD.store.get('settings', {}).bar")
+    assert b is None or b.pop("v") == 2
+    return b
+
+
+def eight(page):
+    """All the buttons that the bar had at the right before 3.8, and nothing under "More" but what does not fit."""
+    for k in ("bf", "sleep", "mini"):
+        tick(page, "barticks", k)
+    pick(page, "rest", "Nowhere")
 
 
 def shown(page):
@@ -168,7 +178,33 @@ def test_room_for_the_song(page):
     assert page.js("document.querySelector('#barsong').offsetWidth") == 0  # there the song has the whole side
 
 
+def test_five_buttons_and_the_others_under_more(page):
+    assert shown(page) == ["be", "l1", "bl", "bd", "bq", "l2", "full", "barmore"]
+    page.js("document.querySelector('#set').hidden = true")
+    page.tap("#barmore")
+    menu = page.menu()
+    assert menu[0] == "Spectrum" and {"Sleep timer", "Mini player", "Bookmark this moment", "Sing along"} <= set(menu) and "Equaliser" not in menu
+    page.choose("30 minutes")
+    assert "sleep" in shown(page)  # a timer that runs is in sight
+    page.js("HD.sleep(null)")
+    assert "sleep" not in shown(page)
+    tick(page, "barticks", "bm")
+    assert "bm" in shown(page)
+    pick(page, "rest", "Nowhere")
+    assert "barmore" not in shown(page) and page.errors == []
+
+
+def test_a_bar_that_was_changed_before_keeps_its_buttons(page):
+    page.js("HD.store.change('settings', () => ({bar: {style: 'two', high: 120}}), {})")
+    page.reload()
+    assert shown(page) == ["be", "bf", "l1", "bl", "bd", "bq", "l2", "sleep", "mini", "full"]
+    pick(page, "play", "Ring")
+    page.reload()
+    assert shown(page) == ["be", "bf", "l1", "bl", "bd", "bq", "l2", "sleep", "mini", "full"] and bar(page)["high"] == 120
+
+
 def test_what_does_not_fit_is_in_more(page):
+    eight(page)
     resize(page, 1200, 900)
     assert "sleep" not in shown(page) and "barmore" in shown(page)
     page.tap("#barmore")
@@ -184,12 +220,14 @@ def test_what_does_not_fit_is_in_more(page):
 
 
 def test_second_row_when_chosen(page):
+    eight(page)
     resize(page, 1200, 900)
     pick(page, "narrow", "A second row")
     assert page.js("document.querySelector('#bar').offsetHeight") == 136 and "barmore" not in shown(page) and page.js(WRONG) == []
 
 
 def test_order_of_the_buttons(page):
+    eight(page)
     first = shown(page)
     assert first == ["be", "bf", "l1", "bl", "bd", "bq", "l2", "sleep", "mini", "full"]
     page.js("HD.settings('bar')")
@@ -206,13 +244,14 @@ def test_order_of_the_buttons(page):
 
 
 def test_order_by_dragging(page):
-    page.js("""HD.settings('bar'); const rows = [...document.querySelectorAll('#barticks>div')], data = new DataTransfer(), at = (e, type, y) => e.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: data, clientY: y}));
+    eight(page)
+    page.js("""HD.settings('bar'); document.querySelector('#barticks').closest('details').open = true; const rows = [...document.querySelectorAll('#barticks>div')], data = new DataTransfer(), at = (e, type, y) => e.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer: data, clientY: y}));
         rows[4].scrollIntoView(); const r = rows[0].getBoundingClientRect(); at(rows[4], 'dragstart', 0); at(rows[0], 'dragover', r.top + 2); at(rows[0], 'drop', r.top + 2)""")
     assert shown(page)[:3] == ["bd", "be", "bf"] and page.errors == []
 
 
 def test_the_keyboard_keeps_its_place_in_the_list(page):
-    page.js("HD.settings('bar'); const b = document.querySelector('#barticks [data-at=bldown]'); b.focus(); b.click()")
+    page.js("HD.settings('bar'); document.querySelector('#barticks').closest('details').open = true; const b = document.querySelector('#barticks [data-at=bldown]'); b.focus(); b.click()")
     assert page.js("document.activeElement.dataset.at") == "bldown"
 
 
@@ -309,7 +348,7 @@ def test_choices_from_before_there_were_styles(page):
     page.reload()
     assert not {"bf", "sleep"} & set(shown(page)) and page.js("[...document.querySelectorAll('#bar_prog [aria-pressed=true]')].map(b => b.textContent)") == ["Line"]
     page.js("HD.barStyle('two')")
-    assert set(bar(page)) == {"style", "off"} and set(bar(page)["off"]) == {"bf", "sleep", "bm", "bsing"} and page.js("'baroff' in HD.store.get('settings')") is False
+    assert set(bar(page)) == {"style", "off", "rest"} and set(bar(page)["off"]) == {"bf", "sleep", "bm", "bsing"} and page.js("'baroff' in HD.store.get('settings')") is False
 
 
 @pytest.mark.parametrize("value", [5, "x", [], {"style": "constructor"}, {"style": "slim", "high": "9", "song": 1e9, "off": "be", "tools": ["be", "be", "nope", "toString"], "lines": [1], "prog": None, "shuf": 0},

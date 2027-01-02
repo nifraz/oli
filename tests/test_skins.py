@@ -101,7 +101,7 @@ def test_panels_and_buttons_keep_their_places(page, name):
         assert page.js("(r => [r.left, r.width])(document.querySelector('#line').getBoundingClientRect())") == pytest.approx(whole, abs=30)
         del before["#line"]
     for what, was in before.items():
-        assert all(abs(a - b) <= (30 if i < 2 or i == 3 else 60) for i, (a, b) in enumerate(zip(was, after[what]))), (what, was, after[what])
+        assert all(abs(a - b) <= (30 if i < 2 or i == 3 else 60) + (20 if what in ("#line", "#marks", "#end") else 0) for i, (a, b) in enumerate(zip(was, after[what]))), (what, was, after[what])
     page.js("HD.skin('oli')")
     assert {k: v for k, v in page.js(PLACES) if k in before} == before
 

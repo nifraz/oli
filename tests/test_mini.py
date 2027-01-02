@@ -21,6 +21,7 @@ def page(library, open_page):
 def opened(page):
     """Open it, and give the page of the small window, for real sizes and real clicks."""
     had = {t["targetId"] for t in page.browser.send("Target.getTargets")["targetInfos"]}
+    page.js("(i => i.checked || i.click())(document.querySelector('#barticks input[data-k=mini]')); 1")  # at first it is under "More"
     page.tap("#mini")
     page.wait(f"!!{W}?.document.querySelector('.pic')")
     page.js(f"window.w={W}.document;1")
@@ -31,6 +32,12 @@ def opened(page):
     page.browser.pages[mini.session] = mini
     mini.send("Runtime.enable")
     return mini
+
+
+def test_from_more(page):
+    page.tap("#barmore")
+    page.tap("#menu button", page.js("[...document.querySelectorAll('#menu button')].findIndex(b => b.textContent.startsWith('Mini player'))"))
+    page.wait(f"!!{W}?.document.querySelector('.pic')")
 
 
 def sized(page, mini, width, height):

@@ -194,20 +194,19 @@ def test_on_the_buttons_and_the_volume(page):
 
 def test_buttons_of_the_player_bar(page):
     page.tap("#bl", button="right")
-    page.choose("✓Spectrum")
+    page.choose("✓Equaliser")
     page.tap("#bl", button="right")
     page.choose("✓Lyrics")
     page.reload()
     shown = "[...document.querySelectorAll('#end button')].filter(b => b.offsetWidth).map(b => b.id)"
-    assert not {"bf", "bl"} & set(page.js(shown)) and {"be", "bd", "bq"} <= set(page.js(shown))
+    assert not {"be", "bl"} & set(page.js(shown)) and {"bd", "bq"} <= set(page.js(shown))
     page.press("l")  # its key still works
     assert page.js("HD.ui.shown('lyrics')")
 
 
 def test_line_between_empty_groups_goes(page):
     page.js("HD.settings('bar')")
-    for button in ("be", "bf"):
-        page.click(f"#barticks input[data-k={button}]")
+    page.click("#barticks input[data-k=be]")
     assert page.js("getComputedStyle(document.querySelector('#end .split')).display") == "none"
 
 

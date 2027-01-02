@@ -69,19 +69,20 @@ def test_spellings(page, one, other):
 
 def test_palette_groups(page):
     write(page, "kaadhal")
-    assert page.text("#pal h3")[:2] == ["Songs", "Sounds the same"]
+    assert page.text("#pal h3")[:3] == ["Best match", "Songs", "Sounds the same"]
     write(page, "ilayaraja")
     assert "Ilaiyaraaja" in page.js(f"[...document.querySelectorAll('{ROWS} .cut')].map(e => e.textContent.split(' · ')[0])")
 
 
 def test_versions_in_the_palette(page):
     write(page, "kadhal")
-    first = page.js(f"document.querySelector('{ROWS} .cut').textContent + document.querySelector('{ROWS} .many_').textContent")
+    page.press("ArrowDown")  # the album of that name comes first
+    first = page.js(f"document.querySelectorAll('{ROWS}')[1].querySelector('.cut').textContent + document.querySelector('{ROWS} .many_').textContent")
     assert first.startswith("Kadhal") and first.endswith("+ 1 version")
     n = page.js(f"document.querySelectorAll('{ROWS}').length")
     page.press("ArrowRight")
     assert page.js(f"document.querySelectorAll('{ROWS}').length") == n + 1
-    assert page.js(f"document.querySelectorAll('{ROWS}')[1].querySelector('.cut').textContent").startswith("Kaadhal (Reprise) · Download · Sony · 24-bit / 48 kHz · short")
+    assert page.js(f"document.querySelectorAll('{ROWS}')[2].querySelector('.cut').textContent").startswith("Kaadhal (Reprise) · Download · Sony · 24-bit / 48 kHz · short")
     page.press("ArrowDown")
     page.press("Enter")
     assert page.js("HD.state.queue[HD.state.pos].t") == "Kaadhal (Reprise)"

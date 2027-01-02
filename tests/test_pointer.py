@@ -6,7 +6,7 @@ import pytest
 # gives what breaks the rule, each once: [what it is, the pointer it has, the one it should have]
 LOOK = """(() => {
     const ROW = '.tr,.ah,.qi,.fr,.li,.sg,.fr > .cut,.li > .cut,.res button,#menu > button,#submenu > button', CONTROL = 'button,select,summary,a[href],[role=button],input:is([type=range],[type=checkbox],[type=radio])',
-        ORDER = '#barticks > div,.order > div', OWN = {'.opens': 'zoom-in', '.grip': 'grab', '#bigcover button': 'zoom-out', '.sx,.hd i': 'col-resize', '.sy': 'row-resize', '.live canvas + canvas': 'crosshair'};
+        ORDER = '#barticks > div,.order > div', OWN = {'.opens': 'zoom-in', '.grip': 'grab', '#bigcover button': 'zoom-out', '.sx:not(.still),.hd i': 'col-resize', '.sy:not(.still)': 'row-resize', '.still': 'default', '.live canvas + canvas': 'crosshair'};
     const top = [...document.querySelectorAll('dialog[open]')].at(-1) || document.body, wrong = new Map();
     for (const e of top.querySelectorAll('*')) {
         if (e.closest('svg') || !e.checkVisibility({visibilityProperty: true}) || !e.getBoundingClientRect().width) continue;
