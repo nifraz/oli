@@ -26,15 +26,19 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+import agent_tools
+import agents
 import build_player
 import info
 import people
 import sung
+from catalogue import Catalogue
 from scan import AUDIO, ScanStopped, changed
 
 HERE = Path(__file__).resolve().parent
@@ -55,6 +59,7 @@ LOCAL_NAMES = (".localhost", ".local", ".lan", ".home", ".home.arpa", ".internal
 WEB_PUBLIC = {"", "index.html", "manifest.webmanifest", "sw.js", "version.json", "presets-pack.json"}
 RANGE_RE = re.compile(r"^bytes=(\d*)-(\d*)$")
 SMALL, LARGE = 20_000, 40_000_000  # bytes that may be sent to the server: for most things, and for what a profile saves
+ASKED = 200_000  # bytes of one request of an AI agent
 BUILT = re.compile(rb'"built":\s*"[^"]*",?')
 
 mimetypes.add_type("audio/flac", ".flac")
@@ -447,6 +452,11 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
     cache = TranscodeCache(cache_dir, cache_mb)
     loudness = Loudness(loud_file, ffmpeg)
     words = sung.Sung(music_root / "_Player" / "lyrics.js")
+
+    def agent_trouble(e):
+        terminal.say(f"Something went wrong for an agent: {type(e).__name__}: {e}", code=31)
+        traceback.print_exception(e)
+    assistants = agents.Agents(agent_tools.Toolbox(listeners, links, Catalogue(music_root / "_Player"), words), build_player.VERSION, wrong=agent_trouble)
     packed, packed_locks = {}, {}  # {file: ((time, size), packed)}
     running, running_lock = {}, threading.Lock()  # {(file, format, bitrate): Transcode}
     places = threading.BoundedSemaphore(jobs or max(2, (os.cpu_count() or 2) // 2))  # for ffmpeg. The others wait: one song takes seconds
@@ -615,7 +625,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             takes = {k.strip().lower(): q.strip().replace(" ", "") for k, _, q in (part.partition(";") for part in self.headers.get("Accept-Encoding", "").split(","))}
             return takes.get("gzip", "q=0") not in ("q=0", "q=0.0", "q=0.00", "q=0.000")
 
-        def _send_json(self, status, payload):
+        def _send_json(self, status, payload, headers=()):
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8", "replace")
             packed_ = len(body) > 4096 and self._takes_gzip()
             if packed_:
@@ -627,13 +637,15 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            for name, value in headers:
+                self.send_header(name, value)
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
 
-        def _send_error(self, status, msg):
+        def _send_error(self, status, msg, headers=()):
             self.why = msg
-            self._send_json(status, {"error": msg})
+            self._send_json(status, {"error": msg}, headers)
 
         def _packed(self, path, st):
             """The text files packed, for whoever takes them so: the lyrics are then a sixth. Kept until the file changes."""
@@ -809,6 +821,17 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                 return {"key": key, "me": me}
             if not who:
                 raise people.Refused(403, "This device is signed out")
+            if what == "agents":
+                return {"agents": listeners.agents(who)}
+            if what == "agent-add":
+                key, agent = listeners.add_agent(who, get("name"), get("may"))
+                return {"key": key, "agent": agent}
+            if what == "agent-allow":
+                listeners.allow_agent(who, get("id"), get("may"))
+                return {}
+            if what == "agent-remove":
+                listeners.remove_agent(who, get("id"))
+                return {}
             if what == "sync":
                 return listeners.sync(who, get("since"), get("changes"))
             if what == "shared":
@@ -847,6 +870,37 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
 
         def _refused(self, e):
             self._send_json(e.status, {"error": str(e), **({"wait": e.wait} if e.wait else {})})
+
+        def _mcp(self):
+            """An AI agent asks (agents.py). It has a key of its own, which opens nothing but this, and nothing else opens this."""
+            if not self._own_name():
+                return self._refuse_name()
+            origin = self.headers.get("Origin")  # agents send none. A page of another address is no agent, also where it may use the rest
+            if origin and urlparse(origin).netloc != self.headers.get("Host"):
+                return self._send_error(HTTPStatus.FORBIDDEN, "Not from this website")
+            if not profiles:
+                return self._send_error(HTTPStatus.NOT_FOUND, "This server has no profiles, and so no agents. Start serve.py with --profiles")
+            size = self.headers.get("Content-Length")
+            if size is None or self.headers.get("Transfer-Encoding"):
+                self.close_connection = True
+                return self._send_error(HTTPStatus.LENGTH_REQUIRED, "How long is it?", [("Connection", "close")])
+            if not size.isascii() or not size.isdigit() or int(size) > ASKED:
+                self.close_connection = True  # what comes is not read
+                return self._send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "That is too much at once", [("Connection", "close")])
+            raw = self.rfile.read(int(size))
+            kind, _, key = self.headers.get("Authorization", "").partition(" ")
+            agent = listeners.agent(key.strip()) if kind.lower() == "bearer" else None
+            if not agent:
+                return self._send_error(HTTPStatus.UNAUTHORIZED, "This needs the key of an agent. Connect one in Oli, on the page of your profile", [("WWW-Authenticate", 'Bearer realm="Oli"')])
+            terminal.once(f"connected: agent {agent.name}", self.client_address[0], 32)
+            status, said = assistants.answer(agent, self.headers, raw)
+            if said is not None:
+                if status >= 400:
+                    self.why = said["error"]["message"]
+                return self._send_json(status, said)
+            self.send_response(status)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def _handle_stream(self, rel_path, qs, head_only=False):
             src = safe_resolve(music_root, rel_path)
@@ -912,6 +966,8 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
 
         def do_POST(self):
             parsed = urlparse(self.path)
+            if parsed.path == "/mcp":
+                return self._mcp()
             qs = parse_qs(parsed.query)
             if not self._authed(qs):
                 return self._send_error(HTTPStatus.UNAUTHORIZED, "Invalid or missing token")
@@ -935,6 +991,12 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                                        {"started": started, **scan_state})
             self._send_error(HTTPStatus.NOT_FOUND, "Not found")
 
+        def do_DELETE(self):
+            """Only programs that speak MCP try this, to end a session. There are none."""
+            if urlparse(self.path).path == "/mcp":
+                return self._send_error(HTTPStatus.METHOD_NOT_ALLOWED, "Agents ask with POST", [("Allow", "POST")])
+            self._send_error(HTTPStatus.NOT_FOUND, "Not found")
+
         def do_HEAD(self):
             self._dispatch(head_only=True)
 
@@ -947,6 +1009,8 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             raw_path = unquote(parsed.path).lstrip("/")
             if not self._own_name():
                 return self._refuse_name()
+            if raw_path == "mcp":
+                return self._send_error(HTTPStatus.METHOD_NOT_ALLOWED, "Agents ask with POST", [("Allow", "POST")])
 
             # Static web app shell routes (always public so the UI can load and ask for a token if needed)
             if web_root and (raw_path in WEB_PUBLIC or raw_path.startswith(("icons/", "screens/"))):
@@ -970,6 +1034,7 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
                     "scan": scan_state,
                     "library": library_id(),
                     "profiles": profiles,
+                    "agents": profiles,
                     "owner": bool(who and who.owner),
                     "me": listeners.about(who.profile) if profiles and who and who.profile else None,
                 })
