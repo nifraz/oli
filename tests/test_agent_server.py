@@ -188,3 +188,16 @@ def test_a_body_without_a_length(home):
     c.request("POST", "/mcp", body=iter([b'{"jsonrpc": "2.0"}']), headers={"Authorization": f"Bearer {home.key}"}, encode_chunked=True)
     r = c.getresponse()
     assert r.status == 411 and r.headers["Connection"] == "close"
+
+
+def test_what_agents_changed(home):
+    post(home.port, "/api/people/agent-allow", {"id": home.agent["id"], "may": "change"}, home.device)
+    song = use(home.port, home.key, "find_songs", limit=1)["songs"][0]["id"]
+    change = use(home.port, home.key, "rate_songs", ids=[song], stars=5)["change"]
+    said = post(home.port, "/api/people/agent-changes", {}, home.device)[1]["changes"]
+    assert [(c["id"], c["agent"], c["undone"]) for c in said] == [(change, "Claude Code", False)]
+    for headers in ({"X-Oli-Key": home.key}, {"Authorization": f"Bearer {home.key}"}):
+        for what in ("agent-changes", "agent-undo"):
+            assert post(home.port, f"/api/people/{what}", {"id": change}, headers=headers)[0] == 403
+    assert post(home.port, "/api/people/agent-undo", {"id": change}, home.device) == (200, {"undone": 1, "left": 0})
+    assert post(home.port, "/api/people/agent-undo", {"id": change}, home.device)[0] == 409

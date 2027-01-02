@@ -1,6 +1,7 @@
 """What an AI agent can do in Oli: find songs, look up what is known of them and what was played.
 
 Each tool takes and gives plain data. What is wrong is told as a sentence (agents.Trouble), which the agent reads and can act on."""
+import contextlib
 import math
 import random
 import re
@@ -13,7 +14,7 @@ from typing import NamedTuple
 import sung
 from agents import Trouble
 from catalogue import joined_names, person_key
-from people import LEVELS, Who
+from people import LEVELS, TITLE, Refused, Who
 
 ROLES = {"composer": "composed", "singer": "sung", "lyricist": "written", "director": "directed", "actor": "acted"}
 GONE = "A song that is not in the library any more"
@@ -83,6 +84,15 @@ TOOLS = [
           "are still to come.", needs=["ids"], may="play",
           ids=_ids("The IDs of the songs in their order, from find_songs", 300), when=_one_of("now if left out", "now", "next", "last"),
           start=_number("With now: the place in ids to begin at, where 0 is the first", 0, 299), device=_DEVICE),
+    _tool("save_playlist", "Make or change a playlist", "Make a new playlist, add songs to one, take songs out, or put them in another order. Shared playlists can't be changed, and none is ever deleted. "
+          "Gives the number of the change, with which undo takes it back.", needs=["name", "how", "ids"], may="change", changes=True,
+          name=_text("The name of the playlist. A new one whose name is taken gets a number", TITLE),
+          how=_one_of("new: with these songs. add: at the end. remove: every copy of these. order: all songs of the playlist, in their new order", "new", "add", "remove", "order"),
+          ids=_ids("The IDs of the songs", 1000)),
+    _tool("rate_songs", "Rate songs", "Give songs stars, or make them favourites. Gives the number of the change, with which undo takes it back.", needs=["ids"], may="change", changes=True,
+          ids=_ids("The IDs of the songs", 100), stars=_number("1 to 5, or 0 to take the stars off", 0, 5), favourite=_yes("true makes them favourites, false ends that")),
+    _tool("undo", "Take a change back", "Take back a change that you made with save_playlist or rate_songs. What was changed since then stays as it is.", needs=["change"], may="change", changes=True,
+          change=_number("The number of the change", 1, 2**53)),
 ]
 
 
@@ -151,6 +161,15 @@ def _is_entry(s):
     return isinstance(s, dict) and isinstance(s.get("id"), str) and isinstance(s.get("t"), str) and isinstance(s.get("a"), list)
 
 
+def _many(n):
+    return f"{n:,} song{'' if n == 1 else 's'}"
+
+
+def _none_of(unknown, where):
+    if unknown:
+        raise Trouble(f"These IDs are not in the {where}: {', '.join(unknown[:5])}. Nothing was changed.")
+
+
 def _after(state):
     """The songs that come next, from what a page says"""
     queue, place = state.get("ids"), state.get("n")
@@ -181,7 +200,10 @@ class Toolbox:
     def call(self, agent, name, args):
         schema = next(tool["inputSchema"] for tool in self.tools(agent.may) if tool["name"] == name)
         checked(schema, args)
-        return getattr(self, "_" + name)(agent, **{("since" if k == "from" else k): v for k, v in args.items()})
+        try:
+            return getattr(self, "_" + name)(agent, **{("since" if k == "from" else k): v for k, v in args.items()})
+        except Refused as e:
+            raise Trouble(str(e)) from None
 
     # ---- for all of them
     @staticmethod
@@ -474,12 +496,95 @@ class Toolbox:
         return self._ordered_to(agent, self._device_for(agent, device), what, good)
 
     def _play_songs(self, agent, ids, when="now", start=0, device=None):
-        by_id = self.catalogue.by_id()
-        if unknown := [i for i in ids if i not in by_id]:
-            raise Trouble(f"These IDs are not in the library: {', '.join(unknown[:5])}. Nothing was changed.")
+        self._all_known(ids)
         if start >= len(ids):
             raise Trouble(f'"start" has to be a place in "ids", from 0 to {len(ids) - 1}')
         there = self._device_for(agent, device)
         if when != "now":
             return self._ordered_to(agent, there, {"do": "add", "ids": ids, "next": when == "next"})
         return self._ordered_to(agent, there, {"do": "play", "ids": ids, "n": start}, lambda s: s.get("on") is True and s.get("id") in ids)
+
+    # ---- changing
+    def _all_known(self, ids):
+        by_id = self.catalogue.by_id()
+        _none_of([i for i in ids if i not in by_id], "library")
+        return by_id
+
+    def _changed(self, agent, change, said, **more):
+        """Pages that play get it at once, and the others when they sync the next time."""
+        if change is None:
+            return {"change": None, "said": "It was so already. Nothing was changed."}
+        self._tell_pages(agent)
+        return {"change": change, "said": said, **more}
+
+    def _tell_pages(self, agent):
+        for x in self._devices(agent):
+            can = x["state"].get("can")
+            if isinstance(can, list) and "sync" in can:
+                with contextlib.suppress(Refused):  # it is gone by now
+                    self.links.tell(self._who(agent), x["tab"], {"do": "sync"})
+
+    def _save_playlist(self, agent, name, how, ids):
+        name = "".join(c for c in " ".join(name.split()) if c.isprintable())
+        if not name:
+            raise Trouble('"name" has to be a text of 1 to 200 letters')
+        by_id = self._all_known(ids) if how in ("new", "add") else {}
+        done = {}
+
+        def entries():
+            return [{"id": i, "t": by_id[i].title, "a": by_id[i].singers} for i in ids]
+
+        def edit(read):
+            if how == "new":
+                taken, title, n = {x[0] for x in self._lists(agent)}, name, 2
+                while title in taken:
+                    title, n = f"{name} ({n})", n + 1
+                value, songs = {}, entries()
+                done["said"] = f"Made the playlist {title} with {_many(len(songs))}"
+            else:
+                title, kind, had = self._list(agent, name)
+                if kind != "own":
+                    raise Trouble("That playlist is shared. Agents can only read it." if kind == "shared" else "That playlist fills itself. Agents can only read it.")
+                value = read("lists", title)
+                if how == "add":
+                    songs = had + entries()
+                    done["said"] = f"Added {_many(len(ids))} to {title}"
+                elif how == "remove":
+                    _none_of([i for i in ids if i not in {s["id"] for s in had}], "playlist")
+                    songs = [s for s in had if s["id"] not in ids]
+                    done["said"] = f"Took {_many(len(had) - len(songs))} out of {title}"
+                else:
+                    if Counter(ids) != Counter(s["id"] for s in had):
+                        raise Trouble(f"To order a playlist, give the same songs that it has now, each as often: {_many(len(had))}. Nothing was changed.")
+                    places = {}
+                    for s in reversed(had):
+                        places.setdefault(s["id"], []).append(s)
+                    songs = [places[i].pop() for i in ids]
+                    done["said"] = f"Put {title} in another order"
+            done.update(name=title, songs=len(songs))
+            return {("lists", title): {**value, "songs": songs}}
+        return self._changed(agent, self.people.alter(agent, lambda: done["said"], edit), **done)
+
+    def _rate_songs(self, agent, ids, stars=None, favourite=None):
+        if stars is None and favourite is None:
+            raise Trouble('Give "stars", "favourite" or both')
+        by_id, ids = self._all_known(ids), list(dict.fromkeys(ids))
+        one = len(ids) == 1
+        what, said = by_id[ids[0]].title if one else _many(len(ids)), []
+        if stars is not None:
+            said.append(f"Gave {stars} star{'' if stars == 1 else 's'} to {what}" if stars else f"Took the stars off {what}")
+        if favourite is not None and said:
+            said.append(("made it a favourite" if one else "made them favourites") if favourite else ("it is no favourite any more" if one else "they are no favourites any more"))
+        elif favourite is not None:
+            said.append((f"Made {what} a favourite" if one else f"Made {what} favourites") if favourite else (f"{what} is no favourite any more" if one else f"{what} are no favourites any more"))
+        said = ", and ".join(said)
+        new = {**({("rate", i): stars or None for i in ids} if stars is not None else {}), **({("fav", i): 1 if favourite else None for i in ids} if favourite is not None else {})}
+        return self._changed(agent, self.people.alter(agent, said, lambda read: new), said)
+
+    def _undo(self, agent, change):
+        done = self.people.undo(agent.profile, change, agent.id)
+        if not done["undone"]:
+            return {**done, "said": "All of it was changed since, so nothing was taken back"}
+        self._tell_pages(agent)
+        left = done["left"]
+        return {**done, "said": f"Taken back, but {left} {'was' if left == 1 else 'were'} changed since and {'stays as it is' if left == 1 else 'stay as they are'}" if left else "Taken back"}

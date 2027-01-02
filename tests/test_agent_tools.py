@@ -496,3 +496,98 @@ def test_a_page_with_an_older_library(box):
     d.obey = lambda x: None
     assert trouble(box, "play_songs", ids=[DIL]) == "Chrome on Linux does not play these songs. It may have an older library open. Load Oli again there."
     box.links.close()
+
+
+# ---- changing
+
+def ids_of(box, name):
+    return [s["id"] for s in box.record("lists", name)["songs"]]
+
+
+def test_a_new_playlist(box):
+    said = box("save_playlist", name="  Calm  evening ", how="new", ids=[DIL, AASAI])
+    assert said["name"] == "Calm evening" and said["songs"] == 2 and said["said"] == "Made the playlist Calm evening with 2 songs"
+    assert box.record("lists", "Calm evening") == {"songs": [{"id": DIL, "t": "Dil Hai", "a": ["S. P. Balasubrahmanyam"]}, {"id": AASAI, "t": "Chinna Chinna Aasai", "a": ["Minmini"]}]}
+    assert titles(box("playlists", name="Calm evening")) == ["Dil Hai", "Chinna Chinna Aasai"]
+    assert box("undo", change=said["change"]) == {"undone": 1, "left": 0, "said": "Taken back"} and box.record("lists", "Calm evening") is None
+
+
+def test_a_name_that_is_taken(box):
+    box.people.share(box.who, "Party", kept("x", DIL)["songs"], True, [], False)
+    for name, wanted in (("Rain", "Rain (2)"), ("Rain", "Rain (3)"), ("Party", "Party (2)"), ("New ones", "New ones (2)")):
+        assert box("save_playlist", name=name, how="new", ids=[DIL])["name"] == wanted
+    assert ids_of(box, "Rain") == [ROJAAVE]
+
+
+def test_wrong_names(box):
+    for name in ("", "   ", "x" * 201):
+        assert '"name"' in trouble(box, "save_playlist", name=name, how="new", ids=[DIL])
+
+
+def test_add_and_remove(box):
+    box.keep(["lists", "Rain", {**kept("Rain", ROJAAVE, DIL), "note": "stays"}])
+    assert box("save_playlist", name="rain", how="add", ids=[AASAI, DIL])["said"] == "Added 2 songs to Rain"
+    assert ids_of(box, "Rain") == [ROJAAVE, DIL, AASAI, DIL] and box.record("lists", "Rain")["note"] == "stays"
+    said = box("save_playlist", name="Rain", how="remove", ids=[DIL])
+    assert ids_of(box, "Rain") == [ROJAAVE, AASAI] and said["songs"] == 2 and said["said"] == "Took 2 songs out of Rain" and box.record("lists", "Rain")["note"] == "stays"
+    assert trouble(box, "save_playlist", name="Rain", how="remove", ids=[ROJAAVE, DIL]) == f"These IDs are not in the playlist: {DIL}. Nothing was changed."
+
+
+def test_order_needs_the_same_songs(box):
+    box.keep(["lists", "Rain", kept("Rain", ROJAAVE, DIL, AASAI, DIL)])
+    for ids in ([DIL, AASAI, ROJAAVE], [DIL, DIL, DIL, AASAI, ROJAAVE], [DIL, AASAI, ROJAAVE, VASEEGARA]):
+        assert "the same songs" in trouble(box, "save_playlist", name="Rain", how="order", ids=ids)
+    assert ids_of(box, "Rain") == [ROJAAVE, DIL, AASAI, DIL]
+    box("save_playlist", name="Rain", how="order", ids=[DIL, DIL, AASAI, ROJAAVE])
+    assert ids_of(box, "Rain") == [DIL, DIL, AASAI, ROJAAVE]
+
+
+def test_wrong_ids_change_nothing(box):
+    for args in ({"name": "New", "how": "new"}, {"name": "Rain", "how": "add"}):
+        assert trouble(box, "save_playlist", ids=[DIL, "invented"], **args) == "These IDs are not in the library: invented. Nothing was changed."
+    assert trouble(box, "rate_songs", ids=[DIL, "invented"], stars=5) == "These IDs are not in the library: invented. Nothing was changed."
+    assert box.record("lists", "New") is None and ids_of(box, "Rain") == [ROJAAVE] and box.record("rate", DIL) is None and box.people.changes(box.who) == []
+
+
+def test_playlists_that_an_agent_does_not_change(box):
+    box.people.share(box.who, "Party", kept("x", DIL)["songs"], True, [], True)
+    assert trouble(box, "save_playlist", name="Party", how="add", ids=[DIL]) == "That playlist is shared. Agents can only read it."
+    assert trouble(box, "save_playlist", name="New ones", how="add", ids=[DIL]) == "That playlist fills itself. Agents can only read it."
+    assert "Rain" in trouble(box, "save_playlist", name="Nothing", how="add", ids=[DIL])
+
+
+def test_a_tamil_name(box):
+    """Also with a song that is gone: it stays in its place."""
+    assert box("save_playlist", name="மழை", how="add", ids=[DIL])["name"] == "மழை" and ids_of(box, "மழை") == [RAKKAMMA, "gone#1", DIL]
+    box("save_playlist", name="மழை", how="order", ids=[DIL, "gone#1", RAKKAMMA])
+    assert ids_of(box, "மழை") == [DIL, "gone#1", RAKKAMMA]
+
+
+def test_rate(box):
+    said = box("rate_songs", ids=[DIL, AASAI], stars=4, favourite=True)
+    assert said["said"] == "Gave 4 stars to 2 songs, and made them favourites" and box.record("rate", DIL) == 4 and box.record("fav", AASAI) == 1
+    assert box("rate_songs", ids=[DIL], stars=0)["said"] == "Took the stars off Dil Hai" and box.record("rate", DIL) is None and box.record("fav", DIL) == 1
+    assert box("rate_songs", ids=[DIL], favourite=False)["said"] == "Dil Hai is no favourite any more" and box.record("fav", DIL) is None
+    assert box("rate_songs", ids=[DIL], favourite=False) == {"change": None, "said": "It was so already. Nothing was changed."}
+    assert '"stars"' in trouble(box, "rate_songs", ids=[DIL]) and '"ids"' in trouble(box, "rate_songs", ids=[DIL] * 101, stars=1) and '"stars"' in trouble(box, "rate_songs", ids=[DIL], stars=6)
+
+
+def test_undo_says_what_stays(box):
+    change = box("rate_songs", ids=[DIL, AASAI], stars=4)["change"]
+    box.keep(["rate", DIL, 1])
+    assert box("undo", change=change) == {"undone": 1, "left": 1, "said": "Taken back, but 1 was changed since and stays as it is"}
+    assert "already" in trouble(box, "undo", change=change) and "not there" in trouble(box, "undo", change=999)
+
+
+def test_pages_that_play_sync_at_once(box):
+    Device(box, "new", asleep=True)
+    Device(box, "old", can=None, asleep=True)
+    box("rate_songs", ids=[DIL], stars=4)
+    hears = lambda tab: box.links.here(box.who, "x", tab, None, .05)["do"]
+    assert hears("new") == [{"do": "sync"}] and hears("old") == []
+
+
+def test_play_may_not_change(box):
+    changing = {"save_playlist", "rate_songs", "undo"}
+    assert not changing & {t["name"] for t in box.tools.tools("play")} and len(box.tools.tools("change")) == 11
+    assert all(t["annotations"]["destructiveHint"] for t in box.tools.tools("change") if t["name"] in changing)

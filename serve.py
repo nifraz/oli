@@ -832,6 +832,12 @@ def make_server(music_root, host="127.0.0.1", port=8080, web_dir=None, token="",
             if what == "agent-remove":
                 listeners.remove_agent(who, get("id"))
                 return {}
+            if what == "agent-changes":
+                return {"changes": listeners.changes(who)}
+            if what == "agent-undo":
+                if not who.profile:
+                    raise people.Refused(403, "Only for a profile")
+                return listeners.undo(who.profile, get("id"))
             if what == "sync":
                 return listeners.sync(who, get("since"), get("changes"))
             if what == "shared":

@@ -242,3 +242,110 @@ def test_not_too_fast(say):
     failed(say("tools/list"), 429, -32000)
     say.now[0] = 61
     assert say("tools/list")[0] == 200
+
+
+# ---- what they change, and taking it back (people.py)
+
+def agent_of(store, who, name="Claude Code"):  # noqa: F811
+    return store.agent(store.add_agent(who, name, "change")[0])
+
+
+def give(store, agent, **records):  # noqa: F811
+    """Stars, by song"""
+    return store.alter(agent, "Gave stars", lambda read: {("rate", song): stars for song, stars in records.items()})
+
+
+def stars(store, who):  # noqa: F811
+    return store.records(who.profile, "rate")["rate"]
+
+
+def test_other_devices_get_it(store, anna):  # noqa: F811
+    store.sync(anna, 0, [["rate", "a", 2, 5]])
+    rev = store.rev(anna.profile)
+    assert give(store, agent_of(store, anna), a=4, b=5) is not None
+    got = store.sync(anna, rev, [["rate", "c", 1, 6]])  # a device with a change of its own hears this first
+    assert got["done"] is False and sorted(c[:3] for c in got["changes"]) == [["rate", "a", 4], ["rate", "b", 5]] and got["rev"] == rev + 2
+    assert store.sync(anna, got["rev"], [["rate", "c", 1, 6]])["done"] is True and stars(store, anna) == {"a": 4, "b": 5, "c": 1}
+
+
+def test_a_change_that_changes_nothing(store, anna):  # noqa: F811
+    agent = agent_of(store, anna)
+    give(store, agent, a=4)
+    rev = store.rev(anna.profile)
+    assert give(store, agent, a=4) is None and give(store, agent, b=None) is None
+    assert store.rev(anna.profile) == rev and len(store.changes(anna)) == 1
+
+
+def test_all_of_a_change_or_nothing(store, anna, monkeypatch):  # noqa: F811
+    agent = agent_of(store, anna)
+    monkeypatch.setattr(people, "BIGGEST", 50)
+    refused(400, give, store, agent, a=4, b="x" * 60)
+    monkeypatch.setattr(people, "ROOM", 100)
+    refused(413, give, store, agent, **{f"song {n}": 5 for n in range(30)})
+    assert stars(store, anna) == {} and store.rev(anna.profile) == 0 and store.changes(anna) == []
+
+
+def test_undo_puts_back_what_is_still_so(store, anna):  # noqa: F811
+    store.sync(anna, 0, [["rate", "a", 2, 5]])
+    change = give(store, agent_of(store, anna), a=4, b=5)
+    store.sync(anna, store.rev(anna.profile), [["rate", "b", 1, 6]])
+    rev = store.rev(anna.profile)
+    assert store.undo(anna.profile, change) == {"undone": 1, "left": 1}
+    assert stars(store, anna) == {"a": 2, "b": 1} and [c[:3] for c in store.sync(anna, rev, [])["changes"]] == [["rate", "a", 2]]
+
+
+def test_undo_a_new_record(store, anna):  # noqa: F811
+    change = give(store, agent_of(store, anna), a=4)
+    rev = store.rev(anna.profile)
+    assert store.undo(anna.profile, change) == {"undone": 1, "left": 0}
+    assert stars(store, anna) == {} and [c[:3] for c in store.sync(anna, rev, [])["changes"]] == [["rate", "a", None]]
+
+
+def test_undo_twice(store, anna):  # noqa: F811
+    change = give(store, agent_of(store, anna), a=4)
+    store.undo(anna.profile, change)
+    refused(409, store.undo, anna.profile, change)
+    assert store.changes(anna)[0]["undone"] is True
+
+
+def test_undo_when_all_was_changed_since(store, anna):  # noqa: F811
+    change = give(store, agent_of(store, anna), a=4)
+    store.sync(anna, store.rev(anna.profile), [["rate", "a", 1, 6]])
+    assert store.undo(anna.profile, change) == {"undone": 0, "left": 1}
+    assert stars(store, anna) == {"a": 1} and store.changes(anna)[0]["undone"] is False
+
+
+def test_only_its_own(store, anna, ravi):  # noqa: F811
+    one, two = agent_of(store, anna, "One"), agent_of(store, anna, "Two")
+    change = give(store, one, a=4)
+    refused(404, store.undo, anna.profile, change, two.id)
+    refused(404, store.undo, ravi.profile, change)
+    for wrong in (None, "1", True, 99, 2**70):
+        refused(404, store.undo, anna.profile, wrong)
+    assert store.changes(ravi) == [] and store.undo(anna.profile, change, one.id)["undone"] == 1
+
+
+def test_changes_outlive_the_agent(store, anna, clock):  # noqa: F811
+    agent = agent_of(store, anna)
+    change = give(store, agent, a=4)
+    store.remove_agent(anna, agent.id)
+    said = store.changes(anna)
+    assert said == [{"id": change, "agent": "Claude Code", "at": said[0]["at"], "said": "Gave stars", "undone": False}]
+    assert store.undo(anna.profile, change)["undone"] == 1
+
+
+def test_the_201st_pushes_the_first_out(store, anna, ravi):  # noqa: F811
+    other = give(store, agent_of(store, ravi), a=1)
+    agent = agent_of(store, anna)
+    ids = [give(store, agent, a=n) for n in range(1, 202)]
+    assert people.CHANGES == 200 and [c["id"] for c in store.changes(anna)] == ids[:0:-1]
+    refused(404, store.undo, anna.profile, ids[0])
+    assert store.changes(ravi)[0]["id"] == other
+
+
+def test_large_changes_do_not_fill_the_disk(store, anna, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(people, "ROOM", 1000)
+    agent = agent_of(store, anna)
+    for n in range(5):
+        store.alter(agent, "x", lambda read: {("lists", "x"): {"songs": [], "n": str(n) * 300}})
+    assert len(store.changes(anna)) == 1  # the newest stays, whatever its size

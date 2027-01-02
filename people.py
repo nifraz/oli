@@ -30,6 +30,7 @@ NEW_AN_HOUR, MOST = 10, 500  # profiles, by one address, and in all
 PIN = re.compile("[0-9]{4,8}")
 LEVELS = ("look", "play", "change")  # what an agent may do. Each has those before it
 AGENTS = 10  # of one profile
+CHANGES = 200  # of agents that one profile can take back
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS profile (id TEXT PRIMARY KEY, name TEXT NOT NULL, fold TEXT NOT NULL UNIQUE, salt BLOB, pin BLOB,
@@ -45,6 +46,9 @@ CREATE TABLE IF NOT EXISTS sees (shared TEXT NOT NULL REFERENCES shared(id) ON D
     away INTEGER NOT NULL, PRIMARY KEY (shared, profile)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS agent (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, profile TEXT NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
     label TEXT NOT NULL, may TEXT NOT NULL, made REAL NOT NULL, seen REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_change (id INTEGER PRIMARY KEY, profile TEXT NOT NULL REFERENCES profile(id) ON DELETE CASCADE, agent TEXT NOT NULL,
+    label TEXT NOT NULL, at REAL NOT NULL, said TEXT NOT NULL, was TEXT NOT NULL, now TEXT NOT NULL, undone INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS agent_change_of ON agent_change (profile, id);
 """
 
 
@@ -483,14 +487,23 @@ class People:
                     size += len(row[2] or "")
                 return {"rev": rows[-1][4] if more else rev, "more": more, "done": not new, "now": now,
                         "changes": [[kind, key, None if value is None else json.loads(value), at] for kind, key, value, at, _ in rows]}
-            for (kind, key), (value, at) in new.items():
-                rev += 1
-                db.execute("INSERT INTO record VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value, at = excluded.at, rev = excluded.rev",
-                           (who.profile, kind, key, value, at, rev))
-            if db.execute("SELECT total(length(key) + coalesce(length(value), 0)) FROM record WHERE profile = ?", (who.profile,)).fetchone()[0] > ROOM:
-                raise Refused(413, "This profile has no room for more")
-            db.execute("UPDATE profile SET rev = ? WHERE id = ?", (rev, who.profile))
+            rev = self._save(db, who.profile, new)
         return {"rev": rev, "changes": [], "more": False, "done": True, "now": now}
+
+    @staticmethod
+    def _save(db, profile, new):
+        """{(kind, key): (text or None, when)}. Gives the new number of the profile."""
+        found = db.execute("SELECT rev FROM profile WHERE id = ?", (profile,)).fetchone()
+        if not found:
+            raise Refused(403, "That profile is not there any more")
+        rev = found[0]
+        for (kind, key), (value, at) in new.items():
+            rev += 1
+            db.execute("INSERT INTO record VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value, at = excluded.at, rev = excluded.rev", (profile, kind, key, value, at, rev))
+        if db.execute("SELECT total(length(key) + coalesce(length(value), 0)) FROM record WHERE profile = ?", (profile,)).fetchone()[0] > ROOM:
+            raise Refused(413, "This profile has no room for more")
+        db.execute("UPDATE profile SET rev = ? WHERE id = ?", (rev, profile))
+        return rev
 
     def rev(self, profile):
         """Changes with everything that the profile saves. None when there is no such profile."""
@@ -505,6 +518,64 @@ class People:
         for kind, key, value in rows:
             out[kind][key] = json.loads(value)
         return out
+
+    # ---- what agents change, which can be taken back
+    def alter(self, agent, said, edit):
+        """An agent changes what the profile saved, as one more device would. `edit` gets a function that reads a record, and gives {(kind, key): value, or None when it is gone}.
+        `said` is the change in words, or a function that gives them afterwards. Gives the number of the change, or None when all was so already."""
+        with self._change() as db:
+            def text(kind, key):
+                found = db.execute("SELECT value FROM record WHERE profile = ? AND kind = ? AND key = ?", (agent.profile, kind, key)).fetchone()
+                return found and found[0]
+
+            def read(kind, key):
+                value = text(kind, key)
+                return None if value is None else json.loads(value)
+            new, was, now = {}, [], self.clock()
+            for (kind, key), value in edit(read).items():
+                old, value = text(kind, key), _text(value)
+                if (None if old is None else json.loads(old)) != (None if value is None else json.loads(value)):
+                    new[kind, key] = value, now
+                    was.append([kind, key, old])
+            if not new:
+                return None
+            if any(v and len(v) > BIGGEST for v, _ in new.values()):
+                raise Refused(400, "One of these is too big")
+            self._save(db, agent.profile, new)
+            change = db.execute("INSERT INTO agent_change (profile, agent, label, at, said, was, now) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                (agent.profile, agent.id, agent.name, now, said() if callable(said) else said, json.dumps(was), json.dumps([[*k, v] for k, (v, _) in new.items()]))).lastrowid
+            db.execute("""DELETE FROM agent_change WHERE profile = :me AND id != :new AND id NOT IN (SELECT id FROM (SELECT id, row_number() OVER w AS n,
+                sum(length(was) + length(now)) OVER w AS size FROM agent_change WHERE profile = :me WINDOW w AS (ORDER BY id DESC)) WHERE n <= :most AND size <= :room)""",
+                       {"me": agent.profile, "new": change, "most": CHANGES, "room": ROOM})
+        return change
+
+    def changes(self, who):
+        """What agents changed, the newest first."""
+        with self.lock:
+            rows = self.db.execute("SELECT id, label, at, said, undone FROM agent_change WHERE profile = ? ORDER BY id DESC", (self._someone(who),)).fetchall()
+        return [{"id": i, "agent": label, "at": int(at), "said": said, "undone": bool(undone)} for i, label, at, said, undone in rows]
+
+    def undo(self, profile, change, agent=None):
+        """Puts back what is still as the agent left it. With the ID of an agent only what that one changed."""
+        if type(change) is not int or not 0 < change < 2**63:
+            raise Refused(404, "That change is not there any more")
+        with self._change() as db:
+            found = db.execute("SELECT was, now, undone FROM agent_change WHERE id = ? AND profile = ? AND (? IS NULL OR agent = ?)", (change, profile, agent, agent)).fetchone()
+            if not found:
+                raise Refused(404, "That change is not there any more")
+            if found[2]:
+                raise Refused(409, "That is taken back already")
+            back, left = {}, 0
+            for (kind, key, was), (_, _, now) in zip(json.loads(found[0]), json.loads(found[1])):
+                is_, = db.execute("SELECT value FROM record WHERE profile = ? AND kind = ? AND key = ?", (profile, kind, key)).fetchone()
+                if (None if is_ is None else json.loads(is_)) == (None if now is None else json.loads(now)):
+                    back[kind, key] = was, self.clock()
+                else:
+                    left += 1
+            if back:
+                self._save(db, profile, back)
+                db.execute("UPDATE agent_change SET undone = 1 WHERE id = ?", (change,))
+        return {"undone": len(back), "left": left}
 
     # ---- playlists that more than one listener sees
     SEEN = """SELECT s.id, s.name, s.profile, p.name, s.songs, s.everyone, s.edit, s.rev FROM shared s JOIN profile p ON p.id = s.profile
