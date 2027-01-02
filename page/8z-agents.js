@@ -24,5 +24,6 @@ function showKey({key,agent}){const at=(HD.source.base||location.origin).replace
   const block=(label,text,note)=>{const d=el('div',null,whoPage,'key_'),top=el('div',null,d,'row');el('b',label,top);el('button','Copy',top,'btn').onclick=async()=>{await copy(text,'Copied.');$('dlg').querySelector('input').value=''};el('pre',text,d);if(note)el('p',note,d,'m s')};
   el('p','The key is shown only now. Whoever has it can do what this agent may. It travels over your network without encryption.',whoPage,'m s');block('Address',at);block('Key',key);
   block('For Claude Code, in a terminal','claude mcp add --transport http oli '+at+' --header "Authorization: Bearer '+key+'"','Claude Code keeps the key in its settings. With “headersHelper” it can read it from a keyring instead.');
+  block('For an app that starts a program',JSON.stringify({mcpServers:{oli:{command:'python3',args:['/path/to/agent_bridge.py',at],env:{OLI_AGENT_KEY:key}}}},null,2),'Claude Desktop is one. agent_bridge.py comes with Oli, and this one file is enough on another computer. With “--key-command” it reads the key from a keyring instead.');
   const done=el('button','Done',el('div',null,whoPage,'row foot'),'btn go done_');done.onclick=()=>HD.whoIs();done.focus({preventScroll:true})}
 $('who').addEventListener('close',()=>{for(const e of document.querySelectorAll('#who .key_'))e.remove()});

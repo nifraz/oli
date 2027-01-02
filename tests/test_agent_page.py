@@ -42,9 +42,10 @@ def test_connect(shared, anna):  # noqa: F811
     address, key, command = connect(anna, may="Look and play")[:3]
     assert address.endswith(f".localhost:{shared.port}/mcp") and address.startswith("http://")
     assert command == f'claude mcp add --transport http oli {address} --header "Authorization: Bearer {key}"'
+    assert json.loads(anna.js(SHOWN)[3]) == {"mcpServers": {"oli": {"command": "python3", "args": ["/path/to/agent_bridge.py", address], "env": {"OLI_AGENT_KEY": key}}}}
     assert ask(shared.port, key, "tools/list")[0] == 200
     text = anna.js("document.querySelector('#who').innerText")
-    assert "The key is shown only now. Whoever has it can do what this agent may." in text and "It travels over your network without encryption." in text and "headersHelper" in text
+    assert "The key is shown only now. Whoever has it can do what this agent may." in text and "It travels over your network without encryption." in text and "headersHelper" in text and "--key-command" in text
     anna.click("#who .done_")
     wait(anna, "#who .agents_ li")
     assert anna.js(AGENTS) == [["Claude Code", "play"]] and anna.errors == []
@@ -217,6 +218,7 @@ def test_without_the_remote(computer):
     computer.js("HD.openRemote(); 1")
     wait(computer, "#remoteon")
     computer.click("#remoteon")
+    computer.ask("control", action="volume", value=50)  # it still waits for something to do, up to 25 seconds, and sees only then that it is off
     computer.wait("!HD.remote.busy", 40)
     assert "did not answer" in computer.ask("control", action="pause") and computer.js("HD.audio.paused") is False
 
