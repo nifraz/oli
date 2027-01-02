@@ -87,6 +87,7 @@ HD.setEq=change=>{if(change.bands&&!levels(change.bands))return;const n=eq.bands
 const HEADPHONES=/\b(kz|moondrop|sony|skullcandy|sennheiser|akg|audio-technica|beyerdynamic|bose|jbl|shure|hifiman|airpods|buds|iem|(head|ear)phones?)\b/i;
 const toolsNote=body=>{const d=el('div',null,body,'none');d.append(ic('vol'));const p=el('p','',d),b=el('button','Turn on the sound tools',d,'btn go');b.onclick=snd.ask;
   d.update=()=>{p.textContent=HD.source.supportsDirectAudio?'Click below or press Play to turn on the equaliser, spectrum and meters.':'This needs access to your music folder. The page only reads it. After the browser restarts, it asks again the first time you press play.'};d.update();return d};
+HD.on('tools',()=>{if(LIB&&!scan_&&!narrow.matches&&!tablet.matches&&[...drawn].some(k=>TOOLPANELS.includes(k)))layout(false)});
 HD.panel('eq','Equaliser',(body,tools)=>{const note=toolsNote(body),on=el('button','',tools,'btn right'),box=el('div',null,body);box.id='eq';
   const row=el('div',null,box,'row'),pick=el('select',null,row);pick.setAttribute('aria-label','Preset');
   const keep=el('button','Save',row,'btn keep'),undo=el('button','Undo',row,'btn undo'),save=el('button','Save as…',row,'btn save'),feqIn=el('input',null,row),info=el('div','',box,'m s'),aged=el('label',null,box,'c aged_'),ageOn=el('input',null,aged),ageSaid=el('span','',aged),bands=el('div',null,box);bands.id='bands';const phones=phonesPart(box,()=>head(),()=>paint());

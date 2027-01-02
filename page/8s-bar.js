@@ -11,12 +11,14 @@ const BARTOOLS={be:['Equaliser','eq'],bf:['Spectrum','spectrum'],l1:null,bl:['Ly
 const BARPANELS={be:'eq',bf:'spectrum',bl:'lyrics',bd:'details',bq:'queue'},BARLOW={row:48,two:84,centre:84,wide:104},BARHIGH=160,BARSONG=[220,560];
 /* the lists of choices, the first of each as it is at first */
 const BARCHOICES={place:[['bottom','Bottom'],['top','Top']],play:[['disc','Filled'],['ring','Ring'],['plain','Plain']],vol:[['slider','Slider'],['icon','Opens'],['none','None']],marks:[['both','Stars and heart'],['heart','Heart'],['none','None']],
-  right:[['length','Length'],['left','Time left']],aud:[['beside','Beside the stars'],['under','Under the names'],['none','Nowhere']],narrow:[['fold','Goes into “More”'],['rows','A second row']],thick:[[false,'Fine'],[true,'Thick']],
+  right:[['length','Length'],['left','Time left']],aud:[['beside','Beside the stars'],['under','Under the names'],['none','Nowhere']],narrow:[['fold','Goes into “More”'],['rows','A second row']],rest:[['more','Under “More”'],['none','Nowhere']],thick:[[false,'Fine'],[true,'Thick']],
   prog:[['wave','Waveform'],['stand','Standing'],['line','Line'],['edge','On the edge']],look:[['light','Light of the cover'],['plain','Plain'],['card','Like a panel'],['float','Island']],arr:[['row'],['two'],['centre'],['wide']]};
 const BARLINES=[['singers','Singers'],['album','Film and year'],['composer','Composer'],['words','Lyricist']],BARFILE=[['format','Format'],['depth','Bits and kHz'],['rate','Bitrate'],['size','File size']],BARMID=[['shuf','Shuffle'],['rep','Repeat'],['ten','Back and forward 10 s']];
-const barFirst=style=>({style,...BARSTYLES[style][2],place:'bottom',play:'disc',vol:'slider',marks:'both',right:'length',aud:'beside',narrow:'fold',thick:false,shuf:true,rep:true,ten:false,lines:BARLINES.map(x=>x[0]),audio:BARFILE.map(x=>x[0]),tools:Object.keys(BARTOOLS),off:['bm','bsing']});
+const barFirst=style=>({style,...BARSTYLES[style][2],place:'bottom',play:'disc',vol:'slider',marks:'both',right:'length',aud:'beside',narrow:'fold',rest:'more',thick:false,shuf:true,rep:true,ten:false,lines:BARLINES.map(x=>x[0]),audio:BARFILE.map(x=>x[0]),tools:Object.keys(BARTOOLS),off:['bf','sleep','mini','bm','bsing']});
 /* only what is right is taken, one by one */
 const barRead=()=>{const had=setting('bar'),o=had&&typeof had==='object'?had:{},b=barFirst(Object.hasOwn(BARSTYLES,o.style)?o.style:'two'),some=(v,all)=>Array.isArray(v)?all.filter(k=>v.includes(k)):null;
+  /* one that was changed before 3.8 keeps its eight buttons, and what was hidden on it stays hidden */
+  if(o.v!==2&&(had||setting('baroff')||setting('wavebar')!==undefined)){b.rest='none';b.off=['bm','bsing']}
   for(const k in BARCHOICES)if(BARCHOICES[k].some(c=>c[0]===o[k]))b[k]=o[k];for(const[k]of BARMID)if(typeof o[k]==='boolean')b[k]=o[k];for(const[k,lo,hi]of[['high',BARLOW.row,BARHIGH],['song',...BARSONG]])if(o[k]>=lo&&o[k]<=hi)b[k]=Math.round(o[k]);
   b.lines=some(o.lines,b.lines)||b.lines;b.audio=some(o.audio,b.audio)||b.audio;b.off=some(o.off,b.tools)||b.off;if(Array.isArray(o.tools)){const t=[...new Set(o.tools)].filter(k=>Object.hasOwn(BARTOOLS,k));b.tools=[...t,...b.tools.filter(k=>!t.includes(k))]}
   /* from before there were styles */
@@ -24,8 +26,8 @@ const barRead=()=>{const had=setting('bar'),o=had&&typeof had==='object'?had:{},
 let bar_=barRead();
 /* a window that is very low, or a page that is much enlarged, keeps its height for the panels: there the bar is the slim one, whatever was chosen */
 const lowWindow=matchMedia('(max-height:479.98px)'),barNow=()=>lowWindow.matches&&!phone.matches?{...bar_,...BARSTYLES.slim[2],place:bar_.place,ten:false}:simple()?simpleBar(bar_):bar_;const barOff=()=>bar_.off;
-const setBar=o=>{bar_={...bar_,...o};const first=barFirst(bar_.style),kept={};for(const k in bar_)if(k==='style'||JSON.stringify(bar_[k])!==JSON.stringify(first[k]))kept[k]=bar_[k];
-  HD.store.change('settings',s=>({...s,bar:Object.keys(kept).length>1||kept.style!=='two'?kept:undefined,baroff:undefined,wavebar:undefined,waveh:undefined}),{});dressBar(true)};
+const setBar=o=>{bar_={...bar_,...o};const first=barFirst(bar_.style),kept={v:2};for(const k in bar_)if(k==='style'||JSON.stringify(bar_[k])!==JSON.stringify(first[k]))kept[k]=bar_[k];
+  HD.store.change('settings',s=>({...s,bar:Object.keys(kept).length>2||kept.style!=='two'?kept:undefined,baroff:undefined,wavebar:undefined,waveh:undefined}),{});dressBar(true)};
 /* a style brings its arrangement, height, progress and background. The rest stays as it was chosen */
 HD.barStyle=k=>{const o=BARSTYLES[k][2];setBar({...o,style:k,high:barLines(bar_.aud,o)})};
 /* the file under the names needs a fifth line, and so a higher bar, unless it is a low one with a single line */
@@ -45,7 +47,7 @@ const barTight=()=>{const wide=e=>e.clientWidth,text=$('now').clientWidth-barAt.
     /* what is in it may stick out on either side, also when it was pressed to no width at all */
     if(e.id!=='now')for(const c of e.children)if(c.offsetWidth&&getComputedStyle(c).position!=='absolute'){const x=c.getBoundingClientRect();o.l=Math.min(o.l,x.left);o.r=Math.max(o.r,x.right)}return o});
   return r.some((p,i)=>r.some((q,j)=>j>i&&p.l<q.r-1&&q.l<p.r-1&&p.t<q.b-1&&q.t<p.b-1))};
-function barShow(){const o=barNow(),g=barAt.gone,b=$('bar'),can=new Set(barButtons().map(x=>x[0])),phone=barPhone(),shown=o.tools.filter(k=>!o.off.includes(k)&&(!BARTOOLS[k]||can.has(k)&&!(phone&&(k==='mini'||k==='full')))),folded=shown.filter(k=>BARTOOLS[k]&&g.has(k));
+function barShow(){const o=barNow(),g=barAt.gone,b=$('bar'),can=new Set(barButtons().map(x=>x[0])),phone=barPhone(),here=o.tools.filter(k=>!BARTOOLS[k]||can.has(k)&&!(phone&&(k==='mini'||k==='full'))),/* a timer that runs is in sight */shown=here.filter(k=>!o.off.includes(k)||k==='sleep'&&!!sleepAt&&o.rest==='more'),folded=here.filter(k=>BARTOOLS[k]&&(shown.includes(k)?g.has(k):o.rest==='more'));
   let song=o.song;for(const k of g)if(k.startsWith('song'))song=Math.min(song,+k.slice(4));b.style.setProperty('--song',song+'px');
   $('volu').hidden=o.vol==='none'||phone;$('volu').classList.toggle('opens',o.vol==='icon'||g.has('vol'));b.classList.toggle('nostars',o.marks!=='both'||g.has('stars'));b.classList.toggle('noheart',o.marks==='none');b.classList.toggle('nofile',o.aud!=='beside'||!o.audio.length||g.has('aud'));
   $('shuf').hidden=!o.shuf||g.has('shuf');$('rep').hidden=!o.rep||g.has('rep');$('bback').hidden=$('ahead').hidden=!o.ten||g.has('ten');
@@ -88,7 +90,7 @@ const BARPICS={two:[[3,12,13,28],[19,16,16,4],[19,25,20,3],[47,13,6,12,'a'],[43,
   centre:[[3,12,13,28],[19,18,12,4],[19,27,15,3],[47,6,6,12,'a'],[34,24,32,20,'w'],[83,14,13,4],[82,30,15,6]],wide:[[3,5,94,16,'w'],[3,27,9,20],[15,31,18,4],[15,39,14,3],[42,31,6,12,'a'],[78,35,19,6]],
   slim:[[0,24,38,2,'a'],[3,31,7,16],[13,34,18,4],[13,41,14,3],[45,33,6,12,'a'],[74,36,23,6]],island:[[3,6,94,40,'box'],[7,14,10,24],[20,18,14,4],[20,27,17,3],[45,14,6,12,'a'],[41,32,13,3],[58,13,18,26,'w'],[80,17,12,4],[79,30,14,5]]};
 const barSet=$('set').querySelector('[data-s=bar]'),barPaints=[];const paintBarSet=()=>{for(const f of barPaints)f()};
-{const line=(name,cls='')=>{const l=el('div',null,barSet,'ln '+cls);el('span',name,l);return l},group=(name,note)=>{const h=el('h3',name,barSet);if(note)el('span',note,h,'m s')};
+{let into=barSet;const line=(name,cls='')=>{const l=el('div',null,into,'ln '+cls);el('span',name,l);return l},group=(name,note)=>{into=el('details',null,barSet,'more_');const h=el('summary',name,into);if(note)el('span',note,h,'m s')};
   const pick=(name,k,all=BARCHOICES[k],set=v=>setBar({[k]:v}))=>{const l=line(name),box=el('div',null,l,'ops');box.id='bar_'+k;options(box.id,all,()=>bar_[k],set);barPaints.push(box.paint);return box};
   const ticks=(name,id,all,has,set)=>{const l=line(name,'top'),box=el('div',null,l,'ticks_');box.id=id;tickList(id,all,has,set);barPaints.push(()=>{for(const i of box.querySelectorAll('input'))i.checked=has(i.dataset.k)})};
   const list=k=>[x=>bar_[k].includes(x),(x,yes)=>setBar({[k]:yes?[...bar_[k],x]:bar_[k].filter(y=>y!==x)})];
@@ -101,9 +103,9 @@ const barSet=$('set').querySelector('[data-s=bar]'),barPaints=[];const paintBarS
   const same=el('button','Back to this style',barSet,'btn');same.id='barsame';same.onclick=()=>{const had=bar_;setBar(barFirst(bar_.style));HD.say('The player bar is as the style has it.',()=>setBar(had))};barPaints.push(()=>same.hidden=JSON.stringify(bar_)===JSON.stringify(barFirst(bar_.style)));
   slide('Height','high',()=>BARLOW[bar_.arr],BARHIGH);group('The song');const room=slide('Room for it','song',()=>BARSONG[0],BARSONG[1]);barPaints.push(()=>room.hidden=bar_.arr==='centre'||bar_.prog==='edge'&&bar_.arr!=='wide');ticks('Below its title','barlines',BARLINES,...list('lines'));
   pick('Sound of the file','aud',undefined,v=>setBar({aud:v,high:barLines(v,bar_)}));ticks('Shown of it','barfile',BARFILE,...list('audio'));
-  group('Progress');const shape=pick('Shape','prog');barPaints.push(()=>shape.lastChild.disabled=bar_.arr==='wide');pick('Bars','thick');pick('Time at the right','right');ticks('Colours','bartint',[['tint','Of its sound: red is bass, yellow is the middle with the voice, blue is high']],()=>tintOn,(k,v)=>HD.setTinted(v));el('p','The waveform is drawn once a song has played for some seconds. It needs the sound tools.',barSet,'m s');
+  group('Progress');const shape=pick('Shape','prog');barPaints.push(()=>shape.lastChild.disabled=bar_.arr==='wide');pick('Bars','thick');pick('Time at the right','right');ticks('Colours','bartint',[['tint','Of its sound: red is bass, yellow is the middle with the voice, blue is high']],()=>tintOn,(k,v)=>HD.setTinted(v));el('p','The waveform is drawn once a song has played for some seconds. It needs the sound tools.',into,'m s');
   group('Buttons');ticks('In the middle','barmid',BARMID,k=>bar_[k],(k,v)=>setBar({[k]:v}));pick('Play','play');pick('Volume','vol');pick('Rating','marks');
-  group('At the right','Drag a line to change the order. What you hide keeps its key');const order=el('div',null,barSet,'order');order.id='barticks';
+  group('At the right','Drag a line to change the order. What you hide keeps its key');pick('What is not ticked','rest');const order=el('div',null,into,'order');order.id='barticks';
   barPaints.push(orderList(order,'bar',{all:()=>{const can=new Set(barButtons().map(x=>x[0]));return bar_.tools.filter(k=>!BARTOOLS[k]||can.has(k))},name:k=>BARTOOLS[k]||['A line'],has:k=>!bar_.off.includes(k),set:showButton,move:(k,to)=>{const t=bar_.tools.filter(x=>x!==k),i=to?t.indexOf(to):-1;t.splice(i<0?t.length:i,0,k);setBar({tools:t})}}));
   group('Background and place');pick('Background','look');pick('Place in the window','place');pick('What does not fit','narrow')}
 

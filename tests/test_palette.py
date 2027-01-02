@@ -41,7 +41,7 @@ def test_open_and_close(page):
 
 def test_play_a_song(page):
     write(page, "meena")
-    assert found(page)[0] == "Meenamma" and page.text("#pal h3")[0] == "Songs"
+    assert found(page)[0] == "Meenamma" and page.text("#pal h3")[0] == "Best match"
     page.press("Enter")
     page.wait("HD.audio.currentTime > 0")
     assert queue(page) == ["Pulveli", "Meenamma", "Shockadikkudhu"] and page.js("HD.state.pos") == 1 and not page.js(OPEN)
@@ -56,8 +56,9 @@ def test_play_next_with_shift(page):
 
 def test_people_albums_and_accents(page):
     write(page, "rahman")
-    assert page.js("[...document.querySelectorAll('#pal h3')].map(h => h.textContent)") == ["Songs", "Albums", "People", "In the lists"]
-    n = len(found(page)) - 1 - found(page)[::-1].index("A. R. Rahman")
+    assert page.js("[...document.querySelectorAll('#pal h3')].map(h => h.textContent)") == ["Best match", "Songs", "Albums", "In the lists"]
+    n = 0
+    assert found(page).count("A. R. Rahman") == 1 and found(page)[0] == "A. R. Rahman"
     page.tap(ROWS, n)
     assert page.text("#person h2") == ["A. R. Rahman"]
     page.press("Escape")

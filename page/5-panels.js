@@ -14,7 +14,7 @@ function fillMenu(id,items){const m=el('div',null,$('msheet').open?$('msheet'):d
     if(i.strip){const r=el('div',null,m,'strip');for(const[n,word,name,f]of i.strip){const b=button(r,name);b.append(ic(n));el('span',word,b);b.onclick=done(f)}continue}
     if(i.stars){starRow(m,i.stars,button);continue}
     const b=button(m);if('on'in i)el('span',i.on?'✓':'',b,'k');if(i.i)b.append(ic(i.i));if(i.pic)b.append(i.pic());el('span',i.t,b,'cut');if(i.key)b.dataset.key=i.key;
-    if(i.sub){b.sub=i.sub;b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded',false);b.append(ic('right'));b.lastChild.classList.add('far');b.onclick=e=>openSub(b,!e.detail)}else b.onclick=done(i.f)}
+    if(i.sub){b.sub=i.sub;b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded',false);b.append(ic('right'));b.lastChild.classList.add('leads_');b.onclick=e=>openSub(b,!e.detail)}else b.onclick=done(i.f)}
   if(m.lastChild?.tagName==='HR')m.lastChild.remove();m.onpointerleave=()=>{if(!$('submenu'))clearTimeout(subSoon)};return m}
 /* the menu stays open, so that a song can get both stars and the heart */
 function starRow(m,ss,button){const r=el('div',null,m,'starsr'),same=()=>ss.every(s=>(rate[s.i]||0)===(rate[ss[0].i]||0))?rate[ss[0].i]||0:0,all=[];
@@ -107,7 +107,7 @@ const onTablet=()=>{const all=sideBySide(),but=x=>x.ps.filter(p=>p.k!=='filter')
   const tabs=rest.length||want?[...new Set([...rest,...ASIDE,...want?[want]:[]])].filter(k=>P[k]&&!own.includes(k)):[];return{main:{c:x.c,ps},own,tabs,front:want===false?null:tabs.includes(want)?want:tabs[0]}};
 const filterShut=()=>{if(!atop)return;atop.watch?.destroy();atop=null;layout(false)};
 /* the panels that go well together as tabs at a side */
-const SIDEPANELS=['queue','details','lyrics','spectrum','meters','eq','stats'],sideCols=()=>UI.layouts.flatMap(l=>l.cols).filter(c=>c.p.every(p=>SIDEPANELS.includes(p.k)));
+const TOOLPANELS=['spectrum','meters','eq'],SIDEPANELS=['queue','details','lyrics','spectrum','meters','eq','stats'],sideCols=()=>UI.layouts.flatMap(l=>l.cols).filter(c=>c.p.every(p=>SIDEPANELS.includes(p.k)));
 HD.ui={
   grid:()=>lay().cols.map(c=>c.p.map(p=>p.k).filter(k=>P[k])).filter(c=>c.length),
   /* on screen now. In a narrow window that is one panel only */
@@ -167,12 +167,14 @@ const scrolled=f=>{for(const k in P){const r=P[k].root;if(r?.isConnected)for(con
 /* puts the things of one row or column on the page, with gaps between. A gap beside something folded resizes the nearest that are open */
 const between=(par,all,dir,f)=>all.forEach((x,i)=>{if(i){const p=all.slice(0,i).findLast(y=>!y.shut),q=all.slice(i).find(y=>!y.shut);par.append(p&&q?gap(dir,p.o,q.o,f,p.e,q.e):el('div',null,null,'s'+dir+' still'))}par.append(x.e)});
 /* the heading of a panel for where it is now. x is its column when that has tabs */
-function shaped(k,{fold=false,rail=false,x=null,alone=false}={}){const p=made(k),r=p.root,h=p.head,small=narrow.matches||tablet.matches;r.classList.toggle('fold',fold);r.style.flexGrow='';(fold?folded:drawn).add(k);
+function shaped(k,{fold=false,rail=false,x=null,alone=false}={}){const p=made(k),r=p.root,h=p.head,small=narrow.matches||tablet.matches;r.classList.toggle('fold',fold);r.classList.remove('asks_','waits_');r.classList.toggle('sole_',alone||small&&k===single);r.style.flexGrow='';(fold?folded:drawn).add(k);
   r.classList.toggle('bare',k==='filter'&&merges()&&!fold&&!x&&!atop&&large!==k);r.classList.toggle('atop',k==='filter'&&!!atop);
   h.querySelector('.ptabs')?.remove();p.name.hidden=!!x;p.tools.hidden=fold;p.more.hidden=fold||finger.matches&&!panelMenu(k).length;p.open.hidden=!fold;p.big.hidden=fold||small||alone&&large!==k;
   if(fold)put(p.open,rail||'down','Unfold '+p.title);put(p.big,large===k?'shrink':'grow',large===k?'Back to its size (Esc)':'Enlarge '+p.title+' for now').setAttribute('aria-pressed',large===k);
   h.hint=small||large===k?'':fold?'Click to unfold':pane_.lock?'The panels are locked. “Panels” unlocks them':'Drag to move this panel, double-click to fold it';
   if(x){const t=el('div',null,null,'ptabs');h.prepend(t);for(const q of x.ps){const b=el('button',P[q.k].title,t);b.dataset.to=q.k;b.setAttribute('aria-pressed',q.k===k);b.onclick=()=>{if(tablet.matches)HD.ui.show(q.k);else{reveal(q.k);layout()}P[q.k].head.querySelector('.ptabs [data-to='+q.k+']')?.focus({preventScroll:true})}}}return r}
+/* while the sound tools are off, the panels that need them have nothing to show. The first one asks for them, and is low when something else in its column can use the room. The others only say what they wait for */
+const toolAsks=all=>{const m=new Map();if(snd.on)return m;const l=all.flatMap(x=>inTabs(x)?[]:x.in.filter(p=>!p.f).map(p=>[p.k,x]));let first=true;for(const[k,x]of l){if(!TOOLPANELS.includes(k))continue;if(!first)m.set(k,'waits_');else if(x.in.some(p=>!p.f&&!TOOLPANELS.includes(p.k)))m.set(k,'asks_');first=false}return m};
 /* what comes onto the page fades in. On another tab (all) that is also what has another place there, but the rest stays as it is */
 let tabWas=null;const places=()=>new Map([...drawn].map(k=>{const b=P[k].root?.getBoundingClientRect();return[k,b&&[b.left,b.top,b.width,b.height].map(Math.round).join()]}));
 function layout(save=true){const was=places(),other=tabWas!==lay();tabWas=lay();const w=$('ws'),one=$('one'),ks=keys(lay()),small=narrow.matches,two=tablet.matches;if(!two&&atop){atop.watch?.destroy();atop=null}if(lent&&!small){P[lent].root.remove();lent=null}scrolled(e=>e.y_=e.scrollTop);w.replaceChildren();drawn=new Set();folded=new Set();one.hidden=!small;if(small)large=null;
@@ -181,8 +183,8 @@ function layout(save=true){const was=places(),other=tabWas!==lay();tabWas=lay();
     if(front){el('div',null,w,'sx still');const s=el('div',null,w,'col side_'),e=shaped(front,{x:{ps:tabs.map(k=>({k}))}});wide(s,36);wide(e,1);s.append(e)}
     if(atop){el('div',null,w,'behind_').onclick=filterShut;w.append(shaped('filter'))}}
   else if(large&&ks.includes(large)){const r=shaped(large);wide(r,1);w.append(r)}
-  else{large=null;const all=inSight(),alone=all.length===1&&all[0].in.length===1&&ks.length===1;between(w,all.map((x,i)=>{const d=el('div',null,null,'col'),rail=x.in.every(p=>p.f)&&(i&&all.slice(0,i).some(y=>y.in.some(p=>!p.f))?'left':'right');d.classList.toggle('rail',!!rail);if(!rail)wide(d,x.c.w);
-      between(d,x.in.map(p=>{const e=shaped(p.k,{fold:!!p.f,rail,x:inTabs(x)?x:null,alone});if(!p.f)wide(e,p.h);return{o:p,e,shut:!!p.f}}),'y','h');return{o:x.c,e:d,shut:!!rail}}),'x','w')}
+  else{large=null;const all=inSight(),asks=toolAsks(all),/* a column with nothing else is narrow until then */waits=x=>!snd.on&&x.in.every(p=>p.f||TOOLPANELS.includes(p.k))&&x.in.some(p=>!p.f),alone=all.length===1&&all[0].in.length===1&&ks.length===1;between(w,all.map((x,i)=>{const d=el('div',null,null,'col'),rail=x.in.every(p=>p.f)&&(i&&all.slice(0,i).some(y=>y.in.some(p=>!p.f))?'left':'right');d.classList.toggle('rail',!!rail);const low=!rail&&waits(x)&&all.some(y=>!waits(y)&&y.in.some(p=>!p.f));if(low)d.classList.add('asks_');else if(!rail)wide(d,x.c.w);
+      between(d,x.in.map(p=>{const e=shaped(p.k,{fold:!!p.f,rail,x:inTabs(x)?x:null,alone}),how=asks.get(p.k);if(how)e.classList.add(how);if(!p.f&&!how)wide(e,p.h);return{o:p,e,shut:!!p.f||!!how}}),'y','h');return{o:x.c,e:d,shut:!!rail||low}}),'x','w')}
   const mid=$('sides'),aside=two&&onTablet(),alone_=two?!aside.front:!!lay().m;mid.disabled=small||(two?!aside.tabs.length:sideBySide().length<2);put(mid,'sides',alone_?'Bring the other columns back':'Only the middle column').setAttribute('aria-pressed',alone_&&!mid.disabled);
   scrolled(e=>{if(e.y_)e.scrollTop=e.y_});if(save)saveUI();HD.refresh();if(!lessMotion.matches)for(const[k,at]of places())if(!was.has(k)||was.get(k)!==at&&(other||k===large))fadeIn(P[k].root);tell('layout')}
 /* a scan is on a screen of its own, which a phone that is turned must not take away */

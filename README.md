@@ -18,6 +18,8 @@ to install. It only ever reads your music files. The pictures here are from a li
 ![Ctrl+K, with the songs and albums for "uyire", and those that only sound like it](screens/palette.webp)
 
 - **Ctrl+K** finds a song, an album or a person, and does nearly everything Oli can do, from "Stop after this song" to any setting.
+  The best match comes first, with a button that plays all of an album or a person.
+- **Suggestions under the search box** while you type, with the same best match. The list is filtered at the same time.
 - **Search that forgives spelling.** "kadhal" also finds "Kaadhal"; songs that only sound the same come after the exact ones. A line you
   remember finds its song by the lyrics, in Tamil or in English letters.
 - **Nearly right is enough.** "munbey vaa" finds "Munbe Vaa", and "spb" finds S. P. Balasubrahmanyam. When nothing has all of your words, Oli shows what
@@ -96,7 +98,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 `.lrc` file, and *Sing along* with the words big on the whole screen, with a moving picture behind them if you like. When the lyrics say who sings, each voice of a duet has a
 colour, and you can pick your part: the lines of the other voice are dimmed.
 
-A song without lyrics shows the story of its film, or offers the words of another version. If you turn it on, Oli also looks for lyrics at
+A song without lyrics shows the story of its film or songs like it, or offers the words of another version. If you turn it on, Oli also looks for lyrics at
 [LRCLIB](https://lrclib.net), a free collection that has the time of each line for many songs. It is off at first, because LRCLIB then sees the title, the
 singer or composer, and the album of each song that is looked for. What is found stays in your browser, and your files are not changed.
 
