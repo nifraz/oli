@@ -3,6 +3,31 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.8.0
+
+Easier to find:
+
+- **The best match comes first** in Ctrl+K: type "ilaiya" and the composer is at the top, before the songs. An album or a person there has a button that
+  plays all of it, and Ctrl+Enter does the same.
+- **Suggestions under the search box,** while you type: the best match, songs, albums and people. The list below is filtered as before, and Enter goes on
+  with it.
+- **Find a setting.** Settings has a search field at the top. It knows other words too, such as "backup" for *Export*. What is used less, as most of
+  *Player bar*, is folded until you open it.
+
+Tidier screens:
+
+- **Home** has *Start something* and *Your week* beside each other, or both beside *Jump back in*, and no longer repeats its own name.
+- **The player bar** shows five buttons at the right: equaliser, lyrics, details, queue and full screen. The others are under *More*, and a sleep timer
+  comes out of there while it runs. Settings > Player bar brings each one back. A bar that you had changed before stays as it was.
+- **Now playing and Sound** ask for the sound tools once, in little room. The lyrics, the queue and the cover have the rest until the tools are on.
+- **A song without lyrics** has songs like it in that place. A click plays one next.
+- **On a phone** your own playlists come before the smart lists.
+
+Put right:
+
+- The arrow of a submenu in the right-click menus was an empty grey box since 3.2.0.
+- The words about a setting were squeezed into a narrow column. They have the whole width now.
+
 ## 3.7.0
 
 What Oli offers you:
