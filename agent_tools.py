@@ -4,6 +4,7 @@ Each tool takes and gives plain data. What is wrong is told as a sentence (agent
 import math
 import random
 import re
+import secrets
 import time
 from collections import Counter
 from datetime import date, datetime, timedelta
@@ -16,6 +17,8 @@ from people import LEVELS, Who
 
 ROLES = {"composer": "composed", "singer": "sung", "lyricist": "written", "director": "directed", "actor": "acted"}
 GONE = "A song that is not in the library any more"
+NOWHERE = "Oli is not playing anywhere. Open it, start any song once, and try again."
+ORDERS = {"resume": "resume", "pause": "pause", "next": "next", "previous": "prev", "seek": "seek", "volume": "volume"}  # {what an agent says: what the page hears (OBEY in page/8z-remote.js)}
 MOST_NEXT = 10  # songs of a queue that are told
 
 
@@ -37,12 +40,17 @@ def _yes(about):
     return {"type": "boolean", "description": about}
 
 
+def _ids(about, most):
+    return {"type": "array", "items": {"type": "string", "maxLength": 300}, "minItems": 1, "maxItems": most, "description": about}
+
+
 def _tool(name, title, about, /, needs=(), may="look", changes=False, **fields):
     return may, {"name": name, "title": title, "description": about,
                  "inputSchema": {"type": "object", "properties": fields, "additionalProperties": False, **({"required": list(needs)} if needs else {})},
                  "annotations": {"title": title, "readOnlyHint": may == "look", "destructiveHint": changes, "openWorldHint": False}}
 
 
+_DEVICE = _text("Which device, by the name or the tab that now_playing gives. Only needed when more than one could be meant", 120)
 _LIMIT, _OFFSET = _number("How many to give. 25 if left out", 1, 100), _number("How many to pass over, for the next page", 0, 1_000_000)
 TOOLS = [
     _tool("find_songs", "Find songs",
@@ -69,6 +77,12 @@ TOOLS = [
     _tool("playlists", "Playlists", "All playlists, or with a name the songs of one. The kind is own, shared (by someone else or with others) or fills_itself, whose songs only Oli's page can work out.",
           name=_text("The name of a playlist"), limit=_LIMIT, offset=_OFFSET),
     _tool("now_playing", "What plays now", "What plays on each device of the listener where Oli is open and has played something, where in the song it is, and what comes next."),
+    _tool("control", "Control what plays", "Go on, pause, skip, go to a place in the song or set the volume, on a device where Oli is open. Says what plays there afterwards.", needs=["action"], may="play",
+          action=_one_of("What to do", *ORDERS), value=_number("For seek the second in the song, for volume 0 to 100", 0, 86400, "number"), device=_DEVICE),
+    _tool("play_songs", "Play songs", "Play songs on a device where Oli is open: now, in place of the queue there, or next, or after all others. Says what plays there afterwards, and how many songs "
+          "are still to come.", needs=["ids"], may="play",
+          ids=_ids("The IDs of the songs in their order, from find_songs", 300), when=_one_of("now if left out", "now", "next", "last"),
+          start=_number("With now: the place in ids to begin at, where 0 is the first", 0, 299), device=_DEVICE),
 ]
 
 
@@ -135,6 +149,12 @@ def _numbers(kept):
 
 def _is_entry(s):
     return isinstance(s, dict) and isinstance(s.get("id"), str) and isinstance(s.get("t"), str) and isinstance(s.get("a"), list)
+
+
+def _after(state):
+    """The songs that come next, from what a page says"""
+    queue, place = state.get("ids"), state.get("n")
+    return queue[place + 1:] if isinstance(queue, list) and type(place) is int and place >= 0 else []
 
 
 class Taste(NamedTuple):
@@ -397,9 +417,69 @@ class Toolbox:
             v = s.get(key)
             return v if _is_number(v) else 0
         s, by_id = x["state"], self.catalogue.by_id()
-        on, queue, place = s.get("on") is True, s.get("ids"), s.get("n")
-        after = queue[place + 1:] if isinstance(queue, list) and type(place) is int and place >= 0 else []
+        on = s.get("on") is True
         singers = s.get("a")
         return {"device": x["label"], "tab": x["tab"], "playing": on, "song": self._known(s.get("id"), s.get("t"), [singers] if singers else [], taste),
                 "at": round(number("at") + (x["age"] if on else 0), 1), "seconds": number("d"), "volume": number("v"),
-                "next": [self._song(by_id[i], taste) for i in after if isinstance(i, str) and i in by_id][:MOST_NEXT]}
+                "next": [self._song(by_id[i], taste) for i in _after(s) if isinstance(i, str) and i in by_id][:MOST_NEXT]}
+
+    # ---- playing
+    def _device_for(self, agent, wanted):
+        there = self._devices(agent)
+        if not there:
+            raise Trouble(NOWHERE)
+        names = ", ".join(f"{x['label']} ({x['tab']})" for x in there)
+        if wanted is not None:
+            found = [x for x in there if x["tab"] == wanted] or [x for x in there if x["label"].casefold() == wanted.strip().casefold()]
+            if not found:
+                raise Trouble(f"There is no such device. These are there: {names}")
+        else:
+            found = there if len(there) == 1 else [x for x in there if x["state"].get("on") is True]
+        if len(found) != 1:
+            raise Trouble(f'More than one device is there. Choose one with "device": {names}')
+        return found[0]
+
+    def _ordered_to(self, agent, device, what, good=lambda s: True):
+        """Asks a page to do something and waits until it says that it did. `good`: what its state has to be then."""
+        who, tab, label, no = self._who(agent), device["tab"], device["label"], secrets.token_hex(4)
+        can = device["state"].get("can")
+        can = can if isinstance(can, list) else []
+        if what["do"] in ("resume", "add") and what["do"] not in can:
+            raise Trouble(f"{label} has an older page open. Load Oli again there.")
+
+        def did(s):  # an older page does not say what it has done. It only says what plays when that has changed
+            return not can or isinstance(s.get("done"), list) and no in s["done"]
+        known = self.links.told(who, tab)
+        self.links.tell(who, tab, {**what, "no": no, "by": agent.name})
+        state, fine = self.links.until(who, tab, known, lambda s: did(s) and good(s), self.wait)
+        if state is None or not did(state):
+            raise Trouble(f"{label} did not answer. Its browser may be asleep. Nothing is known about what it plays now.")
+        if not fine and "ids" in what and state.get("id") not in what["ids"]:
+            raise Trouble(f"{label} does not play these songs. It may have an older library open. Load Oli again there.")
+        if not fine:
+            raise Trouble(f"{label} has the songs, but it does not play them. Its browser may want a click on that page first.")
+        x = self._device({"tab": tab, "label": label, "state": state, "age": 0}, self._taste(agent))
+        left = state.get("left")
+        return {**{k: x[k] for k in ("device", "playing", "song", "at", "volume")}, "queued": left if type(left) is int and left >= 0 else len(_after(state))}
+
+    def _control(self, agent, action, value=None, device=None):
+        what = {"do": ORDERS[action]}
+        if action in ("seek", "volume"):
+            if value is None:
+                raise Trouble(f'"value" is missing. {action} needs it')
+            if action == "volume" and value > 100:
+                raise Trouble('"value" has to be a number from 0 to 100')
+            what["t" if action == "seek" else "v"] = value
+        good = {"resume": lambda s: s.get("on") is True, "pause": lambda s: s.get("on") is not True}.get(action, lambda s: True)
+        return self._ordered_to(agent, self._device_for(agent, device), what, good)
+
+    def _play_songs(self, agent, ids, when="now", start=0, device=None):
+        by_id = self.catalogue.by_id()
+        if unknown := [i for i in ids if i not in by_id]:
+            raise Trouble(f"These IDs are not in the library: {', '.join(unknown[:5])}. Nothing was changed.")
+        if start >= len(ids):
+            raise Trouble(f'"start" has to be a place in "ids", from 0 to {len(ids) - 1}')
+        there = self._device_for(agent, device)
+        if when != "now":
+            return self._ordered_to(agent, there, {"do": "add", "ids": ids, "next": when == "next"})
+        return self._ordered_to(agent, there, {"do": "play", "ids": ids, "n": start}, lambda s: s.get("on") is True and s.get("id") in ids)

@@ -5,7 +5,9 @@ import pytest
 
 import serve
 from agent_client import ask, use
-from test_profiles import _web, enter, make, shared, wait  # noqa: F401
+from build_player import build
+from people import Who
+from test_profiles import _web, make, shared, wait  # noqa: F401
 
 AGENTS = "[...document.querySelectorAll('#who .agents_ li:has(select)')].map(li => [li.querySelector('b').textContent, li.querySelector('select').value])"
 SHOWN = "[...document.querySelectorAll('#who .key_ pre')].map(e => e.textContent)"
@@ -139,3 +141,81 @@ def test_on_a_phone(anna):
     home(anna)
     wait(anna, "#who .agents_ li")
     assert anna.js(wide) == []
+
+
+# ---- playing
+
+NOWHERE = "Oli is not playing anywhere. Open it, start any song once, and try again."
+QUEUE = "HD.state.queue.map(s => s.t)"
+
+
+def agent_of(shared, name="Anna", may="play"):  # noqa: F811
+    """The key of an agent of this profile"""
+    people = shared.server.people
+    profile = next(p["id"] for p in people.everyone() if p["name"] == name)
+    return people.add_agent(Who("test", profile, name, False), "Claude Code", may)[0]
+
+
+@pytest.fixture
+def computer(shared, own_library, make_flac):  # noqa: F811
+    """A computer of Anna that plays a long song. computer.ask(tool, **arguments) is her agent."""
+    for i in (1, 2):
+        make_flac(own_library.parent / "Long" / f"{i}.flac", freq=300 * i, seconds=60, ALBUM="Long", TITLE=f"Long {i}", TRACKNUMBER=str(i), ARTIST="Tone")
+    build(own_library.parent, progress=lambda *_: None)
+    shared()
+    page = shared.device()
+    make(page, "Anna")
+    page.js("HD.audio.muted = true; HD.play(HD.albums.find(a => a.t === 'Long').s, 0); 1")
+    page.wait("HD.audio.currentTime > .3 && HD.remote.busy")
+    key = agent_of(shared)
+    page.ask = lambda tool, **args: use(shared.port, key, tool, **args)
+    page.ids = page.js("Object.fromEntries(HD.songs.map(s => [s.t, s.i]))")
+    page.others = [t for t in page.ids if not t.startswith("Long")]
+    return page
+
+
+def test_play_now_next_and_last(computer):
+    one, two, three = computer.others[:3]
+    i = computer.ids
+    computer.js("HD.step(1); 1")  # a queue is kept once more than its first song was heard
+    computer.wait("HD.state.pos === 1 && HD.audio.currentTime > .1")
+    said = computer.ask("play_songs", ids=[i["Long 2"], i["Long 1"]], start=1)
+    assert said["playing"] is True and said["song"]["title"] == "Long 1" and said["queued"] == 0, said
+    assert computer.js(QUEUE) == ["Long 2", "Long 1"] and computer.js("HD.queues().length") >= 1  # the one before is among the earlier queues
+    assert computer.ask("play_songs", ids=[i[one]], when="last")["queued"] == 1
+    assert computer.ask("play_songs", ids=[i[two], i[three]], when="next")["queued"] == 3
+    assert computer.js(QUEUE) == ["Long 2", "Long 1", two, three, one] and computer.errors == []
+
+
+def test_control_a_page(computer):
+    for _ in range(2):
+        assert computer.ask("control", action="resume")["playing"] is True
+    for _ in range(2):
+        assert computer.ask("control", action="pause")["playing"] is False
+    assert computer.js("HD.audio.paused") is True
+    assert computer.ask("control", action="resume")["playing"] is True
+    assert computer.ask("control", action="next")["song"]["title"] == "Long 2"
+    assert 40 <= computer.ask("control", action="seek", value=40)["at"] < 44 and computer.ask("control", action="volume", value=30)["volume"] == 30
+    computer.wait("HD.audio.currentTime >= 40 && document.querySelector('#vol').value === '30'")
+    assert computer.errors == []
+
+
+def test_the_page_says_who(computer):
+    ids = [computer.ids[t] for t in computer.others[:2]]
+    for when, said in (("next", "Claude Code: 2 songs play next"), ("last", "Claude Code: 2 songs added to the queue"), ("now", f"Claude Code plays {computer.others[0]}")):
+        assert isinstance(answer := computer.ask("play_songs", ids=ids, when=when), dict), answer
+        assert computer.js("document.querySelector('#msg').textContent") == said
+
+
+def test_a_page_that_never_played(shared, anna):  # noqa: F811
+    key = agent_of(shared)
+    assert use(shared.port, key, "play_songs", ids=anna.js("[HD.songs[0].i]")) == NOWHERE
+
+
+def test_without_the_remote(computer):
+    """The setting for other devices holds for agents as well."""
+    computer.js("HD.openRemote(); 1")
+    wait(computer, "#remoteon")
+    computer.click("#remoteon")
+    computer.wait("!HD.remote.busy", 40)
+    assert "did not answer" in computer.ask("control", action="pause") and computer.js("HD.audio.paused") is False

@@ -106,12 +106,12 @@ class Links:
             tabs = self._tabs(who)
             if tab not in tabs and len(tabs) >= self.TABS:
                 raise Refused(429, "Oli is open on too many devices")
-            me = tabs.setdefault(tab, {"device": who.device, "label": label, "state": None, "at": 0, "do": []})
+            me = tabs.setdefault(tab, {"device": who.device, "label": label, "state": None, "at": 0, "told": 0, "do": []})
             me["seen"] = self.clock()
             if me["device"] != who.device:
                 raise Refused(403, "That is another device")
             if state is not None:
-                me.update(state=state, at=self.clock())
+                me.update(state=state, at=self.clock(), told=me["told"] + 1)
                 self.version += 1
                 self.news.notify_all()
             wait = self._wait(wait)
@@ -140,6 +140,22 @@ class Links:
                 raise Refused(404, "That device is not there any more")
             there["do"] = [*there["do"], what][-self.WAITING:]
             self.news.notify_all()
+
+    def told(self, who, tab):
+        """How often this page has said what it plays."""
+        with self.news:
+            there = self._tabs(who).get(tab)
+            return there["told"] if there else 0
+
+    def until(self, who, tab, known, good, seconds):
+        """Waits until this page says something that is good, after the `known` times that it did before. Gives the last that it said since, or None, and whether that is good."""
+        def last():
+            there = self._tabs(who).get(tab)
+            return there["state"] if there and there["told"] > known else None
+        with self.news:
+            self.news.wait_for(lambda: self.closed or (s := last()) is not None and good(s), self._wait(seconds))
+            state = last()
+            return state, state is not None and bool(good(state))
 
     def forget(self, who, device):
         """A device that is signed out hears nothing more."""

@@ -1,5 +1,6 @@
 """What an AI agent can look up, play and change (agent_tools.py), without a server and without a page."""
 import json
+import threading
 import time
 from datetime import datetime
 
@@ -347,3 +348,151 @@ def test_records_that_make_no_sense(box):
     assert box("find_songs", min_skips=4)["total"] == 1 and box("find_songs", min_stars=1)["total"] == 2 and box("find_songs", words="dil hai")["songs"][0]["plays"] == 0
     assert box("listening")["plays"] == 3 and {p["name"] for p in box("playlists")["playlists"]} >= {"Rain", "மழை"} and "Bad" not in json.dumps(box("playlists"))
     assert box("playlists", name="Worse")["songs"] == []
+
+
+# ---- playing
+
+class Device:
+    """A page that is open: it hears what it is asked, and tells what it does then. With asleep=True it only was there."""
+
+    def __init__(self, box, tab="tab1", label="Chrome on Linux", asleep=False, can=("resume", "add", "sync"), **state):
+        self.box, self.tab, self.label, self.heard, self.can = box, tab, label, [], can
+        self.state = playing(**state)
+        if can:
+            self.state["can"] = list(can)
+        self.tell()
+        if not asleep:
+            threading.Thread(target=self.listen, daemon=True).start()
+
+    def tell(self):
+        self.box.links.here(self.box.who, self.label, self.tab, dict(self.state), 0)
+
+    def listen(self):
+        while not self.box.links.closed:
+            for x in self.box.links.here(self.box.who, self.label, self.tab, None, 5)["do"]:
+                self.heard.append(x)
+                self.obey(x)
+                if self.can:
+                    self.state["done"] = [x.get("no")]
+                self.tell()
+
+    def obey(self, x):
+        s = self.state
+        if x["do"] in ("pause", "resume", "toggle"):
+            s["on"] = {"pause": False, "resume": True}.get(x["do"], not s["on"])
+        elif x["do"] == "play":
+            s.update(ids=x["ids"], n=x["n"], id=x["ids"][x["n"]], on=True, at=0)
+        elif x["do"] == "add":
+            at = s["n"] + 1 if x["next"] else len(s["ids"])
+            s["ids"] = s["ids"][:at] + x["ids"] + s["ids"][at:]
+        elif x["do"] == "next":
+            s.update(n=s["n"] + 1, id=s["ids"][s["n"] + 1])
+        elif x["do"] == "seek":
+            s["at"] = x["t"]
+        elif x["do"] == "volume":
+            s["v"] = x["v"]
+
+
+NOWHERE = "Oli is not playing anywhere. Open it, start any song once, and try again."
+
+
+@pytest.fixture
+def quick(box):
+    box.tools.wait = 2
+    yield box
+    box.links.close()
+
+
+def test_no_device(box):
+    assert trouble(box, "control", action="pause") == trouble(box, "play_songs", ids=[DIL]) == NOWHERE
+
+
+def test_control(quick):
+    d = Device(quick)
+    said = quick("control", action="pause")
+    assert said["playing"] is False and said["device"] == "Chrome on Linux" and said["song"]["title"] == "Rakkamma"
+    assert quick("control", action="resume")["playing"] is True and quick("control", action="resume")["playing"] is True
+    assert quick("control", action="next")["song"]["title"] == "Vaseegara"
+    assert 60 <= quick("control", action="seek", value=60)["at"] < 63 and quick("control", action="volume", value=30)["volume"] == 30
+    assert [x["do"] for x in d.heard] == ["pause", "resume", "resume", "next", "seek", "volume"] and d.heard[0]["by"] == "Claude Code"
+
+
+def test_control_needs_a_value(quick):
+    d = Device(quick)
+    for args in ({"action": "seek"}, {"action": "volume"}, {"action": "volume", "value": 101}, {"action": "seek", "value": -1}):
+        assert '"value"' in trouble(quick, "control", **args)
+    assert d.heard == []
+
+
+def test_play_now_next_and_last(quick):
+    d = Device(quick)
+    said = quick("play_songs", ids=[DIL, AASAI, THENPANDI], start=1)
+    assert said["playing"] is True and said["song"]["title"] == "Chinna Chinna Aasai" and said["queued"] == 1
+    quick("play_songs", ids=[NILAAVE], when="next")
+    assert quick("play_songs", ids=[MANDRAM], when="last")["queued"] == 3
+    assert d.state["ids"] == [DIL, AASAI, NILAAVE, THENPANDI, MANDRAM]
+
+
+def test_wrong_ids_play_nothing(quick):
+    d = Device(quick)
+    said = trouble(quick, "play_songs", ids=[DIL, *(f"invented {n}" for n in range(7))])
+    assert said == "These IDs are not in the library: invented 0, invented 1, invented 2, invented 3, invented 4. Nothing was changed."
+    assert '"start"' in trouble(quick, "play_songs", ids=[DIL], start=1)
+    assert '"ids"' in trouble(quick, "play_songs", ids=[]) and '"ids"' in trouble(quick, "play_songs", ids=[DIL] * 301) and '"ids"' in trouble(quick, "play_songs", ids=[5])
+    assert d.heard == []
+
+
+def test_the_one_that_plays_is_taken(quick):
+    here, there = Device(quick, "a", "Chrome on Linux"), Device(quick, "b", "Chrome on Android", on=False)
+    quick("control", action="pause")
+    assert [x["do"] for x in here.heard] == ["pause"] and there.heard == []
+    said = trouble(quick, "control", action="resume")  # both are paused now
+    assert said.startswith('More than one device is there. Choose one with "device": ') and "Chrome on Android (b)" in said and "Chrome on Linux (a)" in said
+    assert quick("control", action="resume", device="b")["device"] == "Chrome on Android"
+    assert quick("control", action="volume", value=5, device="chrome on linux")["volume"] == 5
+    assert "Chrome on Linux (a)" in trouble(quick, "control", action="pause", device="Kitchen")
+
+
+def test_a_device_that_sleeps(box):
+    Device(box, asleep=True)
+    for tool, args in (("control", {"action": "pause"}), ("play_songs", {"ids": [DIL]}), ("play_songs", {"ids": [DIL], "when": "last"})):
+        assert trouble(box, tool, **args) == "Chrome on Linux did not answer. Its browser may be asleep. Nothing is known about what it plays now."
+
+
+def test_something_else_that_it_says_is_no_answer(box):
+    """A page tells on its own where it is. That does not mean that it has done what it was asked."""
+    d = Device(box, asleep=True)
+    stop = threading.Event()
+    threading.Thread(target=lambda: [d.tell() for _ in iter(lambda: stop.wait(.02), True)], daemon=True).start()
+    try:
+        assert "did not answer" in trouble(box, "play_songs", ids=[DIL], when="next") and "did not answer" in trouble(box, "control", action="next")
+    finally:
+        stop.set()
+
+
+def test_a_browser_that_will_not_play(box):
+    d = Device(box, on=False)
+    d.obey = lambda x: d.state.update(id=x["ids"][x["n"]], ids=x["ids"], n=x["n"])
+    said = trouble(box, "play_songs", ids=[DIL])
+    assert said == "Chrome on Linux has the songs, but it does not play them. Its browser may want a click on that page first."
+    box.links.close()
+
+
+def test_an_older_page(quick):
+    d = Device(quick, can=None)
+    for tool, args in (("control", {"action": "resume"}), ("play_songs", {"ids": [DIL], "when": "next"})):
+        assert trouble(quick, tool, **args) == "Chrome on Linux has an older page open. Load Oli again there."
+    assert quick("control", action="pause")["playing"] is False and quick("play_songs", ids=[DIL])["playing"] is True and [x["do"] for x in d.heard] == ["pause", "play"]
+
+
+def test_look_may_not_play(box):
+    assert not {"control", "play_songs"} & {t["name"] for t in box.tools.tools("look")} and {"control", "play_songs"} <= {t["name"] for t in box.tools.tools("play")}
+    assert all(t["annotations"]["readOnlyHint"] is False for t in box.tools.tools("play") if t["name"] in ("control", "play_songs"))
+
+
+def test_a_page_with_an_older_library(box):
+    """It does not know the songs, and goes on with what it has."""
+    d = Device(box)
+    d.obey = lambda x: None
+    assert trouble(box, "play_songs", ids=[DIL]) == "Chrome on Linux does not play these songs. It may have an older library open. Load Oli again there."
+    box.links.close()

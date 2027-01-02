@@ -483,3 +483,21 @@ def test_nobody_waits_when_the_server_stops(two):
     for t in waits:
         t.join(3)
     assert not any(t.is_alive() for t in waits)
+
+
+def test_until_waits_for_the_right_state(two, clock):
+    """What was told before does not count, and what comes after only when it is right."""
+    phone, laptop = two
+    links, got = people.Links(clock), []
+    links.here(laptop, "Laptop", "t1", {"on": True, "n": 1}, 0)
+    known = links.told(phone, "t1")
+    assert links.until(phone, "t1", known, lambda s: s["on"], .05) == (None, False)
+    waits = threading.Thread(target=lambda: got.append(links.until(phone, "t1", known, lambda s: s["on"], 20)))
+    waits.start()
+    links.here(laptop, "Laptop", "t1", {"on": False, "n": 2}, 0)
+    links.here(laptop, "Laptop", "t1", {"on": True, "n": 3}, 0)
+    waits.join(5)
+    assert got == [({"on": True, "n": 3}, True)]
+    links.here(laptop, "Laptop", "t1", {"on": False, "n": 4}, 0)
+    assert links.until(phone, "t1", known, lambda s: s["on"], .05) == ({"on": False, "n": 4}, False)
+    assert links.told(phone, "nobody") == 0 and links.until(phone, "nobody", 0, lambda s: True, .05) == (None, False)

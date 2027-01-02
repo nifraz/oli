@@ -1,17 +1,20 @@
 /* ---- a remote for the other devices of a profile ---- a page that has played says to the server what plays, and waits there for something to do. Another page of the same profile can see it, control it, and take the queue over */
-const remote={tab:Math.random().toString(36).slice(2),told:'',at:0,busy:false,played:false,there:[],known:null};HD.remote=remote;
+const remote={tab:Math.random().toString(36).slice(2),told:'',at:0,busy:false,played:false,there:[],known:null,done:[]};HD.remote=remote;
 const mayLink=()=>!!HD.source?.profiles&&!!PROFILE&&!!meHere()?.key,hears=()=>mayLink()&&setting('remote',true)&&remote.played&&!!cur;
 const pause_=ms=>new Promise(r=>setTimeout(r,ms));
 /* up to 300 songs around the one that plays, which is enough to go on elsewhere */
-const stateHere=()=>{const a=A[live],from=Math.max(0,pos-50),part=queue.slice(from,from+300);return{id:cur.i,t:cur.t,a:list(cur.a||[]),al:cur.al?.t||'',on:sounding(),at:Math.round(a.currentTime*10)/10,d:Math.round(a.duration||cur.d||0),v:+$('vol').value,ids:part.map(e=>e.s.i),n:pos-from}};
+const stateHere=()=>{const a=A[live],from=Math.max(0,pos-50),part=queue.slice(from,from+300);return{id:cur.i,t:cur.t,a:list(cur.a||[]),al:cur.al?.t||'',on:sounding(),at:Math.round(a.currentTime*10)/10,d:Math.round(a.duration||cur.d||0),v:+$('vol').value,ids:part.map(e=>e.s.i),n:pos-from,left:queue.length-pos-1,can:['resume','add','sync'],done:remote.done}};
 /* it tells again when something is not as the others would work it out from what they know */
 const tellState=async()=>{if(!hears())return;const s=stateHere(),key=JSON.stringify([s.id,s.on,s.v,s.d,s.n,s.ids.length,s.ids[s.n+1]]),now=performance.now(),runs=remote.last?.on?remote.last.at+(now-remote.at)/1000:remote.last?.at;if(key===remote.told&&Math.abs(runs-s.at)<2)return;
   remote.told=key;remote.at=now;remote.last=s;try{await askServer('here',{tab:remote.tab,state:s,wait:0})}catch(e){remote.told=''}};
 const OBEY={toggle:()=>HD.toggle(),pause:()=>{if(sounding())HD.toggle()},next:()=>HD.step(1),prev:()=>HD.step(-1),seek:({t})=>{if(Number.isFinite(t)&&cur)A[live].currentTime=Math.max(0,Math.min(A[live].duration||cur.d||0,t))},
-  volume:({v})=>{if(!Number.isFinite(v))return;const e=$('vol');e.value=Math.max(0,Math.min(100,v));e.oninput?.();e.onchange?.()},play:x=>playFrom(x)};
+  volume:({v})=>{if(!Number.isFinite(v))return;const e=$('vol');e.value=Math.max(0,Math.min(100,v));e.oninput?.();e.onchange?.()},play:x=>{if(playFrom(x)&&x.by)HD.say(x.by+' plays '+cur.t)},
+  /* only agents ask for these (agent_tools.py). An older page doesn't know them, so it says what it can */
+  resume:()=>{if(!sounding())HD.toggle()},sync:()=>{HD.sync.now()},
+  add:({ids,next,by})=>{if(!Array.isArray(ids))return;const ss=ids.map(i=>HD.byId.get(i)).filter(Boolean);if(!ss.length)return;(next?HD.playNext:HD.addToQueue)(ss);HD.say(by+': '+what(ss)+(next?ss.length>1?' play next':' plays next':' added to the queue'))}};
 /* goes on with a queue of another device, at the same song and second */
 function playFrom({ids,n,t,on}){if(!Array.isArray(ids))return false;const at=HD.byId.get(ids[n]);if(!at)return false;const ss=ids.map(i=>HD.byId.get(i)).filter(Boolean),i=ids.slice(0,n).filter(i=>HD.byId.has(i)).length;HD.play(ss,i);const a=A[live],go=()=>{if(cur===at&&t>1)A[live].currentTime=t};a.readyState?go():a.addEventListener('loadedmetadata',go,{once:true});if(on===false)HD.toggle();return true}
-const listenIn=async()=>{if(remote.busy)return;remote.busy=true;let wrong=0;while(hears()){try{await tellState();const r=await askServer('here',{tab:remote.tab,wait:25});wrong=0;for(const x of r.do||[])if(Object.hasOwn(OBEY,x?.do))try{OBEY[x.do](x)}catch(e){console.error(e)}if(r.do?.length){await pause_(60);tellState()}}
+const listenIn=async()=>{if(remote.busy)return;remote.busy=true;let wrong=0;while(hears()){try{await tellState();const r=await askServer('here',{tab:remote.tab,wait:25});wrong=0;for(const x of r.do||[])if(Object.hasOwn(OBEY,x?.do))try{OBEY[x.do](x);if(x.no)remote.done=[...remote.done,x.no].slice(-10)}catch(e){console.error(e)}if(r.do?.length){await pause_(60);remote.told='';tellState()}}
     catch(e){if([400,403,404].includes(e.status))break;remote.told='';await pause_(Math.min(60000,2000*2**wrong++))}}remote.busy=false};
 HD.on('state',()=>{if(sounding())remote.played=true;if(!hears())return;tellState();listenIn()});HD.on('song',()=>tellState());setInterval(()=>{if(hears()&&remote.busy)tellState()},1000);
 
