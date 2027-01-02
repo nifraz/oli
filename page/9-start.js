@@ -102,6 +102,10 @@ options('density',[['compact','Compact'],['normal','Normal'],['roomy','Roomy']],
 for(const[i,k]of[['rowh','row'],['fsz','fs']])$(i).oninput=()=>{setSetting(k,+$(i).value);look();HD.refresh();paintPaneSet()};$('hue').oninput=()=>{setSetting('hue',+$('hue').value);look()};
 $('hid').checked=setting('hidden',false);$('hid').onchange=()=>{setSetting('hidden',$('hid').checked);sel.clear();choose();HD.refresh()};
 $('letters').checked=setting('letterStrip',true);$('letters').onchange=()=>{setSetting('letterStrip',$('letters').checked?undefined:false);HD.refresh()};
+/* all that shows the look, once another one is there: from a copy, or of another profile */
+HD.relook=()=>{pane_=paneRead();bar_=barRead();tintOn=setting('tinted',true);view?.set(goodLooks(setting('live')));dressSimple();$('simple').checked=simple();$('letters').checked=setting('letterStrip',true);$('start').value=setting('start','home');for(const i of $('menuticks').querySelectorAll('input'))i.checked=!menuOff().includes(i.dataset.k);
+  theme();look();dressBar(true);HD.ui.reload();lyricsOf=null;HD.refresh();paintPaneSet();paintBarSet();HD.paintStage?.();tell('look')};
+$('quiet').onchange=()=>HD.setQuiet($('quiet').checked);
 $('start').value=setting('start','home');$('start').onchange=()=>setSetting('start',$('start').value);
 $('reset').onclick=()=>HD.ui.reset();
 
@@ -142,7 +146,7 @@ function paintMsheet(){if(!msheet.open)return;if(!cur&&lent)return mTool(null);
   const meta=el('div',null,mpage,'mmeta');el('h3',cur.t,meta);if(cur.a.length)people(cur.a,'a',meta);
   if(cur.al){const d=el('div',null,meta);el('button',cur.al.t,d,'nm').onclick=()=>HD.only('al',cur.al.p);if(cur.al.y)el('span',' · '+cur.al.y.slice(0,4),d,'m')}
   if(cur.al&&cur.c?.length){const d=el('div',null,meta);el('span','Music: ',d,'m');people(cur.c,'c',d,'in_')}
-  const rateRow=el('div',null,mpage,'row mrate');stars(cur,rateRow);heart(cur,rateRow);
+  const rateRow=el('div',null,mpage,'row mrate');stars(cur,rateRow);heart(cur,rateRow);if(quiet)quietMark(rateRow,'Not counted');
   mNext=el('button',null,mpage,'mnext');mNext.onclick=()=>mTool(lent==='queue'?null:'queue');mNext.setAttribute('aria-expanded',lent==='queue');paintMnext();
   /* signs, so that all have room beside each other. What a word would tell, such as that the equaliser is on, is told by a dot, a figure or a colour */
   const acts=el('div',null,mpage,'macts'),act=(n,label,f)=>{const b=put(el('button',null,acts,'ic'),n,label);b.onclick=f;return b},al=cur.al,opens=(k,label)=>{const b=act(k,label,()=>mTool(lent===k?null:k));b.setAttribute('aria-expanded',lent===k);return b};

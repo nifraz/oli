@@ -8,6 +8,8 @@ auto.write=async force=>{clearTimeout(autoTimer);autoTimer=null;if(!auto.handle|
   catch(e){if(/NotAllowed|Security/.test(e.name))auto.able=false;else auto.trouble=e.name==='NotFoundError'?'Its folder is not there now.':e.message;return false}finally{writing=false;paintCopy()}};
 const copyLater=()=>{if(auto.handle&&auto.able&&!autoTimer)autoTimer=setTimeout(()=>auto.write(),auto.after)};
 watchers.push(()=>{if(auto.handle&&!HD.store.get('uncopied'))HD.store.put('uncopied',true);copyLater()});
+/* the look is in the copy too. It alone is no reason to ask for an export */
+HD.lookChanged=()=>{if(!auto.handle)return;if(!HD.store.get('uncopied'))HD.store.put('uncopied',true);copyLater()};
 /* each profile has a file of its own */
 const copyAt=()=>'copy'+(PROFILE?'@'+PROFILE:''),useCopy=async h=>{auto.handle=h;auto.able=true;auto.refused=false;auto.trouble='';auto.odd=null;await handleStore(copyAt(),h).catch(()=>{})};
 auto.ask=async()=>{try{auto.able=await auto.handle.requestPermission({mode:'readwrite'})==='granted'}catch(e){}auto.refused=!auto.able;if(auto.able&&HD.store.get('uncopied'))await auto.write();paintCopy();return auto.able};
@@ -17,7 +19,7 @@ const KIND=[{description:'Oli data',accept:{'application/json':['.json']}}];
 auto.choose=async()=>{if(!window.showSaveFilePicker)return HD.say('This needs Chrome or Edge.');try{await useCopy(await showSaveFilePicker({id:'copy',suggestedName:'oli-data.json',types:KIND}));if(await auto.write(true))HD.say('From now on Oli keeps a copy in '+auto.handle.name+'.')}catch(e){if(e.name!=='AbortError')HD.say('The browser could not use that file. '+e.message)}paintCopy()};
 /* brings back what is in a copy, and goes on with that file */
 HD.bringBack=async()=>{if(!window.showOpenFilePicker)return $('file').click();let h;try{[h]=await showOpenFilePicker({id:'copy',types:KIND})}catch(e){if(e.name!=='AbortError')HD.say('The browser could not read that file. '+e.message);return}await auto.restore(h)};
-auto.restore=async h=>{const d=await readCopy(h);if(!d)return HD.say('This is not a copy of Oli’s data, so nothing was changed.');const before=HD.exportData(),fresh=!ownSize(),said=HD.importData(d,fresh?'replace':'merge');HD.say(said,said.startsWith('Imported')?()=>HD.importData(before,'replace'):null);if(!said.startsWith('Imported'))return;
+auto.restore=async h=>{const d=await readCopy(h);if(!d)return HD.say('This is not a copy of Oli’s data, so nothing was changed.');const look=await HD.askLook(d);if(look===null)return;const before=HD.exportData(),fresh=!ownSize(),said=HD.importData(d,fresh?'replace':'merge',look);HD.say(said,said.startsWith('Imported')?()=>HD.importData(before,'replace'):null);if(!said.startsWith('Imported'))return;
   if(h.requestPermission)try{if(await h.requestPermission({mode:'readwrite'})==='granted'){await useCopy(h);await auto.write(true)}}catch(e){}paintCopy();HD.refresh('home')};
 auto.stop=async()=>{auto.handle=null;auto.able=false;clearTimeout(autoTimer);autoTimer=null;await handleStore(copyAt(),null).catch(()=>{});paintCopy();HD.say('Oli no longer makes a copy by itself. The file stays.')};
 HD.empty=()=>!ownSize();

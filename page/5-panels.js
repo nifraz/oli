@@ -71,7 +71,7 @@ let UI;function readUI(fresh){const u=fresh?null:HD.store.get(UIKEY)??HD.store.g
     if(!u.homed){UI.layouts=[{...standard()[0],name:free('Home',u.layouts)},...u.layouts];UI.cur=(u.layouts[u.cur]?u.cur:0)+1}}
   for(const k of['tall','wide','by'])UI[k]=ok&&u[k]&&typeof u[k]==='object'?u[k]:{}}
 readUI();
-let uiTimer;const flushUI=()=>{if(!uiTimer)return;clearTimeout(uiTimer);uiTimer=null;HD.store.put(UIKEY,UI)},saveUI=()=>{clearTimeout(uiTimer);uiTimer=setTimeout(flushUI,150)};addEventListener('pagehide',flushUI);
+let uiTimer;const flushUI=()=>{if(!uiTimer)return;clearTimeout(uiTimer);uiTimer=null;HD.store.put(UIKEY,UI);HD.lookChanged?.()},saveUI=()=>{clearTimeout(uiTimer);uiTimer=setTimeout(flushUI,150)};addEventListener('pagehide',flushUI);
 
 /* ---- panels ---- build(body, tools, heading) gives {paint()}. It runs when the panel is first shown */
 /* a phone is a small screen under a finger, upright or sideways (the same words are in style.css). It is narrow too, however wide it is sideways: one panel at a time.

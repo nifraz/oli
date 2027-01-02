@@ -12,11 +12,16 @@ const PANESIZES={gap:[1,20,3],srow:[22,46,0],frow:[22,46,0],lsize:[12,36,0],lspa
 /* what these panels show, in the order they have at first */
 const PANEPARTS={dparts:{names:'Singers, music, lyrics',film:'Film, director, cast',sound:'Sound and volume',played:'Played and added',file:'File and folder',versions:'Versions of this song',songs:'Songs of this album, always at the bottom',more:'More by the composer'},
   hrows:{start:'Start something',mix:'Your mix for today',day:'On this day',week:'Your week',added:'New',old:'Not played for a long time',new:'Never played',year:'Your year'}},PANEOFF={dparts:'doff',hrows:'hoff'};
-const paneFirst=style=>({style,...Object.fromEntries([...Object.entries(PANECHOICES).map(([k,l])=>[k,l[0][0]]),...Object.entries(PANESIZES).map(([k,x])=>[k,x[2]]),...Object.keys(PANEPARTS).flatMap(k=>[[k,Object.keys(PANEPARTS[k])],[PANEOFF[k],[]]])]),...PANETICKS,...PANESTYLES[style][2]});
+/* what somebody pinned to Home (8ac-pins.js): "list:name", "rule:name", "smart:name", "search:name", "al:folder" or "who:name". Each has a row of its own among the others, "pin:" and the same, and the albums share one, "pinned". New rows come after the first one */
+const PINNED=/^(list|rule|smart|search|al|who):./s,PINSKEPT=60,pinRows=pins=>[...new Set(pins.map(p=>p.startsWith('al:')?'pinned':'pin:'+p))],partKeys=(k,pins)=>[...Object.keys(PANEPARTS[k]),...k==='hrows'?pinRows(pins):[]];
+const withPins=(rows,pins)=>{const all=pinRows(pins),l=rows.filter(x=>PANEPARTS.hrows[x]||all.includes(x)),fresh=all.filter(x=>!l.includes(x));l.splice(l.indexOf('start')+1,0,...fresh);return l};
+const paneFirst=style=>({style,...Object.fromEntries([...Object.entries(PANECHOICES).map(([k,l])=>[k,l[0][0]]),...Object.entries(PANESIZES).map(([k,x])=>[k,x[2]]),...Object.keys(PANEPARTS).flatMap(k=>[[k,Object.keys(PANEPARTS[k])],[PANEOFF[k],[]]])]),hpins:[],...PANETICKS,...PANESTYLES[style][2]});
 /* only what is right is taken, one by one */
 const paneRead=()=>{const had=setting('panels'),o=had&&typeof had==='object'?had:{},p=paneFirst(Object.hasOwn(PANESTYLES,o.style)?o.style:'snug');
   for(const k in PANECHOICES)if(PANECHOICES[k].some(c=>c[0]===o[k]))p[k]=o[k];for(const k in PANETICKS)if(typeof o[k]==='boolean')p[k]=o[k];for(const k in PANESIZES){const[lo,hi]=PANESIZES[k];if(o[k]>=lo&&o[k]<=hi)p[k]=Math.round(o[k])}
-  for(const k in PANEPARTS){const all=Object.keys(PANEPARTS[k]),off=PANEOFF[k];if(Array.isArray(o[k])){const l=[...new Set(o[k])].filter(x=>all.includes(x));p[k]=[...l,...all.filter(x=>!l.includes(x))]}if(Array.isArray(o[off]))p[off]=all.filter(x=>o[off].includes(x))}return p};
+  if(Array.isArray(o.hpins))p.hpins=[...new Set(o.hpins)].filter(x=>typeof x==='string'&&PINNED.test(x)).slice(0,PINSKEPT);
+  for(const k in PANEPARTS){const all=Object.keys(PANEPARTS[k]),off=PANEOFF[k];if(Array.isArray(o[k])){const l=[...new Set(o[k])].filter(x=>all.includes(x));p[k]=[...l,...all.filter(x=>!l.includes(x))]}if(Array.isArray(o[off]))p[off]=partKeys(k,p.hpins).filter(x=>o[off].includes(x))}
+  if(p.hpins.length){const all=partKeys('hrows',p.hpins),had=Array.isArray(o.hrows)?[...new Set(o.hrows)].filter(x=>all.includes(x)):[];p.hrows=withPins([...had,...Object.keys(PANEPARTS.hrows).filter(x=>!had.includes(x))],p.hpins)}return p};
 let pane_=paneRead();
 /* these change only the style sheet, so nothing has to be drawn again */
 const PANELIGHT=['style','gap','skin','btns'];

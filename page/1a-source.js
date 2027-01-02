@@ -152,7 +152,7 @@ let recentFolder=null,recentSaved=null;async function rememberFolder(h,songs){re
   dirIds.set(h,id);HD.store.put('lastdir',id);rememberSource({kind:'folder',id,name:h.name,songs})}
 
 /* another person's data, because another library opens that has a profile of its own, or none. What plays now stops first, or it would be noted down for the wrong one */
-async function switchTo(id){if(PROFILE===id)return;note();if(saveTimer)saveQueue();savePlace();for(const a of A)a.pause();cur=null;queue=[];base=[];pos=-1;want=false;await logs.saved;PROFILE=id;HD.sync.ready=false;await logs.load();for(const k of KEEP)watchers.forEach(f=>f(k));HD.paintWho?.()}
+async function switchTo(id){if(PROFILE===id)return;note();if(saveTimer)saveQueue();savePlace();for(const a of A)a.pause();cur=null;queue=[];base=[];pos=-1;want=false;flushUI();await logs.saved;PROFILE=id;HD.sync.ready=false;HD.relook();await logs.load();for(const k of KEEP)watchers.forEach(f=>f(k));HD.paintWho?.()}
 
 /* A server in another network, such as the one at home while you are away, doesn't refuse: it says nothing, and the browser would wait for minutes. So its first answers may take HD.patience ms.
    Whatever is opened meanwhile was asked for later, so it ends the asking */

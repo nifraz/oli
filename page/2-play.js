@@ -1,7 +1,7 @@
 /* ---- the queue ----
    queue holds {s: song} in playing order, so the same song can be in it twice. base remembers the order without shuffle. */
-const A=[new Audio(),new Audio()],bad=new Set(),listeners={song:[],state:[],played:[],layout:[],tools:[],eq:[]};
-let live=0,queue=[],base=[],pos=-1,shuffle='',repeat='',want=false,failed=0,skipTimer,startedAt=0,heard=0,last=0,counted=false;
+const A=[new Audio(),new Audio()],bad=new Set(),listeners={song:[],state:[],played:[],layout:[],tools:[],eq:[],look:[]};
+let live=0,queue=[],base=[],pos=-1,shuffle='',repeat='',want=false,failed=0,skipTimer,startedAt=0,heard=0,last=0,counted=false,quiet=false,unheard=false;
 HD.on=(k,f)=>listeners[k].push(f);const tell=(k,s)=>listeners[k].forEach(f=>f(s));
 HD.players=A;Object.defineProperty(HD,'audio',{get:()=>A[live]});HD.state={get queue(){return queue.map(e=>e.s)},get pos(){return pos},get shuffle(){return shuffle},get repeat(){return repeat}};
 const sounding=()=>!!cur&&want&&(!A[live].paused||A[live].opening); // after an error the browser still says it isn't paused
@@ -67,7 +67,7 @@ function rewire(make){endFade();const a=A[live],t=a.ended?0:placeOf(a);for(const
 
 function load(p,go,at=0,fade=false){stopWaiting();rescued=null;note();entry=null;clearTimeout(skipTimer);if(!fade)endFade();
   if(go&&!snd.on&&HD.source.supportsDirectAudio){cur=null;snd.enableHttp()}
-  pos=p;cur=queue[p]?.s||null;want=go&&!!cur;heard=last=0;counted=false;
+  pos=p;cur=queue[p]?.s||null;want=go&&!!cur;heard=last=0;counted=unheard=false;
   const other=A[1-live],u=cur?url(cur):'';let a=A[live];if(other.armed&&(other.u!==u||!a.ended))other.disarm();
   if(u&&other.u===u&&other.readyState&&!broken(other)){if(!fade)a.pause();live=1-live;a=other;if(!a.armed&&Math.abs(a.currentTime-(a.from||0))>.05)a.currentTime=a.from||0}
   else if(u&&a.u===u&&!broken(a)&&!a.opening)a.currentTime=at||a.from||0;
@@ -94,7 +94,10 @@ const afterStart=f=>{const a=A[live];if(!HD.source.directStream||!cur||!want||a.
 /* the next song is loaded early into the other player, which keeps the gap short */
 let tried='';function prepare(a){const near=a.duration-a.currentTime<=15+fadeFor;if(fading||!near&&!(HD.source.directStream&&heard>=5&&calm()))return;if(near&&follows()<0)topUp();const e=repeat==='one'?null:queue[follows()],u=e?url(e.s):'';if(!u||tried===u||a.u===u)return;tried=u;attach(A[1-live],u,e.s);if(level&&!e.s.gone)levelOf(e.s)}
 HD.enough=d=>Math.min(d/2,240);
-function listen(a){const d=a.currentTime-last;last=a.currentTime;if(d>0&&d<1.5){heard||(startedAt=Date.now());heard+=d}if(!counted&&a.duration&&heard>=HD.enough(a.duration)){counted=true;tell('played',cur)}}
+function listen(a){const d=a.currentTime-last;last=a.currentTime;if(d>0&&d<1.5){heard||(startedAt=Date.now());heard+=d;if(quiet&&!counted)unheard=true}if(!counted&&a.duration&&heard>=HD.enough(a.duration)){counted=true;if(!unheard)tell('played',cur)}}
+/* ---- listening without counting ---- for guests, or for a night. What plays meanwhile is in no count, no history and no skips, and goes to no one. It ends with the page, so that it can't be forgotten */
+Object.defineProperty(HD,'quiet',{get:()=>quiet});HD.setQuiet=on=>{if(quiet===on)return;quiet=on;/* the song that plays now is none that counts, whether it began under it or goes on under it */if(!counted&&(heard||sounding()))unheard=true;$('quiet').checked=on;paintQuiet();tell('state');HD.say(on?'What plays now is not counted, until you turn this off or close Oli.':'What plays is counted again, from the next song on.')};
+const quietMark=(par,word)=>{const b=put(el('button',null,par,word?'btn quiet_':'quiet_'),'quiet',word?null:'Not counted. Click to count again');if(word)el('span',word,b);b.onclick=e=>{e.stopPropagation();HD.setQuiet(false)};return b},paintQuiet=()=>{$('bar').querySelector('.quiet_')?.remove();if(quiet)quietMark($('bar'))};
 let dragging=false,savedAt=0;
 /* the song has ended, or only silence is left */
 const over=()=>{way=1;if(lastOne())return sleepNow();sleepCount();if(repeat==='one')load(pos,true);else HD.step(1,true)};

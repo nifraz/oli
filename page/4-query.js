@@ -38,7 +38,7 @@ HD.query={source:{kind:'library'},words:'',pick:{},not:{},both:{},sort:null}; //
 const MANY=['c','a','l','dir','act','g'],together=k=>!!HD.query.both[k]&&MANY.includes(k)&&chosen(k)?.size>1;
 HD.setBoth=(k,on)=>{if(on)HD.query.both[k]=true;else delete HD.query.both[k];requery()};
 const filtered=()=>Object.keys(HD.query.pick).length+Object.keys(HD.query.not).length;
-let ownRows=null,near=null,orders={},seen=null,hits=0,found=0;
+let ownRows=null,near=null,orders={},seen=null,hits=0,found=0,aside=false;
 /* call when songs, a list or a saved value has changed */
 function forget(){ownRows=near=seen=null;orders={}}
 /* a value that one column shows has changed. What is on screen keeps its order until the next click */
@@ -57,6 +57,7 @@ function search(){const text=understood().words,words=wordsIn(text);inLyrics=0;i
   if(!any)for(const{s}of rows())if(words.every(w=>wordsOf(s).includes(w))){s.hit_=hits;any=true}
   /* those that come closest, when nothing was found, or when a word such as "songs" may have left some out */
   closest_=null;if((!any||words.some(w=>FILLERS.has(w)))&&(closest_=HD.closest(words,rows().filter(r=>r.s.hit_!==hits&&r.s.al).map(r=>r.s),any)))for(const s of closest_.songs){s.hit_=s.near_=hits}
+  if(aside)return;
   /* the lyrics come into the list when no name matches, when the words are in Tamil, as they are in the lyrics, or when the line at the end is clicked */
   const asked=sungToo||TAMIL.test(text);
   if(!longEnough(text)||!rows().some(r=>r.s.ly))return;if(!sungReady(text)){clearTimeout(sungSoon);if(!any||asked)sungSoon=setTimeout(()=>readSung(()=>found&&requery(),text),400);inLyrics=asked?-2:-1;return}
@@ -94,7 +95,11 @@ HD.sortBy=k=>{const C=COLUMNS[k],q=HD.query,first=C.down?-1:1;if(q.sort?.[0]!==k
 $('savesearch').onclick=async()=>{const{words,pick,not}=HD.query,q=words.trim(),plain=o=>Object.fromEntries(Object.entries(o).map(([k,x])=>[k,[...x]])),picked=plain(pick),left=plain(not),first=Object.keys(picked).map(k=>nameOf(k,picked[k][0]))[0],name=await askName('Save this search as',q||first||'All but '+Object.keys(left).map(k=>nameOf(k,left[k][0]))[0]);if(!name)return;
   HD.store.change('smart',ls=>[...ls,{name:free(name,[...ls,...Object.keys({...SMART,...CHECKS}).map(name=>({name}))]),view:'songs',sort:'0',q,...Object.keys(picked).length?{pick:picked}:{},...Object.keys(left).length?{not:left}:{},...Object.keys(HD.query.both).length?{both:Object.keys(HD.query.both)}:{}}],[]);HD.say('Saved in the Playlists panel.')};
 const bothOf=l=>Object.fromEntries((Array.isArray(l)?l:[]).filter(k=>MANY.includes(k)).map(k=>[k,true]));
-HD.openSearch=l=>{const sets=o=>Object.fromEntries(Object.entries(o||{}).filter(([k,x])=>FILTERS[k]&&x.length).map(([k,x])=>[k,new Set(x)]));setQuery({kind:'library'},l.q,sets(l.pick),sets(l.not),bothOf(l.both))};
+const sets=o=>Object.fromEntries(Object.entries(o||{}).filter(([k,x])=>FILTERS[k]&&x.length).map(([k,x])=>[k,new Set(x)]));
+/* the songs of a saved search, while the list shows something else. There is one query for the page, which leaves marks on the songs: it stands in for a moment, without the lyrics, and the one that was there looks again when it is needed */
+HD.searchSongs=l=>{const q=HD.query,was=[ownRows,near,orders,found,sungToo,inLyrics,closest_];aside=true;try{HD.query={source:{kind:'library'},words:l.q,pick:sets(l.pick),not:sets(l.not),both:bothOf(l.both),sort:['al',1]};ownRows=near=seen=null;orders={};sungToo=false;return HD.view.map(r=>r.s)}
+  finally{HD.query=q;[ownRows,near,orders,found,sungToo,inLyrics,closest_]=was;seen=null;aside=false}};
+HD.openSearch=l=>{setQuery({kind:'library'},l.q,sets(l.pick),sets(l.not),bothOf(l.both))};
 watchers.push(k=>{const src=HD.query.source;if(k==='lists'&&src.kind==='list'||k==='rules'&&src.kind==='rule'){if(!HD.store.get(k,[]).some(l=>l.name===src.name)){sel.clear();HD.query.source={kind:'library'};HD.query.sort=UI.sort}reread()}else if(k==='lists'||k==='smart'||k==='rules')HD.refresh('lists')});
 /* the songs keep up with the typing. The lists of the filters, the playlists and the way back wait until it rests */
 let restSoon;$('q').oninput=()=>{const t=$('q').value;clearTimeout(restSoon);if(HD.fold(t)&&!HD.ui.shown('songs')&&!HD.ui.shown('albums')||!HD.fold(t))return HD.setWords(t);HD.query.words=t;seen=null;HD.refresh('songs','albums');step();restSoon=setTimeout(()=>{if(HD.query.words===t)requery()},180)};

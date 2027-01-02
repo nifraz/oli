@@ -29,7 +29,7 @@ def filter_row(page, name):
 def test_song_menu_is_short(page):
     page.tap(ROW, 0, button="right")
     assert page.text("#menu .strip span") == ["Play", "Play next", "Queue"]
-    assert page.text("#menu > button > .cut") == ["Add to a playlist", "Start a mix", "Journey from here…", "Hand over to a DJ…", "Go to", "File and folder", "Change this menu…"]
+    assert page.text("#menu > button > .cut") == ["Add to a playlist", "Start a mix", "Journey from here…", "Hand over to a DJ…", "Don’t suggest this song", "Go to", "File and folder", "Change this menu…"]
     assert page.js("document.querySelector('#menu').offsetHeight") < 400
 
 

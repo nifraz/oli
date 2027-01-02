@@ -17,12 +17,12 @@ const works=()=>groupCache.works??=(()=>{const m=new Map();for(const a of HD.alb
 /* albums of 4 songs or more, each in the pressing you know best: when one was last played, how many of its songs were, and how much it is liked */
 const lookBack=()=>works().filter(([al])=>al.s.length>=4).map(([al,all])=>{const had=new Set();let last=0,liked=0,most=0;
   for(const a of all){let n=0;for(const s of a.s){const t=HD.timesOf(s.i).at(-1);if(t){n++;had.add(HD.fold(s.t));last=Math.max(last,t)}liked+=(fav.has(s.i)?2:0)+Math.max(0,(rate[s.i]||0)-3)}if(n>most&&a.s.length>=4){most=n;al=a}}return{al,last,had:had.size,liked}});
-HD.neglected=()=>{const now=HD.now()/1000;return lookBack().filter(x=>x.last&&(x.had>=3||x.liked)).map(x=>({...x,days:Math.floor((now-x.last)/86400)})).filter(x=>x.days>=60)
-  .sort((p,q)=>(q.had+q.liked)*q.days-(p.had+p.liked)*p.days).slice(0,40).map(({al,days})=>({al,days}))};
+HD.neglected=()=>{const now=HD.now()/1000;return lookBack().filter(x=>x.last&&(x.had>=3||x.liked)&&welcomeAl(x.al)).map(x=>({...x,days:Math.floor((now-x.last)/86400)})).filter(x=>x.days>=60).map(x=>({...x,weight:chanceOfAl(x.al)}))
+  .sort((p,q)=>(q.had+q.liked)*q.days*q.weight-(p.had+p.liked)*p.days*p.weight).slice(0,40).map(({al,days,weight})=>({al,days,weight}))};
 /* the composers you play most come up more often */
 HD.neverPlayed=()=>{const n=new Map();for(const i of allTimes().keys()){const s=HD.byId.get(i);if(s)for(const c of keysOf(s,'c'))n.set(c,(n.get(c)||0)+1)}
-  return lookBack().filter(x=>!x.last).map(({al})=>{const by=new Map();for(const s of al.s)for(const c of keysOf(s,'c'))by.set(c,(by.get(c)||0)+1);
-    return{al,weight:1+Math.max(0,...[...by].filter(([,k])=>k*2>=al.s.length).map(([c])=>n.get(c)||0))}})};
+  return lookBack().filter(x=>!x.last&&welcomeAl(x.al)).map(({al})=>{const by=new Map();for(const s of al.s)for(const c of keysOf(s,'c'))by.set(c,(by.get(c)||0)+1);
+    return{al,weight:(1+Math.max(0,...[...by].filter(([,k])=>k*2>=al.s.length).map(([c])=>n.get(c)||0)))*chanceOfAl(al)}})};
 const isoDay=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 /* films with an exact date and a sure match, each with the album that has most of its songs */
 const dated=()=>groupCache.dated??=(()=>{const m=new Map();for(const s of HD.songs)if(s.sure&&s.film?.r&&!s.al.under){const f=s.film,k=f.t+'|'+f.r,x=m.get(k)||{title:f.t,on:f.r,albums:new Map()};x.albums.set(s.al,(x.albums.get(s.al)||0)+1);m.set(k,x)}
@@ -31,11 +31,11 @@ const dated=()=>groupCache.dated??=(()=>{const m=new Map();for(const s of HD.son
 HD.onThisDay=()=>{const now=HD.now(),today=isoDay(now),known=a=>a.s.some(s=>rate[s.i]||HD.timesOf(s.i).length);
   for(const n of[0,...[1,2,3,4,5,6,7].flatMap(n=>[n,-n])]){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+n),y=d.getFullYear(),days=[isoDay(d).slice(5)];
     if(days[0]==='02-28'&&new Date(y,1,29).getMonth()!==1)days.push('02-29');
-    const films=dated().filter(x=>days.includes(x.on.slice(5))&&x.on<=today).map(x=>({al:x.al,title:x.title,years:y-x.on.slice(0,4),on:x.on,known:x.albums.some(known)}));
+    const films=dated().filter(x=>days.includes(x.on.slice(5))&&x.on<=today&&welcomeAl(x.al)).map(x=>({al:x.al,title:x.title,years:y-x.on.slice(0,4),on:x.on,known:x.albums.some(known)}));
     if(films.length)return{date:d,films:films.sort((p,q)=>q.known-p.known||compare(q.on,p.on)).map(({al,title,years})=>({al,title,years}))}}
   return{date:now,films:[]}};
 /* films of the days around this one, the nearest first: [the days from here, album, title, years, date] */
-HD.nearThisDay=()=>{const now=HD.now(),here=HD.onThisDay(),had=new Set(here.films.map(f=>f.al)),out=[];for(const x of dated()){if(had.has(x.al))continue;const[,m,d]=x.on.split('-').map(Number);let best=null;for(const y of[now.getFullYear()-1,now.getFullYear(),now.getFullYear()+1]){const at=new Date(y,m-1,d),n=Math.round((at-new Date(here.date.getFullYear(),here.date.getMonth(),here.date.getDate()))/864e5);if(!best||Math.abs(n)<Math.abs(best.n))best={n,at,y}}
+HD.nearThisDay=()=>{const now=HD.now(),here=HD.onThisDay(),had=new Set(here.films.map(f=>f.al)),out=[];for(const x of dated()){if(had.has(x.al)||!welcomeAl(x.al))continue;const[,m,d]=x.on.split('-').map(Number);let best=null;for(const y of[now.getFullYear()-1,now.getFullYear(),now.getFullYear()+1]){const at=new Date(y,m-1,d),n=Math.round((at-new Date(here.date.getFullYear(),here.date.getMonth(),here.date.getDate()))/864e5);if(!best||Math.abs(n)<Math.abs(best.n))best={n,at,y}}
     if(best.n&&Math.abs(best.n)<8&&best.y>=+x.on.slice(0,4))out.push({n:best.n,al:x.al,title:x.title,years:best.y-x.on.slice(0,4),date:best.at,known:x.albums.some(a=>a.s.some(s=>rate[s.i]||HD.timesOf(s.i).length))})}
   return out.sort((p,q)=>Math.abs(p.n)-Math.abs(q.n)||q.known-p.known||q.years-p.years)};
 /* the albums that were played last, the last one first, and of one film only the pressing that was played last. After 60 days they are among those not played for a long time */
@@ -81,7 +81,7 @@ HD.panel('home','Home',body=>{const box=el('div',null,body),goOn=el('section',nu
     HD.mixRow(rest,n);paintWeek(rest);const added=lately();if(added.length)row('added','New since '+dayName(new Date(Math.min(...added.map(a=>a.m))*1000)),added.slice(0,n).map(a=>[a,many(a.s.length,'song')]));
     some('old','Not played for a long time',HD.neglected(),x=>many(Math.round(x.days/30.44),'month'));
     some('new','Never played',HD.neverPlayed(),x=>[x.al.y,list(x.al.by)].filter(Boolean).join(' · '));
-    HD.paintYear?.(rest);const none_=!rest.children.length,made_=new Map([...rest.children].map(x=>[x.dataset.r,x]));made_.set('start',begin);rest.replaceChildren(...paneParts('hrows').flatMap(k=>made_.get(k)||[]));way?.focus({preventScroll:true});if(none_)el('p','Nothing to suggest yet. Albums of 4 songs or more show up here.',rest,'m');place_();box.scrollTop=y;
+    HD.paintYear?.(rest);HD.paintPins(rest,n,tile);const none_=!rest.children.length,made_=new Map([...rest.children].map(x=>[x.dataset.r,x]));made_.set('start',begin);rest.replaceChildren(...paneParts('hrows').flatMap(k=>made_.get(k)||[]));way?.focus({preventScroll:true});if(none_)el('p','Nothing to suggest yet. Albums of 4 songs or more show up here.',rest,'m');place_();box.scrollTop=y;
     if(on){const s=[...rest.children].find(s=>s.dataset.r===part.dataset.r),all=[...s?.querySelectorAll('.al')||[]];(nth<0?s?.querySelector('button:not(.al)')||all[0]:all.find(b=>b.al===on.al)||all[Math.min(nth,all.length-1)]||box.querySelector('.al'))?.focus({preventScroll:true})}};
   box.onkeydown=e=>{const all=[...box.querySelectorAll('.al')],i=all.indexOf(document.activeElement);if(i<0||e.altKey||e.ctrlKey||!e.key.startsWith('Arrow'))return;e.preventDefault();e.stopPropagation();
     const r=all[i].getBoundingClientRect(),down=e.key==='ArrowDown',near=()=>all.map(b=>[b,b.getBoundingClientRect()]).filter(([,q])=>down?q.top>=r.bottom:q.bottom<=r.top).sort(([,p],[,q])=>(down?p.top-q.top:q.top-p.top)||Math.abs(p.left-r.left)-Math.abs(q.left-r.left))[0]?.[0];

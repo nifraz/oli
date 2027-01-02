@@ -67,6 +67,7 @@ to install. It only ever reads your music files. The pictures here are from a li
 - **Journeys:** choose two songs, and Oli finds a way from one to the other in which each song fits the one before it.
 - **Mixes** of songs like the one you pick, and an endless queue that goes on with similar songs.
 - **Five DJs,** each with one idea, who line up songs and say why each one is there.
+- **Don't suggest this:** leave a song, an album or a person out of all that Oli suggests. They stay in your library, in searches and in playlists.
 - **Calm or lively:** Oli can listen to 40 seconds of each song and draw a map of them. It works in parts, while you let it. Mixes and
   journeys then use it.
 - **Guess the song:** five seconds, four answers.
@@ -157,6 +158,7 @@ singer or composer, and the album of each song that is looked for. What is found
 
 ![Songs on two lines, the box with the choices for that panel, and the cover behind the title in Details](screens/panels.webp)
 
+- **Pin to Home:** a playlist, a saved search, an album or a person gets a row on Home.
 - **Right-click** works on songs, albums, names, filters, playlists and the player bar. A name can also be left out: everyone but one
   composer, for example. What the menu of a song holds is yours to choose.
 - **Keyboard and mouse wheel** for nearly everything. The keys are shown on a picture of the keyboard, and each can be changed.
@@ -242,6 +244,7 @@ and, if they like, a PIN of 4 to 8 digits.
 <p align="center"><img src="screens/who.webp" width="560" alt="Who is listening? Asha, Living room, Ravi, or a new profile"></p>
 
 - **The same on all your devices:** favourites, ratings, playlists, plays, bookmarks and notes. What you change without the server goes along later.
+- **A look for each:** every profile has its own skin, panels, player bar and Home, on each device.
 - **Shared playlists:** a playlist is yours alone until you choose *Share*. You say who sees it, and whether they may change it.
 - **A remote:** your phone shows what plays on your computer, controls it and can take the queue over. Only devices of one profile see each other.
 - **The owner:** the server prints an *Owner code* when it starts. Whoever types it in Oli may look for new songs, take a forgotten PIN away and
@@ -322,8 +325,9 @@ If the database has only one of the two, you get that one. It is only read. It n
 ## Good to know
 
 - Favourites, ratings, playlists, play counts, bookmarks, notes and the times of lyrics are saved in the browser, not in the music folder. Settings > Your data can keep
-  a copy by itself in a file you choose once, and bring it back. Export and Import do the same by hand. They follow the audio itself, so renaming, moving or retagging
+  a copy by itself in a file you choose once, and bring it back. Export and Import do the same by hand. The copy has your look too, and Oli asks before it uses the look of a file. They follow the audio itself, so renaming, moving or retagging
   a file does not lose them. Only an `.m4a` file counts as a new song when it is retagged.
+- *Listen without counting*, in Settings > Your data, is for guests: what plays leaves no trace in your counts, history and mixes. It ends when Oli is closed.
 - The folder `_Player` goes along when you copy your music folder to someone, also with `heard.json`, if you have that.
 - Chrome and Edge do not play ALAC (`.m4a`). Those songs are marked and skipped, unless they come from `serve.py`, which turns them into FLAC.
 - AIFF, WMA, APE and other kinds are left out, since most browsers don't play them. A `.aac` file rarely has tags, so its name is its title.

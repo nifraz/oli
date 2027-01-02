@@ -32,7 +32,7 @@ function editRule(old,first,called){const d=$('rule'),box=d.querySelector('.when
   d.querySelector('h2').textContent=old?'Edit rules':'New playlist from rules';box.replaceChildren();name.value=old?.name||called||'';all.value=old?.all===false?'any':'all';options(order,ORDERS,old?.order);limit.value=+old?.limit>0?old.limit:'';d.querySelector('.kept').textContent=hidden.length?'Also kept, but not shown: '+list(hidden.map(w=>FILTERS[w.f]?.name||w.f))+'.':'';
   for(const w of old?old.when.filter(w=>fields[w.f]):[first||{f:'c'}])add(w);hits();d.oninput=d.onchange=hits;d.querySelector('.more').onclick=()=>{add({f:'a'});box.lastChild.querySelector('.f').focus();hits()};d.querySelector('.no').onclick=()=>d.close();
   d.querySelector('form').onsubmit=e=>{e.preventDefault();const r=read();if(!r.name){name.focus();return}
-    HD.store.change('rules',rs=>{const i=old?rs.findIndex(x=>x.name===old.name):-1;r.name=free(r.name,rs.filter((_,n)=>n!==i));if(i<0)return[...rs,r];const src=HD.query.source;if(src.kind==='rule'&&src.name===old.name)src.name=r.name;return rs.with(i,r)},[]);
+    HD.store.change('rules',rs=>{const i=old?rs.findIndex(x=>x.name===old.name):-1;r.name=free(r.name,rs.filter((_,n)=>n!==i));if(i<0)return[...rs,r];const src=HD.query.source;if(src.kind==='rule'&&src.name===old.name)src.name=r.name;return rs.with(i,r)},[]);if(old)movePin('rule:'+old.name,'rule:'+r.name);
     d.close();HD.setSource({kind:'rule',name:r.name})};
   d.showModal();d.scrollTop=0;if(!old)name.focus()}
 
@@ -45,7 +45,7 @@ HD.likeness=(p,q)=>{const years=p.al.y&&q.al.y?Math.abs(p.al.y.slice(0,4)-q.al.y
 const moodFit=(p,q)=>{const a=rushOf(p),b=a==null?null:rushOf(q);return b==null?0:2-4*Math.abs(a-b)};
 /* some of the best, so that no two mixes are the same. A title comes only once: many songs are on several albums */
 HD.like=(song,count,out=queue.map(e=>e.s))=>{if(!song.al)return[];const ids=new Set(out.map(s=>s.i)),titles=new Set([song,...out].map(s=>HD.fold(s.t))),best=[];
-  for(const[,s]of HD.songs.filter(s=>s!==song&&!ids.has(s.i)&&isSong(s)).map(s=>[HD.likeness(song,s)+Math.random()*4-6*(1-chanceOf(s)),s]).sort((p,q)=>q[0]-p[0])){const t=HD.fold(s.t);if(titles.has(t))continue;titles.add(t);best.push(s);if(best.length>=3*count)break}
+  for(const[,s]of HD.songs.filter(s=>s!==song&&!ids.has(s.i)&&isSong(s)&&welcome(s)).map(s=>[HD.likeness(song,s)+Math.random()*4-6*(1-chanceOf(s)),s]).sort((p,q)=>q[0]-p[0])){const t=HD.fold(s.t);if(titles.has(t))continue;titles.add(t);best.push(s);if(best.length>=3*count)break}
   return spread(mixed(best).slice(0,count).map(s=>({s})),[{s:song}]).map(e=>e.s)};
 HD.startMix=song=>{const more=HD.like(song,30,[]);if(!more.length)return HD.say('No similar songs were found.');
   lineUp([song,...more].map(s=>({s})));HD.say('A mix of songs like '+song.t+'.')};
