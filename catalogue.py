@@ -27,6 +27,7 @@ class Album:
     quality: str
     songs: list = field(default_factory=list, repr=False)
     film: dict | None = field(default=None, repr=False)
+    bare: str = field(default="", repr=False)  # the same for all discs of it
 
 
 @dataclass(eq=False)
@@ -46,6 +47,7 @@ class Song:
     film_sure: bool = False
     words: str = field(default="", repr=False)  # what it is found by, with a space in front of every word
     sounds: str = field(default="", repr=False)
+    version: str = field(default="", repr=False)  # the same for all versions of it (versionKey in page/4a-alike.js)
 
 
 @dataclass(eq=False)
@@ -108,6 +110,17 @@ def _sounds(words):
     return "".join(" " + _sound(w) for w in re.sub(r" {2}\S+", "", words).split(" ") if w)
 
 
+@functools.lru_cache(100_000)
+def _words(name):
+    words = _index([name]) + _initials([name])
+    return words + _index([sung.latin(name)]) if sung.TAMIL.search(name) else words
+
+
+def _bare(title):
+    """The sound of a title without what is in brackets"""
+    return _sounds(sung.fold(re.sub(r"[(\[].*?[)\]]", " ", title))) or _sounds(sung.fold(title))
+
+
 def _year(text):
     found = re.match(r"\d{4}", str(text or ""))
     return int(found[0]) if found else None
@@ -156,7 +169,7 @@ class Catalogue:
         albums, songs, by_id = [], [], {}
         for a in found:
             path, title, year = a.get("p", ""), a.get("t", ""), a.get("y", "")
-            album = Album(path, title, _year(year), a.get("by", []), a.get("o", ""), a.get("q", ""))
+            album = Album(path, title, _year(year), a.get("by", []), a.get("o", ""), a.get("q", ""), bare=_bare(title))
             hidden, language = path.startswith("_"), _language(path)
             for s in a.get("s", ()):
                 singers, composers, lyricists = s.get("a", []), s.get("c", []), s.get("l", [])
@@ -167,7 +180,7 @@ class Catalogue:
                 song.words = _index([song.title, title, year, *names]) + _initials(names) + film_words.get(film, "")
                 if tamil := [sung.latin(x) for x in (title, song.title, *singers) if sung.TAMIL.search(x)]:
                     song.words += _index(tamil)
-                song.sounds = _sounds(song.words)
+                song.sounds, song.version = _sounds(song.words), f"{_bare(song.title)}|{album.bare}"
                 album.songs.append(song)
                 album.film = album.film or song.film
                 if s["i"] not in by_id or by_id[s["i"]].album.path.startswith("_") and not hidden:
@@ -187,22 +200,31 @@ class Catalogue:
     def by_id(self):
         return self._now()[2]
 
-    def search(self, words):
-        """Songs with words that begin so, and then those with words that sound so."""
+    def search(self, words, things=None, text=lambda s: (s.words, s.sounds)):
+        """Songs with words that begin so, and then those with words that sound so. Or other things, of which `text` gives both."""
         want = sung.fold(sung.latin(words) if sung.TAMIL.search(words) else words).split()
         if not want:
             return []
         keys = [_sound(w) for w in want]
         # short words would sound like too many others, so they have to be spelled right
         plain, heard = [" " + w for w in want], [(len(k) > 2, " " + (k if len(k) > 2 else w)) for w, k in zip(want, keys)]
-        exact, alike, songs = [], [], self.songs()
-        for s in songs:
-            if all(w in s.words for w in plain):
-                exact.append(s)
-            elif all(w in (s.sounds if by_sound else s.words) for by_sound, w in heard):
-                alike.append(s)
-        # in the middle of a word only when there is nothing else
-        return exact + alike or [s for s in songs if all(w in s.words for w in want)]
+        exact, alike, rest = [], [], []
+        for x in self.songs() if things is None else things:
+            words, sounds = text(x)
+            if all(w in words for w in plain):
+                exact.append(x)
+            elif all(w in (sounds if by_sound else words) for by_sound, w in heard):
+                alike.append(x)
+            elif all(w in words for w in want):
+                rest.append(x)
+        return exact + alike or rest  # in the middle of a word only when there is nothing else
+
+    def named(self, name, things, name_of):
+        """Those whose name has these words, as in search"""
+        def text(x):
+            words = _words(name_of(x))
+            return words, _sounds(words)
+        return self.search(name, things, text)
 
     def people(self, joined):
         """{key: Person}. Each has the spelling that is used most."""

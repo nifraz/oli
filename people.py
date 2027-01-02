@@ -476,6 +476,20 @@ class People:
             db.execute("UPDATE profile SET rev = ? WHERE id = ?", (rev, who.profile))
         return {"rev": rev, "changes": [], "more": False, "done": True, "now": now}
 
+    def rev(self, profile):
+        """Changes with everything that the profile saves. None when there is no such profile."""
+        found = self._one("SELECT rev FROM profile WHERE id = ?", profile)
+        return found and found[0]
+
+    def records(self, profile, *kinds):
+        """{kind: {key: value}} of what the profile has of these kinds, without what is gone"""
+        out = {kind: {} for kind in kinds}
+        with self.lock:
+            rows = self.db.execute(f"SELECT kind, key, value FROM record WHERE profile = ? AND value IS NOT NULL AND kind IN ({', '.join('?' * len(kinds))})", (profile, *kinds)).fetchall()
+        for kind, key, value in rows:
+            out[kind][key] = json.loads(value)
+        return out
+
     # ---- playlists that more than one listener sees
     SEEN = """SELECT s.id, s.name, s.profile, p.name, s.songs, s.everyone, s.edit, s.rev FROM shared s JOIN profile p ON p.id = s.profile
         LEFT JOIN sees x ON x.shared = s.id AND x.profile = :me WHERE (s.profile = :me OR coalesce(x.away, 1 - s.everyone) = 0)"""

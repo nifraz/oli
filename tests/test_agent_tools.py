@@ -1,0 +1,349 @@
+"""What an AI agent can look up, play and change (agent_tools.py), without a server and without a page."""
+import json
+import time
+from datetime import datetime
+
+import pytest
+
+import agent_tools
+import people
+from agents import Trouble
+from catalogue import Catalogue
+from homes import album
+from sung import Sung
+from test_catalogue import write
+
+NOW = datetime(2026, 12, 24, 18).timestamp()
+DAY = 86400
+
+
+def songs(title, year, by, names, **more):
+    a = album(title, year, songs=len(names), by=by)
+    for s, t in zip(a["s"], names):
+        s.update(t=t, a=["S. P. Balasubrahmanyam"], g=["Soundtrack"], **more)
+    return a
+
+
+def films():
+    roja = songs("Roja", "1992", "A. R. Rahman", ["Kaadhal Rojaave", "Chinna Chinna Aasai"])
+    roja["s"][1].update(a=["Minmini"], l=["Vairamuthu"], ly=1, m=900)
+    return [songs("Mouna Ragam", "1986", "Ilaiyaraaja", ["Nilaave Vaa", "Mandram Vandha"]), songs("Nayakan", "1987", "Ilaiyaraaja", ["Thenpandi Cheemayile"]),
+            songs("Thalapathi", "1991", "Ilaiyaraaja", ["Rakkamma"]), roja, songs("Minnale", "2001", "Harris Jayaraj", ["Vaseegara"]),
+            {**songs("Dil", "2020", "Anand", ["Dil Hai"]), "p": "Hindi/Dil"}]
+
+
+LYRICS = {"Tamil/Roja#2": "[00:10.00]Sinna sinna aasai\n[00:14.50]Siragadikka aasai"}
+INFO = {"films": {"1": {"t": "Roja", "y": 1992, "r": "1992-08-15", "d": ["Mani Ratnam"], "k": ["Arvind Swamy"], "p": ["Balachander"], "n": "A note."}}, "songs": {"Tamil/Roja#1": ["1"], "Tamil/Roja#2": ["1", 1]}}
+NILAAVE, MANDRAM, THENPANDI, RAKKAMMA, ROJAAVE, AASAI, VASEEGARA, DIL = ("Tamil/Mouna Ragam#1", "Tamil/Mouna Ragam#2", "Tamil/Nayakan#1", "Tamil/Thalapathi#1", "Tamil/Roja#1", "Tamil/Roja#2",
+                                                                      "Tamil/Minnale#1", "Dil")
+
+
+def kept(title, *ids):
+    return {"songs": [{"id": i, "t": title, "a": ["Somebody"]} for i in ids]}
+
+
+class Setting:
+    """A library, a profile with an agent, and its tools: box("find_songs", words=...)"""
+
+    def __init__(self, folder, albums, info=None, lyrics=None, wait=.3):
+        write(folder, albums, info)
+        if lyrics:
+            (folder / "lyrics.js").write_text("window.LYRICS=" + json.dumps(lyrics), "utf-8")
+        self.time = [NOW]
+        self.people, self.links = people.People(clock=lambda: self.time[0]), people.Links()
+        self.who = self.people.who(self.people.add("Anna", "", "Phone")[0])
+        self.agent = self.people.agent(self.people.add_agent(self.who, "Claude Code", "change")[0])
+        self.tools = agent_tools.Toolbox(self.people, self.links, Catalogue(folder), Sung(folder / "lyrics.js"), now=lambda: self.time[0], wait=wait)
+
+    def __call__(self, tool, /, **args):
+        return self.tools.call(self.agent, tool, args)
+
+    def keep(self, *records, who=None):
+        """[kind, key, value] as a device saves them"""
+        who = who or self.who
+        rev = 0
+        while True:
+            said = self.people.sync(who, rev, [[k, key, v, self.time[0]] for k, key, v in records])
+            rev = said["rev"]
+            if said["done"] and not said["more"]:
+                return
+
+    def record(self, kind, key):
+        return self.people.records(self.who.profile, kind)[kind].get(key)
+
+
+@pytest.fixture
+def box(tmp_path):
+    dil = films()
+    dil[-1]["s"][0]["i"] = DIL
+    b = Setting(tmp_path, dil, INFO, LYRICS)
+    yesterday, old = int(NOW - DAY), int(NOW - 400 * DAY)
+    b.keep(["log", f"{yesterday}|{RAKKAMMA}", 200], ["log", f"{yesterday - 300}|{RAKKAMMA}", 100], ["log", f"{yesterday + 300}|{VASEEGARA}", 200], ["base", RAKKAMMA, [3, old]],
+           ["base", NILAAVE, [2, old]], ["skips", MANDRAM, 4], ["rate", RAKKAMMA, 5], ["rate", VASEEGARA, 3], ["fav", VASEEGARA, 1],
+           ["lists", "மழை", kept("Rain", RAKKAMMA, "gone#1")], ["lists", "Rain", kept("Rain", ROJAAVE)], ["rules", "New ones", {"when": []}], ["smart", "My search", {"view": "songs", "sort": "", "q": "x"}])
+    return b
+
+
+def titles(said):
+    return [s["title"] for s in said["songs"]]
+
+
+def trouble(f, tool, /, **more):
+    with pytest.raises(Trouble) as e:
+        f(tool, **more)
+    return str(e.value)
+
+
+# ---- finding
+
+def test_by_person_and_years(box):
+    assert titles(box("find_songs", person="Ilaiyaraaja", year_from=1980, year_to=1989)) == ["Nilaave Vaa", "Mandram Vandha", "Thenpandi Cheemayile"]
+    assert box("find_songs", person="Ilaiyaraaja")["people"] == ["Ilaiyaraaja"]
+    assert titles(box("find_songs", person="ilayaraja", year_to=1986)) == ["Nilaave Vaa", "Mandram Vandha"]  # by the sound
+    assert box("find_songs", person="Nobody At All") == {"total": 0, "songs": [], "people": []}
+
+
+def test_by_role(box):
+    assert box("find_songs", person="A. R. Rahman", role="singer")["total"] == 0 and box("find_songs", person="A. R. Rahman", role="composer")["total"] == 2
+    assert box("find_songs", person="mani ratnam", role="director")["total"] == box("find_songs", person="arvind")["total"] == 2
+    assert titles(box("find_songs", person="Vairamuthu", role="lyricist")) == ["Chinna Chinna Aasai"]
+
+
+def test_by_words(box):
+    assert titles(box("find_songs", words="kadhal rojave")) == ["Kaadhal Rojaave"]
+    assert titles(box("find_songs", words="ilaiyaraaja", year_from=1990)) == ["Rakkamma"]
+
+
+def test_what_a_song_says(box):
+    rakkamma, aasai, vaseegara = (box("find_songs", words=w)["songs"][0] for w in ("rakkamma", "chinna", "vaseegara"))
+    assert rakkamma == {"id": RAKKAMMA, "title": "Rakkamma", "singers": ["S. P. Balasubrahmanyam"], "composers": ["Ilaiyaraaja"], "album": "Thalapathi", "year": 1991, "seconds": 200,
+                        "plays": 5, "last_played": "2026-12-23", "skips": 0, "stars": 5}
+    assert vaseegara["favourite"] is True and (aasai["plays"], aasai["last_played"]) == (0, None) and not {"stars", "favourite", "not_suggested"} & set(aasai)
+
+
+def test_by_album_language_genre(box):
+    assert box("find_songs", album="roja")["total"] == 2 and box("find_songs", album="Tamil/Roja")["total"] == 2
+    assert titles(box("find_songs", language="hindi")) == ["Dil Hai"] and box("find_songs", genre="soundtrack")["total"] == 8 and box("find_songs", genre="Jazz")["total"] == 0
+
+
+def test_by_what_one_did_with_it(box):
+    assert titles(box("find_songs", min_stars=4)) == ["Rakkamma"] and titles(box("find_songs", favourite=True)) == ["Vaseegara"] and box("find_songs", favourite=False)["total"] == 7
+    assert box("find_songs", played="never")["total"] == 5 and box("find_songs", played="ever")["total"] == 3
+    assert titles(box("find_songs", not_played_for_days=300, played="ever")) == ["Nilaave Vaa"] and box("find_songs", not_played_for_days=300)["total"] == 6
+    assert titles(box("find_songs", min_skips=4)) == ["Mandram Vandha"]
+
+
+def test_orders(box):
+    assert titles(box("find_songs", sort="most_played"))[:2] == ["Rakkamma", "Nilaave Vaa"]
+    assert titles(box("find_songs", sort="last_played")) == ["Vaseegara", "Rakkamma", "Nilaave Vaa"]
+    assert titles(box("find_songs", sort="longest_ago")) == ["Nilaave Vaa", "Rakkamma", "Vaseegara"]  # none that was never played
+    assert titles(box("find_songs", sort="most_skipped")) == ["Mandram Vandha"]
+    assert titles(box("find_songs", sort="newest"))[0] == "Chinna Chinna Aasai" and titles(box("find_songs", sort="year"))[-1] == "Dil Hai"
+    assert len({tuple(titles(box("find_songs", sort="random"))) for _ in range(20)}) > 1
+
+
+def test_pages(box):
+    first, then = box("find_songs", limit=3), box("find_songs", limit=3, offset=3)
+    assert first["total"] == then["total"] == 8 and len(first["songs"]) == 3 and not {s["id"] for s in first["songs"]} & {s["id"] for s in then["songs"]}
+    assert box("find_songs", offset=99)["songs"] == [] and box("find_songs", limit=100)["total"] == 8
+
+
+@pytest.mark.parametrize("args, about", [({"limit": 101}, "limit"), ({"limit": 0}, "limit"), ({"limit": "5"}, "limit"), ({"limit": True}, "limit"), ({"limit": 2.5}, "limit"), ({"sort": "x"}, "sort"),
+                                         ({"words": "x" * 301}, "words"), ({"colour": "red"}, "colour"), ({"favourite": "yes"}, "favourite"), ({"min_stars": 6}, "min_stars"), ({"words": None}, "words")])
+def test_what_is_wrong_is_named(box, args, about):
+    assert f'"{about}"' in trouble(box, "find_songs", **args)
+
+
+def test_joined_names_are_one_person(box):
+    box.keep(["names", "harris jayaraj", {"to": "ilaiyaraaja", "n": "Harris Jayaraj", "t": "Ilaiyaraaja"}])
+    assert box("find_songs", person="Ilaiyaraaja")["total"] == box("find_songs", person="Harris Jayaraj")["total"] == 5
+
+
+def test_not_suggested(box):
+    def marked():
+        return {s["title"] for s in box("find_songs", limit=100)["songs"] if s.get("not_suggested")}
+    assert marked() == set()
+    box.keep(["mute", f"i|{DIL}", {"t": "Dil Hai"}])
+    assert marked() == {"Dil Hai"}
+    box.keep(["mute", "al|Tamil/Roja", {"t": "Roja"}])
+    assert marked() == {"Dil Hai", "Kaadhal Rojaave", "Chinna Chinna Aasai"}
+    box.keep(["mute", "p|ilaiyaraaja", {"t": "Ilaiyaraaja"}], ["mute", f"i|{DIL}", None])
+    assert marked() == {"Kaadhal Rojaave", "Chinna Chinna Aasai", "Nilaave Vaa", "Mandram Vandha", "Thenpandi Cheemayile", "Rakkamma"}
+
+
+def test_other_versions_are_not_suggested_either(tmp_path):
+    cd, vinyl = songs("Roja", "1992", "A. R. Rahman", ["Rojaave (Remastered)"]), songs("Roja (Vinyl)", "1992", "A. R. Rahman", ["Rojaave"])
+    b = Setting(tmp_path, [cd, vinyl])
+    b.keep(["mute", "i|Tamil/Roja#1", {"t": "Rojaave"}])
+    assert all(s["not_suggested"] for s in b("find_songs")["songs"])
+    b.keep(["mute", "i|Tamil/Roja#1", None], ["mute", "al|Tamil/Roja", {"t": "Roja"}])
+    assert all(s["not_suggested"] for s in b("find_songs")["songs"])
+
+
+# ---- about one thing
+
+def test_about_a_song(box):
+    s = box("about", song=AASAI)
+    assert s["title"] == "Chinna Chinna Aasai" and s["lyricists"] == ["Vairamuthu"] and s["language"] == "Tamil" and s["genres"] == ["Soundtrack"] and s["has_lyrics"] is True and "lyrics" not in s
+    assert s["film"] == {"title": "Roja", "year": 1992, "released": "1992-08-15", "directors": ["Mani Ratnam"], "cast": ["Arvind Swamy"], "producers": ["Balachander"], "notes": "A note.", "unsure": True}
+    assert "unsure" not in box("about", song=ROJAAVE)["film"] and "film" not in box("about", song=DIL)
+
+
+def test_lyrics_only_when_asked(box):
+    assert box("about", song=AASAI, lyrics=True)["lyrics"] == "Sinna sinna aasai\nSiragadikka aasai"
+    assert box("about", song=ROJAAVE, lyrics=True)["lyrics"] is None
+
+
+def test_about_an_album(box):
+    a = box("about", album="roja")
+    assert (a["title"], a["year"], a["by"], a["folder"], a["film"]["title"]) == ("Roja", 1992, ["A. R. Rahman"], "Tamil/Roja", "Roja") and titles(a) == ["Kaadhal Rojaave", "Chinna Chinna Aasai"]
+
+
+def test_about_a_person(box):
+    p = box("about", person="ilayaraja")
+    assert p["name"] == "Ilaiyaraaja" and p["years"] == [1986, 1991] and p["songs_as"] == {"composer": 4}
+    assert p["albums"] == [{"title": "Mouna Ragam", "year": 1986, "songs": 2}, {"title": "Nayakan", "year": 1987, "songs": 1}, {"title": "Thalapathi", "year": 1991, "songs": 1}]
+    assert [s["title"] for s in p["most_played"]] == ["Rakkamma", "Nilaave Vaa"]
+
+
+def test_about_needs_exactly_one(box):
+    for args in ({}, {"song": AASAI, "album": "Roja"}, {"lyrics": True}):
+        assert "exactly one" in trouble(box, "about", **args)
+    assert "find_songs" in trouble(box, "about", song="invented")
+    trouble(box, "about", album="Nothing Of This Name")
+    trouble(box, "about", person="Nobody At All")
+
+
+# ---- words that are sung
+
+def test_lyrics_are_found(box):
+    said = box("find_in_lyrics", words="sirakadika asai")
+    assert said["total"] == 1 and said["songs"][0]["id"] == AASAI and said["songs"][0]["line"] == "Siragadikka aasai"
+    assert "few more words" in trouble(box, "find_in_lyrics", words="va")
+    assert '"words"' in trouble(box, "find_in_lyrics")
+
+
+# ---- what was played
+
+def test_listening(box):
+    said = box("listening")
+    assert (said["from"], said["to"], said["plays"], said["minutes"]) == ("2026-11-25", "2026-12-24", 3, 8)
+    assert [(r["what"], r["id"], r["plays"], r["minutes"], r["last"]) for r in said["rows"]] == [("Rakkamma", RAKKAMMA, 2, 5, "2026-12-23"), ("Vaseegara", VASEEGARA, 1, 3, "2026-12-23")]
+    assert [(r["what"], r["plays"]) for r in box("listening", by="album")["rows"]] == [("Thalapathi", 2), ("Minnale", 1)]
+    assert {r["what"]: r["plays"] for r in box("listening", by="person")["rows"]} == {"S. P. Balasubrahmanyam": 3, "Ilaiyaraaja": 2, "Harris Jayaraj": 1}
+    assert box("listening", to="2026-12-22", **{"from": "2026-12-01"})["plays"] == 0
+
+
+def test_listening_by_day(box):
+    """One minute before midnight and one after it, in the time of the server"""
+    night = datetime(2026, 12, 10).timestamp()
+    box.keep(["log", f"{int(night - 60)}|{DIL}", 60], ["log", f"{int(night + 60)}|{DIL}", 60])
+    rows = box("listening", by="day", to="2026-12-10", **{"from": "2026-12-09"})["rows"]
+    assert [(r["what"], r["plays"]) for r in rows] == [("2026-12-09", 1), ("2026-12-10", 1)]
+
+
+def test_wrong_days(box):
+    for day in ("yesterday", "2026-13-01", "24.12.2026", ""):
+        assert '"from"' in trouble(box, "listening", **{"from": day})
+    assert "before" in trouble(box, "listening", to="2026-12-01", **{"from": "2026-12-05"})
+
+
+def test_plays_of_a_song_that_is_gone(box):
+    box.keep(["log", f"{int(NOW - 100)}|gone#1", 60])
+    assert [r for r in box("listening")["rows"] if r["id"] == "gone#1"][0]["what"] == "A song that is not in the library any more"
+
+
+# ---- playlists
+
+def test_playlists(box):
+    assert sorted((p["name"], p["kind"], p.get("songs")) for p in box("playlists")["playlists"]) == [("My search", "fills_itself", None), ("New ones", "fills_itself", None), ("Rain", "own", 1), ("மழை", "own", 2)]
+
+
+def test_the_songs_of_one(box):
+    said = box("playlists", name="மழை")
+    assert (said["name"], said["kind"], said["total"]) == ("மழை", "own", 2) and said["songs"][0]["title"] == "Rakkamma"
+    assert said["songs"][1] == {"id": "gone#1", "title": "Rain", "singers": ["Somebody"], "gone": True}
+    assert len(box("playlists", name="மழை", limit=1, offset=1)["songs"]) == 1
+
+
+def test_a_playlist_in_other_capitals(box):
+    assert box("playlists", name="RAIN")["name"] == "Rain"
+    box.keep(["lists", "rain", kept("x", DIL)])
+    assert box("playlists", name="rain")["songs"][0]["id"] == DIL and box("playlists", name="Rain")["songs"][0]["id"] == ROJAAVE
+    assert "more than one" in trouble(box, "playlists", name="RAIN")
+    assert "Rain" in trouble(box, "playlists", name="Snow")
+    assert "fills itself" in trouble(box, "playlists", name="New ones")
+
+
+def test_a_playlist_of_someone_else(box):
+    ravi = box.people.who(box.people.add("Ravi")[0])
+    box.people.share(ravi, "Party", kept("x", DIL)["songs"], False, [box.who.profile], False)
+    box.people.share(ravi, "Secret", kept("x", DIL)["songs"], False, [], False)
+    assert {p["name"]: p["kind"] for p in box("playlists")["playlists"]}["Party"] == "shared" and box("playlists", name="party")["songs"][0]["title"] == "Dil Hai"
+    assert "Secret" not in json.dumps(box("playlists"))
+
+
+def test_only_of_this_profile(box):
+    ravi = box.people.who(box.people.add("Ravi")[0])
+    box.keep(["lists", "Of Ravi", kept("x", DIL)], ["log", f"{int(NOW - 100)}|{DIL}", 60], ["rate", DIL, 5], who=ravi)
+    assert "Of Ravi" not in json.dumps(box("playlists")) and box("listening")["plays"] == 3 and box("find_songs", min_stars=5)["total"] == 1
+
+
+# ---- what plays now
+
+def playing(song=RAKKAMMA, on=True, **more):
+    return {"id": song, "t": "Title there", "a": "Singer there", "al": "", "on": on, "at": 10, "d": 200, "v": 70, "ids": [NILAAVE, RAKKAMMA, VASEEGARA, "gone#1"], "n": 1, **more}
+
+
+def test_now_playing(box):
+    assert box("now_playing") == {"devices": []}
+    box.links.here(box.who, "Chrome on Linux", "tab1", playing(), 0)
+    d, = box("now_playing")["devices"]
+    assert (d["device"], d["tab"], d["playing"], d["volume"], d["seconds"]) == ("Chrome on Linux", "tab1", True, 70, 200) and 10 <= d["at"] < 12
+    assert d["song"]["title"] == "Rakkamma" and [s["title"] for s in d["next"]] == ["Vaseegara"]
+    box.links.here(box.who, "Chrome on Linux", "tab1", playing("gone#1", on=False), 0)
+    d, = box("now_playing")["devices"]
+    assert d["playing"] is False and d["at"] == 10 and d["song"] == {"id": "gone#1", "title": "Title there", "singers": ["Singer there"], "gone": True}
+
+
+def test_a_page_that_says_nonsense(box):
+    box.links.here(box.who, "Old", "tab1", {"id": 5, "ids": "x", "n": "y", "at": None}, 0)
+    d, = box("now_playing")["devices"]
+    assert d["playing"] is False and d["next"] == []
+
+
+# ---- a library with nothing beside the songs
+
+def test_nothing_there(tmp_path):
+    empty = Setting(tmp_path, [album("Film", songs=2)])
+    assert empty("find_songs")["total"] == 2 and empty("find_in_lyrics", words="munbe vaa en anbe") == {"total": 0, "songs": []}
+    assert empty("listening")["plays"] == 0 and empty("listening")["rows"] == [] and empty("playlists") == {"total": 0, "playlists": []} and empty("now_playing") == {"devices": []}
+    assert empty("about", album="Film")["songs"] and empty("about", song="Tamil/Film#1", lyrics=True)["lyrics"] is None
+
+
+# ---- all of them
+
+def test_what_each_level_sees(box):
+    look = [t["name"] for t in box.tools.tools("look")]
+    assert look == ["find_songs", "about", "find_in_lyrics", "listening", "playlists", "now_playing"]
+    for t in box.tools.tools("look"):
+        assert t["annotations"]["readOnlyHint"] is True and t["inputSchema"]["additionalProperties"] is False and len(t["description"]) > 40 and t["title"]
+
+
+def test_speed(tmp_path):
+    big = Setting(tmp_path, [album(f"Film {n}", str(1960 + n % 60), songs=10, by=f"Composer {n % 90}") for n in range(1400)])
+    big.keep(*(["log", f"{int(NOW) - n * 100}|Tamil/Film {n % 1400}#1", 200] for n in range(4000)))
+    big("find_songs")
+    for args in ({}, {"words": "composer 7"}, {"person": "Composer 7", "played": "never"}, {"sort": "most_played"}):
+        start = time.perf_counter()
+        big("find_songs", **args)
+        assert time.perf_counter() - start < .2, args
+
+
+def test_records_that_make_no_sense(box):
+    """The server keeps what devices send as it is, and the page leaves out what is wrong. So do the tools."""
+    box.keep(["log", "nonsense", 5], ["log", f"5|{DIL}", "x"], ["base", DIL, "y"], ["base", AASAI, [1]], ["rate", DIL, "five"], ["skips", DIL, [1]], ["lists", "Bad", 5],
+             ["lists", "Worse", {"songs": [5, {"id": 1}]}], ["mute", "zz", 1], ["names", "a", 5])
+    assert box("find_songs", min_skips=4)["total"] == 1 and box("find_songs", min_stars=1)["total"] == 2 and box("find_songs", words="dil hai")["songs"][0]["plays"] == 0
+    assert box("listening")["plays"] == 3 and {p["name"] for p in box("playlists")["playlists"]} >= {"Rain", "மழை"} and "Bad" not in json.dumps(box("playlists"))
+    assert box("playlists", name="Worse")["songs"] == []

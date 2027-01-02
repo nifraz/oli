@@ -146,6 +146,15 @@ class Sung:
         self.key, self.songs = key, songs
         return songs
 
+    def text(self, song):
+        """The words of a song without the times, or None."""
+        try:
+            with self.lock:
+                lines = next((lines for i, _, _, lines in self._read() if i == song), None)
+        except (OSError, ValueError):
+            return None
+        return "\n".join(unstamped(line) for line in lines).strip() or None if lines else None
+
     def find(self, text):
         """[song, number of the line, the line, 0 when the words follow each other or 1 when they are only near each other], or None without lyrics"""
         want = sounds_like(text)
