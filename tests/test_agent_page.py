@@ -219,3 +219,92 @@ def test_without_the_remote(computer):
     computer.click("#remoteon")
     computer.wait("!HD.remote.busy", 40)
     assert "did not answer" in computer.ask("control", action="pause") and computer.js("HD.audio.paused") is False
+
+
+# ---- what they changed
+
+CHANGES = "[...document.querySelectorAll('#who .changes_ li')].map(li => [li.querySelector('b').textContent, li.querySelector('button')?.textContent ?? li.querySelector('.back_').textContent])"
+LISTS = "Object.fromEntries(HD.store.get('lists', []).map(l => [l.name, l.songs.map(s => s.t)]))"
+
+
+@pytest.fixture
+def changing(shared, computer):  # noqa: F811
+    """The computer, with an agent that may change things"""
+    key = agent_of(shared, may="change")
+    computer.ask = lambda tool, **args: use(shared.port, key, tool, **args)
+    return computer
+
+
+def changes(page):
+    home(page)
+    wait(page, "#who .changed_:not([hidden])")
+    page.click("#who .changed_")
+    wait(page, "#who .changes_ li")
+
+
+def undo(page, n=0):
+    page.click("#who .changes_ button", n)
+    page.wait("!!document.querySelector('#who .whosay')?.textContent")
+    return page.js("document.querySelector('#who .whosay').textContent")
+
+
+def test_a_playlist_comes_by_itself(changing):
+    one, two = changing.others[:2]
+    changing.ask("save_playlist", name="மழை", how="new", ids=[changing.ids[one], changing.ids[two]])
+    changing.wait(f"!!{LISTS}['மழை']", 5)
+    assert changing.js(LISTS) == {"மழை": [one, two]} and changing.errors == []
+
+
+def test_undo_in_the_page(changing):
+    changing.ask("save_playlist", name="Rain", how="new", ids=[changing.ids[changing.others[0]]])
+    changing.wait(f"!!{LISTS}.Rain", 5)
+    changes(changing)
+    assert changing.js(CHANGES) == [["Made the playlist Rain with 1 song", "Undo"]] and "Claude Code" in changing.js("document.querySelector('#who .changes_').innerText")
+    assert undo(changing) == "Taken back."
+    changing.wait(f"!{LISTS}.Rain")
+    assert changing.js(CHANGES) == [["Made the playlist Rain with 1 song", "Taken back"]] and changing.errors == []
+
+
+def test_what_was_changed_since_stays(changing):
+    one, two = (changing.ids[t] for t in changing.others[:2])
+    changing.ask("rate_songs", ids=[one, two], stars=5)
+    changing.wait(f"HD.store.get('rate', {{}})[{json.dumps(one)}] === 5", 5)
+    changing.js(f"HD.store.change('rate', r => ({{...r, [{json.dumps(one)}]: 2}}), {{}}); 1")
+    assert changing.js("HD.sync.now()") is True
+    changes(changing)
+    assert undo(changing) == "1 was put back. 1 was changed since, and stays."
+    changing.wait(f"!HD.store.get('rate', {{}})[{json.dumps(two)}]")
+    assert changing.js(f"HD.store.get('rate', {{}})[{json.dumps(one)}]") == 2
+
+
+def test_both_change_one_playlist(changing):
+    """The page adds a song while it can't reach the server, and the agent another."""
+    one, two, three = changing.others[:3]
+    changing.ask("save_playlist", name="Rain", how="new", ids=[changing.ids[one]])
+    changing.wait(f"!!{LISTS}.Rain", 5)
+    changing.js("window.real = fetch; window.fetch = () => Promise.reject(new TypeError('offline')); 1")
+    changing.js(f"HD.addToList('Rain', [HD.byId.get({json.dumps(changing.ids[two])})]); HD.sync.now().then(() => 1)")
+    changing.ask("save_playlist", name="Rain", how="add", ids=[changing.ids[three]])
+    changing.js("window.fetch = window.real; 1")
+    changing.js("HD.sync.now().then(() => 1)")
+    assert sorted(changing.js(LISTS)["Rain"]) == sorted([one, two, three])
+    changing.js("HD.sync.now().then(() => 1)")
+    assert sorted(s["title"] for s in changing.ask("playlists", name="Rain")["songs"]) == sorted([one, two, three])
+
+
+def test_changes_of_a_removed_agent(shared, changing):  # noqa: F811
+    changing.ask("rate_songs", ids=[changing.ids[changing.others[0]]], stars=5)
+    people = shared.server.people
+    profile = people.everyone()[0]
+    who = Who("test", profile["id"], "Anna", False)
+    for a in people.agents(who):
+        people.remove_agent(who, a["id"])
+    changes(changing)
+    assert undo(changing) == "Taken back."
+
+
+def test_nothing_changed_yet(computer):
+    home(computer)
+    wait(computer, "#who .agents_ li:has(select)")
+    computer.js("new Promise(r => setTimeout(r, 300))")
+    assert computer.js("document.querySelector('#who .changed_').hidden") is True
