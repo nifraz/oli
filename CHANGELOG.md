@@ -3,6 +3,25 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+## 3.7.0
+
+What Oli offers you:
+
+- **Don't suggest this.** A right-click on a song, an album or a name leaves it out of Home, mixes, DJs, journeys and the endless queue. It stays in your
+  library, in searches and in playlists, and *Shuffle everything* still plays it. Settings > Library lists what you left out and brings it back. With a
+  profile it counts on all your devices.
+- **Songs you skip** now also come up less in *Your mix for today*, *Not played for a long time* and *Never played*.
+- **Listen without counting,** for guests or for a night: what plays is not in your counts, your history, your mixes or ListenBrainz. A mark on the
+  player shows that it is on. It ends when you click the mark or close Oli.
+
+Make it yours:
+
+- **Pin to Home.** Playlists, saved searches, albums and people get a row on Home, each with a button to play it. *Look of this panel* moves, hides and
+  takes off the rows.
+- **Your look is in your copies.** Export and the automatic copy now hold the skin, the colours, the player bar, the panels, Home and the keys. When you
+  bring a copy back, Oli asks whether you want its look too.
+- **Each profile has its own look** on each device. Until you change something, it is the look the device had.
+
 ## 3.6.0
 
 Play and practise:
