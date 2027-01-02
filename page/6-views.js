@@ -97,7 +97,7 @@ const playlistItems=ss=>()=>[{t:'New playlist…',i:'plus',f:()=>newList(ss)},nu
 const what=ss=>ss.length===1?ss[0].t:many(ss.length,'song');
 /* a page can't start the computer's file manager. It can show the folder in a new tab, or copy its path to paste there */
 const folderURL=p=>new URL((p?enc(p):'.')+'/',location.href).href,folderPath=p=>{const u=decodeURIComponent(folderURL(p)).slice(0,-1).replace(/^file:/,'');return/^\/\/\/[A-Za-z]:/.test(u)?u.slice(3).replaceAll('/','\\'):u.startsWith('///')?u.slice(2):u.replaceAll('/','\\')};
-const copy=async(text,done)=>{try{await navigator.clipboard.writeText(text);HD.say(done)}catch(e){HD.ask('The browser would not copy this. Press Ctrl+C.',text)}};
+const copy=async(text,done)=>{try{await navigator.clipboard.writeText(text);HD.say(done)}catch(e){await HD.ask('The browser would not copy this. Press Ctrl+C.',text)}};
 const folderItems=p=>p==null||!IS_FILE?[]:[null,{t:'Open folder',f:()=>open(folderURL(p),'_blank','noopener')},{t:'Copy folder path',f:()=>copy(folderPath(p),'Copied: '+folderPath(p))}];
 const filePath=s=>{if(!IS_FILE)return HD.source.kind==='http'?HD.source.rawUrl(within(s.al,s.f)):within(s.al,s.f);const f=folderPath(s.al.p);return f+(f.includes('\\')?'\\':'/')+s.f},fileItem=ss=>{const paths=ss.map(filePath),lbl=IS_FILE?'file path':HD.source.kind==='http'?'stream URL':'path';return{t:ss.length>1?'Copy '+ss.length+' '+lbl+'s':'Copy '+lbl,f:()=>copy(paths.join('\r\n'),paths.length>1?'Copied '+many(paths.length,lbl):'Copied: '+paths[0])}};
 const offlineItems=(ss,o)=>HD.offline?.items(ss,o)||[];

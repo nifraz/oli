@@ -89,7 +89,7 @@ function httpSource(base,opts={}){
   /* with the time of the build the browser may keep it, and doesn't ask for each place that shows it */
   const coverAt=a=>{const u=rawUrl(within(a,a.c));return LIB?.built?u+(u.includes('?')?'&':'?')+'v='+encodeURIComponent(LIB.built):u};
   const fetchText=async path=>{const r=await fetch(withToken((root?root+'/':'')+path,tok),{headers:fetchHeaders(tok)});if(!r.ok)throw Error('HTTP '+r.status);return r.text()};
-  return{kind:'http',label:root||'This server',base:root,token:tok,profiles:!!opts.profiles,owner:!!opts.owner,me:opts.me||null,libraryId:opts.libraryId||'',kinds:Array.isArray(opts.kinds)?opts.kinds:null,usesCors:true,directStream:true,supportsDirectAudio:true,hasPlayerDir:true,transcodes,canScan,
+  return{kind:'http',label:root||'This server',base:root,token:tok,profiles:!!opts.profiles,owner:!!opts.owner,agents:!!opts.agents,me:opts.me||null,libraryId:opts.libraryId||'',kinds:Array.isArray(opts.kinds)?opts.kinds:null,usesCors:true,directStream:true,supportsDirectAudio:true,hasPlayerDir:true,transcodes,canScan,
     isCompact:()=>transcodes&&quality()!=='orig',
     rawUrl,streamUrl,
     /* a song that the server is still making has no length and can't be searched. This asks for it when it is ready */
@@ -172,7 +172,7 @@ async function probeServer(base,token,ctl){
 HD.connectServer=async(base,token='',quiet=false)=>{
   const root=cleanBase(base);
   stopCall();const{library,infoObj,meta}=await probeServer(root,token,calling=new AbortController());
-  const src=httpSource(root,{token,transcodes:!!meta.transcode,canScan:!!meta.can_scan,profiles:meta.profiles,owner:meta.owner,me:meta.me,libraryId:meta.library,sung:!!meta.sung,kinds:meta.kinds});
+  const src=httpSource(root,{token,transcodes:!!meta.transcode,canScan:!!meta.can_scan,profiles:meta.profiles,owner:meta.owner,agents:meta.agents===true,me:meta.me,libraryId:meta.library,sung:!!meta.sung,kinds:meta.kinds});
   HD.setSourceBackend(src);
   saveSourceCfg({kind:'http',base:root,token});await switchTo(whoAt(sourceCfg()));
   HD.mountLibrary(library,infoObj);HD.welcome();
