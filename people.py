@@ -28,6 +28,8 @@ TRIES, FIRST_WAIT, LONGEST_WAIT = 5, 30, 900  # wrong PINs before one has to wai
 SHARED, SHARED_SIZE, TITLE = 200, 2_000_000, 200  # playlists that one profile shares, characters of one, and of its name
 NEW_AN_HOUR, MOST = 10, 500  # profiles, by one address, and in all
 PIN = re.compile("[0-9]{4,8}")
+LEVELS = ("look", "play", "change")  # what an agent may do. Each has those before it
+AGENTS = 10  # of one profile
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS profile (id TEXT PRIMARY KEY, name TEXT NOT NULL, fold TEXT NOT NULL UNIQUE, salt BLOB, pin BLOB,
@@ -41,6 +43,8 @@ CREATE TABLE IF NOT EXISTS shared (id TEXT PRIMARY KEY, profile TEXT NOT NULL RE
     songs TEXT NOT NULL, everyone INTEGER NOT NULL, edit INTEGER NOT NULL, made REAL NOT NULL, rev INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS sees (shared TEXT NOT NULL REFERENCES shared(id) ON DELETE CASCADE, profile TEXT NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
     away INTEGER NOT NULL, PRIMARY KEY (shared, profile)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS agent (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, profile TEXT NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+    label TEXT NOT NULL, may TEXT NOT NULL, made REAL NOT NULL, seen REAL NOT NULL);
 """
 
 
@@ -57,6 +61,15 @@ class Who(NamedTuple):
     profile: str | None  # None is an owner of a server without profiles
     name: str
     owner: bool
+
+
+class Agent(NamedTuple):
+    """A program such as Claude Code that looks things up and plays songs for a profile."""
+    id: str
+    profile: str
+    name: str
+    may: str
+    owner: str  # the name of the profile
 
 
 class Links:
@@ -263,6 +276,54 @@ class People:
         with self._change() as db:
             if not db.execute("DELETE FROM device WHERE id = ? AND profile IS ?", (device or who.device, who.profile)).rowcount:
                 raise Refused(404, "That device is signed out already")
+
+    # ---- agents. Their keys are in a table of their own, so that who() knows none of them and nothing else at the server opens to them
+    def agent(self, key):
+        """Whose key this is, or None."""
+        if not key or not isinstance(key, str):
+            return None
+        found = self._one("SELECT a.id, a.profile, a.label, a.may, p.name, a.seen FROM agent a JOIN profile p ON p.id = a.profile WHERE a.hash = ?", _hash(key))
+        if not found:
+            return None
+        if self.clock() - found[5] > 3600:
+            with self._change() as db:
+                db.execute("UPDATE agent SET seen = ? WHERE id = ?", (self.clock(), found[0]))
+        return Agent(*found[:5])
+
+    def agents(self, who):
+        with self.lock:
+            rows = self.db.execute("SELECT id, label, may, seen FROM agent WHERE profile = ? ORDER BY seen DESC, made DESC", (self._someone(who),)).fetchall()
+        return [{"id": i, "name": name, "may": may, "seen": int(seen)} for i, name, may, seen in rows]
+
+    def add_agent(self, who, name, may):
+        """The key for a new agent, and what is known of it."""
+        profile, name = self._someone(who), _plain(name, LABEL + 1)
+        if not name or len(name) > LABEL:
+            raise Refused(400, f"A name has 1 to {LABEL} letters")
+        self._level(may)
+        key, now, agent = secrets.token_urlsafe(32), self.clock(), secrets.token_hex(8)
+        with self._change() as db:
+            if db.execute("SELECT count(*) FROM agent WHERE profile = ?", (profile,)).fetchone()[0] >= AGENTS:
+                raise Refused(409, f"{AGENTS} agents are connected. Remove one of them first")
+            db.execute("INSERT INTO agent VALUES (?, ?, ?, ?, ?, ?, ?)", (agent, _hash(key), profile, name, may, now, now))
+        return key, {"id": agent, "name": name, "may": may, "seen": int(now)}
+
+    def allow_agent(self, who, agent, may):
+        self._level(may)
+        self._one_agent("UPDATE agent SET may = ? WHERE id = ? AND profile = ?", may, agent, self._someone(who))
+
+    def remove_agent(self, who, agent):
+        self._one_agent("DELETE FROM agent WHERE id = ? AND profile = ?", agent, self._someone(who))
+
+    def _one_agent(self, sql, *args):
+        with self._change() as db:
+            if not all(isinstance(a, str) for a in args) or not db.execute(sql, args).rowcount:
+                raise Refused(404, "That agent is not there any more")
+
+    @staticmethod
+    def _level(may):
+        if may not in LEVELS:
+            raise Refused(400, "An agent may look, play or change")
 
     # ---- profiles
     def everyone(self):
