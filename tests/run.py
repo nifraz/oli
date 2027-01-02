@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-NO_PAGE = {"tags", "scan", "history"}  # these never open a browser, so once is enough
+NO_PAGE = {"tags", "scan", "history", "catalogue", "agents", "agent_tools", "agent_server", "agent_bridge"}  # these never open a browser, so once is enough
 EDGE = {"sound", "sound_basics", "tools", "join", "live", "meters", "whole", "visuals", "saving", "safe", "mood", "practice"}  # sound, graphics and saving
 parser = argparse.ArgumentParser()
 parser.add_argument("groups", nargs="*")

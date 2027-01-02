@@ -310,3 +310,35 @@ def test_nothing_changed_yet(computer):
     wait(computer, "#who .agents_ li:has(select)")
     computer.js("new Promise(r => setTimeout(r, 300))")
     assert computer.js("document.querySelector('#who .changed_').hidden") is True
+
+
+# ---- help
+
+POINT = "Let an agent find and play music"
+
+
+def help_points(page, words="agent mcp"):
+    """Found in Help, and with Ctrl+K"""
+    return page.js(f"HD.lookUp({json.dumps(words)}).help.map(h => h.x[0])")
+
+
+def test_help_tells_of_agents(anna):
+    assert POINT in help_points(anna)
+    anna.key("?")
+    wait(anna, "#help[open]")
+    found = "[...document.querySelectorAll('#help .point')].find(p => p.textContent.includes('" + POINT + "'))"
+    anna.js(f"(i => {{ i.value = 'agent'; i.dispatchEvent(new Event('input', {{bubbles: true}})) }})(document.querySelector('#help nav input'))")
+    anna.wait(f"!!{found}")
+    anna.js(f"{found}.querySelector('button').click()")
+    anna.wait("document.querySelector('#ring')?.offsetWidth > 10")  # around the button of the profile
+    assert anna.errors == []
+
+
+def test_help_is_silent_without_agents(open_page, library):
+    page = open_page(library)
+    assert POINT not in help_points(page)
+    page.key("?")
+    wait(page, "#help[open]")
+    page.js("(i => { i.value = 'agent'; i.dispatchEvent(new Event('input', {bubbles: true})) })(document.querySelector('#help nav input'))")
+    page.js("new Promise(r => setTimeout(r, 200))")
+    assert POINT not in page.js("document.querySelector('#help').innerText")

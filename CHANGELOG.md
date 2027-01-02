@@ -3,6 +3,14 @@
 The numbers follow [semantic versioning](https://semver.org): the first changes when something you rely on works in another way, the second when
 Oli can do more, and the last when something was put right.
 
+### Not released yet
+
+- **Let an agent find and play music.** An AI agent such as Claude Code can look through your library, your lyrics and what you played, play songs on a device
+  where Oli is open, and keep playlists, ratings and favourites. You connect it on the page of your profile, and say whether it may only look, also play, or also
+  change things. It needs your own server with profiles, and is off until you connect one.
+- **What agents changed** is listed there, each change with *Undo*.
+- **For apps that only start programs,** such as Claude Desktop, there is `agent_bridge.py`.
+
 ## 3.7.0
 
 What Oli offers you:

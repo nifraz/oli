@@ -250,6 +250,24 @@ and, if they like, a PIN of 4 to 8 digits.
 - **The owner:** the server prints an *Owner code* when it starts. Whoever types it in Oli may look for new songs, take a forgotten PIN away and
   remove profiles.
 
+#### Agents
+
+An AI agent, such as Claude Code, can find and play your music when you ask it to: "play songs by Ilaiyaraaja that I have not heard for a year", "what did I
+listen to in December?", "make a playlist for a rainy evening". Oli's server speaks MCP for that, at the address `/mcp`. It needs `--profiles`.
+
+- **Connect one:** the button with your letter, at the top, has *Connect an agent…*. Oli then shows the address, a key, and the command for Claude Code:
+  `claude mcp add --transport http oli http://<address>/mcp --header "Authorization: Bearer <key>"`
+- **You say what it may do:** only look, look and play, or also change playlists, ratings and favourites. You can change that later, or remove the agent, and its
+  key ends at once. The key opens nothing else in Oli.
+- **To play,** Oli has to be open on one of your devices and must have played something there. A browser lets no page begin with sound before you click in it.
+- **What it changed** is listed with the agents, each with *Undo*. No agent can delete a playlist, and shared playlists it can only read.
+- **What goes out:** whatever the agent reads goes to the company that runs it. That is titles, people, lyrics, and what you listen to and when. Without an agent
+  nothing goes anywhere.
+- **Apps that only start programs,** such as Claude Desktop, use `agent_bridge.py`. This one file needs only Python, also on another computer. Oli shows the settings
+  for it. `--key-command` takes the key from a keyring, so that it is in no file.
+
+This is for your own network. At a plain `http://` address the key travels without encryption, as do the keys of your devices. Don't open `/mcp` to the internet that way.
+
 New songs reach the pages that are open. `--rescan 60` looks for them every hour, and a page then offers to show them.
 
 Profiles are in `~/.local/share/oli` (Windows: `%LOCALAPPDATA%\Oli`, macOS: `~/Library/Application Support/Oli`), or where `--data-dir` says. Copy
@@ -360,7 +378,9 @@ If the database has only one of the two, you get that one. It is only read. It n
 | `eq_presets.py`, `presets/` | the equaliser presets, and the program that collects them |
 | `build_web.py` | writes the web page that can be installed: its manifest, icons and offline part |
 | `serve.py`, `lan-server.sh`, `lan-server.cmd`, `Dockerfile` | the companion server |
-| `people.py` | the profiles of the server: PINs, devices, what they save, shared playlists and the remote |
+| `people.py` | the profiles of the server: PINs, devices, what they save, shared playlists, the remote, and the keys and changes of agents |
+| `agents.py`, `agent_tools.py`, `catalogue.py` | AI agents: the protocol (MCP), the tools, and the library as the server reads it |
+| `agent_bridge.py` | connects apps that only start programs to the server |
 | `sung.py` | finds songs by the words that are sung, by the same rules as the page |
 | `screens/` | the pictures on this page and in the window that installs Oli |
 | `page/` | the page. The build joins `page.html`, `style.css` and the numbered scripts into one file |
